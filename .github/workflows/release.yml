@@ -94,9 +94,9 @@ jobs:
           mise trust
           mise install
 
-      # transcribe.cpp takes minutes to compile, and only changes with the commit that the script pins.
-      - name: Cache transcribe.cpp
-        uses: actions/cache@v4
+      # transcribe.cpp takes minutes to compile. cache.yml does it on main, because no other tag could read what is saved here.
+      - name: Get transcribe.cpp
+        uses: actions/cache/restore@v4
         with:
           path: build/work
           key: transcribe-arm64-${{ hashFiles('plugins/dictation/helper/build.sh') }}
