@@ -139,18 +139,21 @@ pub fn seconds_since(drawn_at: u64, now: u64) -> f64 { if drawn_at == 0 { 0.0 } 
 
 // Shapes
 
-/// Loads the pictures that the shapes need and that are not there yet.
+/// Loads the pictures and symbols that the shapes need and that are not there yet.
 pub fn Panel.load_icons(mut p: Panel, canvas: cast.Canvas) needs { Cocoa, cast.Mac } {
     if p.pictures.len() > 60 { p.forget_pictures() }
     for shape in canvas.shapes {
-        if shape is .Icon { icon, .. } && is_picture(icon) { p.load_large(icon) }
+        let .Icon { icon, area, color } = shape else { continue }
+        if is_picture(icon) { p.load_large(icon) }
+        // The color of text is not the same everywhere: the menu bar can be dark while the panel is light.
+        if is_symbol(icon) && !color.is_empty() { p.load_symbol(icon, color, SYMBOL * icon_scale(area)) }
     }
 }
 
 priv fn rect_of(area: cast.Area) -> Rect { Rect { x: area.x, y: area.y, width: area.width, height: area.height } }
 
 /// A mistake in a color looks like no color, which is the one of text.
-priv fn color_of(text: str) -> cast.Id needs { Cocoa } {
+pub fn color_of(text: str) -> cast.Id needs { Cocoa } {
     let colors = Cocoa.ns_color()
     let wanted = try parse_color(text)
     if wanted is .Ok(c) { Cocoa.rgb(colors, c.red, c.green, c.blue, c.alpha) } else { Cocoa.label_color(colors) }
@@ -194,14 +197,20 @@ pub fn Panel.draw_shape(p: Panel, shape: cast.Shape) needs { Cocoa, cast.Mac } {
         }
         .Icon { icon, area, color } => {
             let room = rect_of(area)
+            let scale = icon_scale(area)
             if is_picture(icon) {
                 if p.large_picture(icon) is .Some(picture) { draw_picture(picture, room, 0.0) }
+            } else if p.kept_symbol(icon, color, SYMBOL * scale) is .Some(kept) {
+                if kept is .Some(symbol) { draw_made_symbol(symbol, room) }
             } else {
-                draw_icon(icon, room, color_of(color), std.num.min(area.width, area.height) / 26.0) // As large as a row's in 26 points.
+                draw_icon(icon, room, color_of(color), scale)
             }
         }
     }
 }
+
+/// An icon in 26 points is as large as a row's.
+priv fn icon_scale(area: cast.Area) -> f64 { std.num.min(area.width, area.height) / 26.0 }
 
 priv fn path_of(spots: Vec<cast.Spot>) -> cast.Id needs { Cocoa } {
     let path = Cocoa.path(Cocoa.ns_path())

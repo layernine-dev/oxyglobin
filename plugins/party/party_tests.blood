@@ -168,6 +168,22 @@ test "a level waits after a pause until a key is pressed" {
     assert !g.is_paused && g.time > 0.04
 }
 
+test "the key that ends a pause already runs, and a click only ends it" {
+    let g = Game { stars: no_stars() }
+    g.press("return")
+    let from = g.run.hero.x
+    g.pause()
+    g.press("right")
+    for _ in 0..10 { g.step(0.05, 680.0, 436.0) }
+    assert !g.is_paused && g.run.hero.x > from + 1.0
+    g.pause()
+    g.click(cast.Spot { x: 10.0, y: 10.0 })
+    assert !g.is_paused && g.held.is_empty()
+    g.pause()
+    g.press("m")
+    assert g.scene is .Board && g.held.is_empty()
+}
+
 test "a click on an open space starts its level" {
     let g = Game { stars: [1, 0, 0, 0, 0] }
     g.click(space(2.0, g.width, g.height))

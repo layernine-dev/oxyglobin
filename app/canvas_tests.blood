@@ -88,3 +88,34 @@ test "a color can be seen through, and has to be written in full" {
     assert parse_color("#00FF00")?.alpha == 1.0
     assert (try parse_color("#FF00")).is_err() && (try parse_color("")).is_err()
 }
+
+test "a symbol is made once for each look, and shows like one that was not kept" {
+    provide { std.Unsafe } {
+        provide { Cocoa, cast.Mac, Paper } {
+            let pool = Cocoa.pool_push()
+            let p = no_window()
+            let area = cast.Area { x: 0.0, y: 0.0, width: 26.0, height: 26.0 }
+            let c = cast.Canvas {}
+            for icon in ["square.fill", "no.such.symbol", "🩸", "/tmp"] { c.icon(icon, area, "#FF0000") }
+            c.icon("square.fill", area, "#FF0000")
+            c.icon("square.fill", area, "") // Text has another color in the menu bar.
+            let fresh = new_sheet(26, 26)
+            p.draw_shape(c.shapes[0])
+            p.load_icons(c)
+            p.load_icons(c)
+            assert p.symbols.len() == 2
+            assert (p.kept_symbol("no.such.symbol", "#FF0000", SYMBOL) ?? .Some(cast.Id.from_address(1))).is_none()
+            let kept = new_sheet(26, 26)
+            p.draw_shape(c.shapes[0])
+            for at in [1i64, 13] { assert seen(kept, at, at) == seen(fresh, at, at) }
+            assert seen(kept, 13, 13) == "red" && seen(kept, 1, 1) == "nothing"
+
+            for size in 1..151 { c.icon("star.fill", cast.Area { width: size.to_f64(), height: size.to_f64(), ..area }, "#00FF00") }
+            p.load_icons(c)
+            assert p.symbols.len() <= 100
+            p.forget_pictures()
+            assert p.symbols.len() == 0
+            Cocoa.pool_pop(pool)
+        }
+    }
+}

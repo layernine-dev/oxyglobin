@@ -97,7 +97,8 @@ pub fn Game.start(mut g: Game, at: u64) {
 pub fn Game.press(mut g: Game, key: str) {
     if g.is_paused {
         g.is_paused = false
-        if key == "m" { g.enter(.Board) }
+        // It comes only once, so if it is held to run on, this is when to remember it.
+        if key == "m" { g.enter(.Board) } else { g.held.push(key.clone()) }
         return
     }
     let is_enter = key == "return" || key == "space"
@@ -135,7 +136,11 @@ pub fn Game.press(mut g: Game, key: str) {
 }
 
 pub fn Game.click(mut g: Game, at: cast.Spot) {
-    if g.scene != .Board || g.is_paused {
+    if g.is_paused {
+        g.is_paused = false
+        return
+    }
+    if g.scene != .Board {
         g.press("return")
         return
     }

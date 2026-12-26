@@ -17,6 +17,8 @@ pub struct Panel {
     glass: Option<cast.Id> = .None
     /// Pictures that were drawn before, by size and path. `.None` for files that are no pictures.
     pictures: Map<str, Option<cast.Id>> = Map.new()
+    /// SF Symbols of canvases in their color, by size, color and name. `.None` for names that do not exist.
+    symbols: Map<str, Option<cast.Id>> = Map.new()
     /// Pictures from the web, by address.
     moving: Map<str, Moving> = Map.new()
 }
@@ -230,8 +232,33 @@ pub fn Panel.forget_pictures(mut p: Panel) needs { cast.Mac } {
         if found is .Some(picture) { cast.Mac.release(picture) }
     }
     p.pictures = Map.new()
+    p.forget_symbols()
     for address in p.moving.keys() { p.release_moving(address) }
     p.moving = Map.new()
+}
+
+/// Makes a symbol for `kept_symbol`, if it is not there yet: that takes many times longer than drawing it.
+pub fn Panel.load_symbol(mut p: Panel, name: str, color: str, points: f64) needs { Cocoa, cast.Mac } {
+    let key = symbol_key(name, color, points)
+    if p.symbols.contains(key) { return }
+    if p.symbols.len() >= MOST_SYMBOLS { p.forget_symbols() } // One that grows has a new size in each frame.
+    let made = colored_symbol(name, color_of(color), points)
+    p.symbols.insert(key, if made is .Some(symbol) { .Some(Cocoa.retain(symbol)) } else { .None })
+}
+
+/// `.None` if it was not loaded, and `.Some(.None)` if there is no such symbol.
+pub fn Panel.kept_symbol(p: Panel, name: str, color: str, points: f64) -> Option<Option<cast.Id>> { p.symbols.lookup(symbol_key(name, color, points)) }
+
+priv const MOST_SYMBOLS: u64 = 100
+
+priv fn symbol_key(name: str, color: str, points: f64) -> str { "$points $color $name" }
+
+priv fn Panel.forget_symbols(mut p: Panel) needs { cast.Mac } {
+    for key in p.symbols.keys() {
+        let found = p.symbols.lookup(key) ?? .None
+        if found is .Some(symbol) { cast.Mac.release(symbol) }
+    }
+    p.symbols = Map.new()
 }
 
 /// A picture that is loaded, for a row or a cell.
@@ -546,6 +573,12 @@ pub fn attributes(size: f64, weight: f64, color: cast.Id) -> cast.Id needs { Coc
     all
 }
 
+/// Whether an icon is the name of an SF Symbol, and not an emoji or a path.
+pub fn is_symbol(icon: str) -> bool { !icon.is_empty() && icon.byte(0) < 128 && !icon.starts_with("/") }
+
+/// The size in points of a symbol in a row.
+pub const SYMBOL: f64 = 16.0
+
 /// Draws a file's icon, an emoji or an SF Symbol in the middle of `area`. `scale` is 1.0 in a row.
 pub fn draw_icon(icon: str, area: Rect, color: cast.Id, scale: f64) needs { Cocoa, cast.Mac } {
     if icon.is_empty() { return }
@@ -556,8 +589,8 @@ pub fn draw_icon(icon: str, area: Rect, color: cast.Id, scale: f64) needs { Coco
         Cocoa.draw_text(emoji, move centered(area, size), font)
         return
     }
-    if !icon.starts_with("/") {
-        draw_symbol(icon, area, color, 16.0 * scale)
+    if is_symbol(icon) {
+        draw_symbol(icon, area, color, SYMBOL * scale)
         return
     }
     let image = Cocoa.file_icon(cast.Mac.shared_workspace(cast.Mac.ns_workspace()), cast.ns(icon))
@@ -567,13 +600,20 @@ pub fn draw_icon(icon: str, area: Rect, color: cast.Id, scale: f64) needs { Coco
 
 /// Draws an SF Symbol, or nothing if there is none with this name.
 pub fn draw_symbol(name: str, area: Rect, color: cast.Id, points: f64) needs { Cocoa, cast.Mac } {
-    let image = Cocoa.symbol(Cocoa.ns_image(), cast.ns(name), .None) ?? return
-    let everything = Rect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+    if colored_symbol(name, color, points) is .Some(symbol) { draw_made_symbol(symbol, area) }
+}
+
+priv fn colored_symbol(name: str, color: cast.Id, points: f64) -> Option<cast.Id> needs { Cocoa, cast.Mac } {
+    let image = Cocoa.symbol(Cocoa.ns_image(), cast.ns(name), .None) ?? return .None
     let kinds = Cocoa.ns_symbol_configuration()
     let look = Cocoa.combined(Cocoa.symbol_size(kinds, points, 0.0), Cocoa.symbol_color(kinds, color))
-    let tinted = Cocoa.configured(image, look) ?? image
-    let size = Cocoa.image_size(tinted)
-    Cocoa.draw_image(tinted, move centered(area, size), move everything, 2, 1.0, true, .None)
+    .Some(Cocoa.configured(image, look) ?? image)
+}
+
+/// Draws what `colored_symbol` made in the middle of `area`.
+pub fn draw_made_symbol(symbol: cast.Id, area: Rect) needs { Cocoa } {
+    let everything = Rect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+    Cocoa.draw_image(symbol, move centered(area, Cocoa.image_size(symbol)), move everything, 2, 1.0, true, .None)
 }
 
 pub fn centered(area: Rect, size: Size) -> Rect {
