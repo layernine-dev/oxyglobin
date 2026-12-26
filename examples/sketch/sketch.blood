@@ -37,7 +37,7 @@ layer Sketch: cast.Plugin {
             .MouseDrag(at) => { if page.is_drawing { page.strokes[page.strokes.len() - 1].spots.push(at) } }
             .MouseUp(_) => page.is_drawing = false
             .KeyDown(key) => { if key == "delete" && !page.is_drawing { page.strokes.truncate(page.strokes.len() - std.num.min(page.strokes.len(), 1)) } }
-            .KeyUp(_) => {}
+            _ => {}
         }
         me.keep(PAGE, page)
     }

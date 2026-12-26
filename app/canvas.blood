@@ -33,7 +33,7 @@ priv fn App.stop_link(mut a: App) needs { Cocoa } {
 pub fn App.draw_canvas(mut a: App, shown: Shown) needs { Everything } {
     if a.is_canvas_broken { return }
     let now = std.sys.Clock.now()
-    let passed = if a.drawn_at == 0 { 0.0 } else { (now - a.drawn_at).to_f64() / 1_000_000_000.0 }
+    let passed = seconds_since(a.drawn_at, now)
     a.drawn_at = now
     let all = Cocoa.bounds(a.panel.list)
     let area = Rect { x: 0.0, y: 0.0, width: all.width, height: all.height - FOOT }
@@ -96,14 +96,46 @@ pub fn App.key_on_canvas(mut a: App, event: cast.Id, key: u32, is_down: bool) ->
 }
 
 pub fn App.key_up(mut a: App, event: cast.Id) -> bool needs { Everything } {
+    if a.is_in_popup(event) { return a.key_in_popup(event, false) }
     if !(a.page is .Canvas(_)) || !a.panel.is_visible() { return false }
     a.key_on_canvas(event, Cocoa.key_code(event).to_u32(), false)
 }
 
-pub fn Panel.spot_of(p: Panel, event: cast.Id) -> cast.Spot needs { Cocoa } {
-    let point = Cocoa.convert(p.list, move Cocoa.location(event), .None)
+/// Where the mouse is, on the canvas that the event is for.
+pub fn App.spot_of(a: App, event: cast.Id) -> cast.Spot needs { Cocoa } {
+    let view = if a.is_in_popup(event) && a.popup is .Some(p) { p.view } else { a.panel.list }
+    let point = Cocoa.convert(view, move Cocoa.location(event), .None)
     cast.Spot { x: point.x, y: point.y }
 }
+
+/// Tells the plugin whose canvas `event` is for what happened on it.
+pub fn App.happen_at(mut a: App, event: cast.Id, input: cast.Input) needs { Everything } {
+    if a.is_in_popup(event) { a.happen_in_popup(input) } else { a.happen(input) }
+}
+
+/// Has `view` told when the mouse moves on it, enters it or leaves it.
+pub fn add_tracking(view: cast.Id) needs { Cocoa, cast.Mac } {
+    let anywhere = Rect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+    // Enter and leave (1), move (2), whichever app is in front (0x80), all that can be seen of the view (0x200).
+    let area = Cocoa.init_tracking(cast.Mac.alloc(Cocoa.ns_tracking_area()), move anywhere, 0x283, view, .None)
+    Cocoa.add_tracking(view, area)
+    cast.Mac.release(area) // The view has it now.
+}
+
+/// Has the plugin fill a view of its own, which is drawn right now. `.None` if it crashed, and otherwise whether it moves.
+pub fn App.paint(mut a: App, plugin: str, id: str, view: cast.Id, passed: f64) -> Option<bool> needs { Everything } {
+    let all = Cocoa.bounds(view)
+    let frame = cast.Frame { id: id.clone(), on: cast.Canvas { width: all.width, height: all.height, passed } }
+    let answer: Option<cast.Canvas> = .None
+    for p in mut a.plugins { if p.name == plugin { answer = p.draw(frame) } }
+    let canvas = (move answer) ?? return .None
+    a.panel.load_icons(canvas)
+    for shape in canvas.shapes { a.panel.draw_shape(shape) }
+    .Some(canvas.moves)
+}
+
+/// 0.0 if it was not drawn yet.
+pub fn seconds_since(drawn_at: u64, now: u64) -> f64 { if drawn_at == 0 { 0.0 } else { (now - drawn_at).to_f64() / 1_000_000_000.0 } }
 
 // Shapes
 

@@ -25,3 +25,23 @@ test "a timer starts, is listed and can be stopped" {
         assert me.items.is_empty()
     }
 }
+
+test "the menu bar has the timer that ends first, with a menu to stop each" {
+    provide { std.sys.Host, cast.Mac, Timer } {
+        let me = cast.Memory {}
+        let none: Vec<cast.BarItem> = []
+        cast.Plugin.bar(mut me, mut none)
+        assert none.is_empty()
+        let out = cast.Reply {}
+        cast.Plugin.run(mut me, "start 60 cake", mut out)
+        cast.Plugin.run(mut me, "start 5 tea", mut out)
+        let items: Vec<cast.BarItem> = []
+        cast.Plugin.bar(mut me, mut items)
+        assert items.len() == 1 && (items[0].title == "5:00" || items[0].title == "4:59")
+        let menu: Vec<cast.Action> = []
+        cast.Plugin.actions(mut me, items[0].id, mut menu)
+        assert menu.len() == 3 && menu[0].title == "Stop cake"
+        cast.Plugin.act(mut me, items[0].id, menu[0].id, mut out)
+        assert me.items.len() == 1 && me.items[0].title == "tea"
+    }
+}

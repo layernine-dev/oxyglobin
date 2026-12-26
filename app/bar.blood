@@ -1,0 +1,387 @@
+namespace bloodline
+
+/// Something of a plugin in the menu bar.
+pub struct Tile {
+    plugin: str
+    item: cast.BarItem
+    /// The `NSStatusItem`, and its button.
+    status: cast.Id
+    button: cast.Id
+    /// Shows the canvas, if the item has a width.
+    view: Option<cast.Id> = .None
+    drawn_at: u64 = 0
+    /// When to draw it again, because it moves. 0 is not.
+    next_at: u64 = 0
+}
+
+/// The one window below the menu bar. It is made the first time it opens, and kept.
+pub struct Popup {
+    window: cast.Id
+    view: cast.Id
+    glass: Option<cast.Id>
+    is_open: bool = false
+    plugin: str = ""
+    id: str = ""
+    /// Which item it belongs to.
+    under: str = ""
+    opened_at: u64 = 0
+    closed_at: u64 = 0
+    drawn_at: u64 = 0
+    next_at: u64 = 0
+}
+
+/// A menu that was opened last, and what its rows stand for.
+pub struct BarMenu { plugin: str, under: str, menu: cast.Id, actions: Vec<str> }
+
+priv const POPUP_RADIUS: f64 = 16.0
+/// Between the menu bar and the popup, and from the popup to the side of the screen.
+priv const BESIDE: f64 = 6.0
+priv const ICON_SIZE: f64 = 18.0
+
+/// A click on an item closes its popup, and macOS may have closed it already for that same click.
+priv const SAME_CLICK: u64 = 250_000_000
+
+// The items
+
+/// Asks every plugin what it has in the menu bar.
+pub fn App.update_bars(mut a: App) needs { Everything } {
+    for name in [p.name.clone() for p in a.plugins] { a.update_bar(name) }
+}
+
+/// Asks the plugin what it has in the menu bar, and shows that.
+pub fn App.update_bar(mut a: App, plugin: str) needs { Everything } {
+    let wanted: Vec<cast.BarItem> = []
+    let has_crashed = false
+    for p in mut a.plugins {
+        if p.name != plugin || p.is_bar_off { continue }
+        if p.bar() is .Some(items) {
+            wanted = items.clone()
+        } else {
+            p.is_bar_off = true // Or it would crash again and again.
+            has_crashed = true
+        }
+    }
+    if has_crashed {
+        a.obey(plugin, .None)
+        return
+    }
+    for t in a.tiles { if t.plugin == plugin && !wanted.any({ w => w.id == t.item.id }) { t.remove() } }
+    a.tiles.retain { t => t.plugin != plugin || wanted.any({ w => w.id == t.item.id }) }
+    for item in wanted {
+        let found = tile_at(a.tiles, plugin, item.id)
+        if found is .Some(at) {
+            if a.tiles[at].item != item { a.tiles[at].fill(item, a.name_of(plugin), a.tile_class) }
+            a.tiles[at].fit()
+        } else {
+            let tile = new_tile(plugin, item, a.delegate)
+            tile.fill(item, a.name_of(plugin), a.tile_class)
+            tile.fit()
+            a.tiles.push(move tile)
+        }
+    }
+}
+
+/// Where the item with this `id` is in `all`.
+pub fn tile_at(all: Vec<Tile>, plugin: str, id: str) -> Option<u64> { all.find_index { t => t.plugin == plugin && t.item.id == id } }
+
+priv fn new_tile(plugin: str, item: cast.BarItem, delegate: cast.Id) -> Tile needs { Cocoa, cast.Mac } {
+    let status = Cocoa.retain(Cocoa.new_status_item(Cocoa.status_bar(Cocoa.ns_status_bar()), -1.0)) // As wide as it needs.
+    // The user can move it, and macOS remembers where to by this name.
+    Cocoa.set_autosave_name(status, cast.ns("$plugin.${item.id}"))
+    let button = Cocoa.status_button(status)
+    Cocoa.set_font(button, Cocoa.digits_font(Cocoa.ns_font(), 13.0, 0.0)) // A clock does not wobble.
+    Cocoa.set_target(button, delegate)
+    Cocoa.set_action(button, Cocoa.sel(c"barClicked:"))
+    let _ = Cocoa.set_action_events(button, (1 << 1) | (1 << 3)) // Left and right mouse down.
+    Tile { plugin: plugin.clone(), item: item.clone(), status, button }
+}
+
+/// `name` is what VoiceOver says if there is no title.
+priv fn Tile.fill(mut t: Tile, item: cast.BarItem, name: str, view_class: cast.Id) needs { Cocoa, cast.Mac } {
+    t.item = item.clone()
+    Cocoa.set_label(t.button, cast.ns(if item.title.is_empty() { name } else { item.title }))
+    let has_canvas = item.width > 0.0
+    Cocoa.set_length(t.status, if has_canvas { std.num.min(item.width, 600.0) } else { -1.0 })
+    let picture: Option<cast.Id> = if has_canvas { .None } else { small_picture(item.icon) }
+    let title: str = if has_canvas { "" } else { bar_title(item) }
+    Cocoa.set_image(t.button, picture)
+    Cocoa.set_title(t.button, cast.ns(title))
+    Cocoa.set_image_position(t.button, if picture.is_none() { 0 } else if title.is_empty() { 1 } else { 2 })
+    if has_canvas == t.view.is_some() { return }
+    if t.view is .Some(view) {
+        Cocoa.remove_from_parent(view)
+        t.view = .None
+        t.next_at = 0
+    } else {
+        let view = make(view_class)
+        Cocoa.add_subview(t.button, view)
+        cast.Mac.release(view) // The button has it now.
+        t.view = .Some(view)
+    }
+}
+
+/// Keeps the canvas as large as the item, which macOS decides, and draws it again.
+priv fn Tile.fit(t: Tile) needs { Cocoa } {
+    let view = t.view ?? return
+    Cocoa.set_frame(view, Cocoa.bounds(t.button))
+    Cocoa.redraw(view, true)
+}
+
+pub fn Tile.remove(t: Tile) needs { Cocoa, cast.Mac } {
+    Cocoa.remove_status_item(Cocoa.status_bar(Cocoa.ns_status_bar()), t.status)
+    cast.Mac.release(t.status)
+}
+
+/// What stands in the menu bar as text. An emoji is text too.
+pub fn bar_title(item: cast.BarItem) -> str {
+    if item.icon.is_empty() || item.icon.byte(0) < 128 { return item.title.clone() }
+    if item.title.is_empty() { item.icon.clone() } else { "${item.icon} ${item.title}" }
+}
+
+/// An icon for the menu bar or a menu. `.None` for an emoji, for which there is `bar_title`, and if there is no such icon.
+priv fn small_picture(icon: str) -> Option<cast.Id> needs { Cocoa, cast.Mac } {
+    if icon.is_empty() || icon.byte(0) >= 128 { return .None }
+    if !icon.starts_with("/") { return Cocoa.symbol(Cocoa.ns_image(), cast.ns(icon), .None) }
+    let image = if is_picture(icon) {
+        cast.Mac.autorelease(load_picture(icon, 72) ?? return .None)
+    } else {
+        Cocoa.file_icon(cast.Mac.shared_workspace(cast.Mac.ns_workspace()), cast.ns(icon))
+    }
+    let room = Rect { x: 0.0, y: 0.0, width: ICON_SIZE * 3.0, height: ICON_SIZE }
+    Cocoa.set_image_size(image, fitted(Cocoa.image_size(image), room))
+    .Some(image)
+}
+
+/// Has the plugin fill the item with this view, and shows that.
+pub fn App.draw_tile(mut a: App, view: cast.Id) needs { Everything } {
+    let at = a.tiles.find_index({ t => t.view == .Some(view) }) ?? return
+    let plugin = a.tiles[at].plugin.clone()
+    let id = a.tiles[at].item.id.clone()
+    let now = std.sys.Clock.now()
+    let passed = seconds_since(a.tiles[at].drawn_at, now)
+    a.tiles[at].drawn_at = now
+    a.tiles[at].next_at = 0
+    let moves = a.paint(plugin, id, view, passed) ?? {
+        a.broken_bar = plugin
+        a.wake(0.001)
+        return
+    }
+    if !moves { return }
+    a.tiles[at].next_at = now + 33_000_000 // It is always there, so 30 times a second has to do.
+    a.wake(0.033)
+}
+
+/// Draws what moves in the menu bar and below it, when it is time, and closes the popup if the user went elsewhere.
+pub fn App.tick_bar(mut a: App, now: u64) needs { Everything } {
+    if !a.broken_bar.is_empty() {
+        let plugin = std.mem.take(mut a.broken_bar)
+        for p in mut a.plugins { if p.name == plugin { p.is_bar_off = true } }
+        a.drop_bar(plugin)
+        a.say("$plugin could not draw")
+    }
+    for t in mut a.tiles {
+        if t.next_at == 0 || now < t.next_at { continue }
+        t.next_at = 0
+        if t.view is .Some(view) { Cocoa.redraw(view, true) }
+    }
+    let .Some(p) = a.popup.clone() else { return }
+    if !p.is_open { return }
+    if a.is_popup_broken {
+        a.is_popup_broken = false
+        a.close_popup()
+        a.say("${p.plugin} could not draw")
+        return
+    }
+    // Told while we were busy, such as when it opened the panel.
+    if now > p.opened_at + SAME_CLICK && !Cocoa.is_key(p.window) {
+        a.close_popup()
+        return
+    }
+    a.light_up(true)
+    if p.next_at != 0 && now >= p.next_at {
+        a.popup = .Some(Popup { next_at: 0, ..p.clone() })
+        Cocoa.redraw(p.view, true)
+    }
+}
+
+/// Takes away all that a plugin has in the menu bar and below it.
+pub fn App.drop_bar(mut a: App, plugin: str) needs { Cocoa, cast.Mac, std.sys.Clock } {
+    if a.popup is .Some(p) && p.is_open && p.plugin == plugin { a.close_popup() }
+    for t in a.tiles { if t.plugin == plugin { t.remove() } }
+    a.tiles.retain { t => t.plugin != plugin }
+}
+
+// Clicks
+
+pub fn App.click_bar(mut a: App, button: cast.Id) needs { Everything } {
+    let at = a.tiles.find_index({ t => t.button == button }) ?? return
+    let plugin = a.tiles[at].plugin.clone()
+    let id = a.tiles[at].item.id.clone()
+    let is_right = false
+    if Cocoa.current_event(Cocoa.shared_application(Cocoa.ns_application())) is .Some(event) {
+        is_right = Cocoa.kind(event) == 3 || (Cocoa.kind(event) == 1 && modifiers_of(Cocoa.modifier_flags(event)) == CTRL)
+    }
+    if is_right {
+        a.close_popup()
+        if a.open_menu(plugin, id) { return }
+    }
+    let now = std.sys.Clock.now()
+    if a.popup is .Some(p) && !p.is_open && p.plugin == plugin && p.under == id && now < p.closed_at + SAME_CLICK { return }
+    a.run(plugin, id)
+}
+
+/// Shows the actions of an item as a menu, as soon as this event is over: while a menu is open, nothing else gets done.
+/// False if there are none.
+pub fn App.open_menu(mut a: App, plugin: str, under: str) -> bool needs { Everything } {
+    let at = tile_at(a.tiles, plugin, under) ?? return false
+    let actions: Vec<cast.Action> = []
+    for p in mut a.plugins { if p.name == plugin { actions = p.actions(under) } }
+    if actions.is_empty() { return false }
+    let menu = make(Cocoa.ns_menu())
+    for i in 0..actions.len() {
+        let row = Cocoa.add_menu_item(menu, cast.ns(actions[i].title), Cocoa.sel(c"menuPicked:"), cast.ns(""))
+        Cocoa.set_target(row, a.delegate)
+        Cocoa.set_tag(row, i.to_i64())
+        Cocoa.set_image(row, small_picture(actions[i].icon))
+    }
+    if a.bar_menu is .Some(old) { cast.Mac.release(old.menu) }
+    a.bar_menu = .Some(BarMenu { plugin: plugin.clone(), under: under.clone(), menu, actions: [one.id.clone() for one in actions] })
+    Cocoa.set_menu(a.tiles[at].button, .Some(menu)) // `pop_up` takes it from there.
+    Cocoa.perform_later(a.delegate, Cocoa.sel(c"popUp:"), a.tiles[at].button, 0.0)
+    true
+}
+
+/// Shows the menu that `open_menu` made, and waits until it is closed. Not a part of `App`, which takes events meanwhile.
+pub fn pop_up(button: cast.Id) needs { Cocoa } {
+    let menu = Cocoa.menu(button) ?? return
+    Cocoa.set_menu(button, .None) // Or macOS would open it by itself with the next right click.
+    Cocoa.highlight(button, true)
+    let _ = Cocoa.pop_up_menu(menu, .None, move Point { x: 0.0, y: Cocoa.bounds(button).height + 5.0 }, button)
+    Cocoa.highlight(button, false)
+}
+
+pub fn App.pick_in_bar_menu(mut a: App, row: cast.Id) needs { Everything } {
+    let .Some(open) = a.bar_menu.clone() else { return }
+    let at = Cocoa.tag(row).to_u64()
+    if at >= open.actions.len() || !a.plugins.any({ p => p.name == open.plugin }) { return }
+    let act = cast.Act { id: open.under.clone(), action: open.actions[at].clone() }
+    a.obey(open.plugin, a.ask(open.plugin, cast.ACT, cast.packed(act)))
+}
+
+// The popup
+
+pub fn App.is_popup_under(a: App, plugin: str, under: str) -> bool {
+    if a.popup is .Some(p) { p.is_open && p.plugin == plugin && p.under == under } else { false }
+}
+
+pub fn App.open_popup(mut a: App, plugin: str, id: str, under: str, wanted_width: f64, wanted_height: f64) needs { Everything } {
+    let made = a.popup.clone() ?? a.new_popup()
+    let is_same = made.is_open && made.plugin == plugin && made.id == id
+    if made.is_open && !is_same { a.close_popup() }
+    let anchor = a.anchor(plugin, under)
+    place(made.window, popup_area(anchor.item, anchor.screen, wanted_width, wanted_height))
+    if !is_same {
+        let now = std.sys.Clock.now()
+        a.popup = .Some(Popup { window: made.window, view: made.view, glass: made.glass, is_open: true, plugin: plugin.clone(), id: id.clone(), under: under.clone(), opened_at: now })
+        if a.panel.is_visible() { a.hide() }
+        if made.glass is .Some(glass) { tint_glass(glass) }
+        Cocoa.lay_out(made.window) // So that the view has its size when the plugin adds to it.
+        Cocoa.show(made.window, .None)
+        let _ = Cocoa.focus(made.window, made.view)
+        let view = made.view.address()
+        for p in mut a.plugins { if p.name == plugin { p.shown(cast.Showing { id: id.clone(), view }) } }
+        a.wake(0.2) // Lights up the item, which goes dark when the button of the mouse goes up.
+    }
+    Cocoa.redraw(made.view, true)
+}
+
+priv fn App.new_popup(a: App) -> Popup needs { Cocoa, cast.Mac } {
+    let window = floating_panel(a.panel_class)
+    Cocoa.set_delegate(window, a.delegate)
+    let view = make(a.popup_class)
+    add_tracking(view)
+    let glass = set_glass(window, view, POPUP_RADIUS)
+    Popup { window, view, glass }
+}
+
+pub fn App.close_popup(mut a: App) needs { Cocoa, cast.Mac, std.sys.Clock } {
+    let .Some(p) = a.popup.clone() else { return }
+    if !p.is_open { return }
+    a.light_up(false)
+    Cocoa.order_out(p.window, .None)
+    Cocoa.set_subviews(p.view, cast.Mac.array(cast.Mac.ns_array())) // What the plugin put there.
+    a.popup = .Some(Popup { is_open: false, closed_at: std.sys.Clock.now(), next_at: 0, ..p })
+}
+
+/// Shows that the item belongs to what is open.
+priv fn App.light_up(a: App, on: bool) needs { Cocoa } {
+    let .Some(p) = a.popup.clone() else { return }
+    if tile_at(a.tiles, p.plugin, p.under) is .Some(at) { Cocoa.highlight(a.tiles[at].button, on) }
+}
+
+/// Where an item is, and the part of its screen that is free.
+@derive(Copy)
+priv struct Anchor { item: Rect, screen: Rect }
+
+/// Without the item, such as when the notch hides it, this is the right of the menu bar.
+priv fn App.anchor(a: App, plugin: str, under: str) -> Anchor needs { Cocoa } {
+    if tile_at(a.tiles, plugin, under) is .Some(at) && Cocoa.window_of(a.tiles[at].button) is .Some(window) && Cocoa.screen_of(window) is .Some(screen) {
+        return Anchor { item: Cocoa.screen_frame(window), screen: Cocoa.visible_frame(screen) }
+    }
+    let screen = active_area()
+    Anchor { item: Rect { x: screen.x + screen.width, y: screen.y + screen.height, width: 0.0, height: 0.0 }, screen }
+}
+
+/// Where a popup of this size goes: under the item, but always on the screen. macOS counts from the bottom.
+pub fn popup_area(item: Rect, screen: Rect, wanted_width: f64, wanted_height: f64) -> Rect {
+    let width = std.num.clamp(wanted_width, 40.0, screen.width - BESIDE * 2.0)
+    let height = std.num.clamp(wanted_height, 40.0, screen.height - BESIDE * 2.0)
+    let top = std.num.min(item.y, screen.y + screen.height) - BESIDE
+    let x = std.num.clamp(item.x, screen.x + BESIDE, screen.x + screen.width - BESIDE - width)
+    Rect { x, y: top - height, width, height }
+}
+
+pub fn App.draw_popup(mut a: App) needs { Everything } {
+    let .Some(p) = a.popup.clone() else { return }
+    if !p.is_open { return }
+    let now = std.sys.Clock.now()
+    let moves = a.paint(p.plugin, p.id, p.view, seconds_since(p.drawn_at, now)) ?? {
+        a.is_popup_broken = true
+        a.wake(0.001)
+        return
+    }
+    a.popup = .Some(Popup { drawn_at: now, next_at: if moves { now + 16_000_000 } else { 0 }, ..p })
+    if moves { a.wake(0.016) }
+}
+
+/// Draws again what a plugin has below the menu bar, because it may have something new to show.
+pub fn App.refresh_popup(a: App, plugin: str) needs { Cocoa } {
+    if a.popup is .Some(p) && p.is_open && p.plugin == plugin { Cocoa.redraw(p.view, true) }
+}
+
+/// Whether an event is for the popup.
+pub fn App.is_in_popup(a: App, event: cast.Id) -> bool needs { Cocoa } {
+    let .Some(p) = a.popup.clone() else { return false }
+    p.is_open && Cocoa.window_of(event) == .Some(p.window)
+}
+
+pub fn App.happen_in_popup(mut a: App, event: cast.Input) needs { Everything } {
+    let .Some(p) = a.popup.clone() else { return }
+    if !p.is_open { return }
+    a.obey(p.plugin, a.ask(p.plugin, cast.INPUT, cast.packed(cast.Happening { id: p.id.clone(), event: event.clone() })))
+    a.refresh_popup(p.plugin)
+}
+
+/// Esc closes the popup. What the plugin put into it gets the other keys while it has the cursor, and the canvas otherwise.
+pub fn App.key_in_popup(mut a: App, event: cast.Id, is_down: bool) -> bool needs { Everything } {
+    let .Some(p) = a.popup.clone() else { return false }
+    let key = Cocoa.key_code(event).to_u32()
+    if key == ESCAPE {
+        if is_down { a.close_popup() }
+        return true
+    }
+    if Cocoa.first_responder(p.window) != .Some(p.view) { return false }
+    if is_down && Cocoa.is_repeat(event) { return true }
+    if key_name(key) is .Some(name) { a.happen_in_popup(if is_down { .KeyDown(name) } else { .KeyUp(name) }) }
+    true
+}

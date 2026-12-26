@@ -1,0 +1,10 @@
+Package {
+    name: "scratch"
+    deps: [Dep { name: "cast", source: .Path { path: "../../kit" }, allow_ffi: true }]
+    ffi: Ffi {
+        symbols: [
+            "plugin", "objc_retain", "NSTextView", "scrollableTextView", "documentView", "NSFont", "systemFontOfSize:", "setFont:", "setDrawsBackground:",
+            "setAllowsUndo:", "setRichText:", "setTextContainerInset:", "setString:", "string", "setFrame:", "addSubview:", "window", "makeFirstResponder:",
+        ]
+    }
+}

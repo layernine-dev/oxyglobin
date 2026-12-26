@@ -9,7 +9,7 @@ It looks for a new version once a day and asks before it installs one. "Check fo
 
 Plugins of your own are compiled on your Mac, which needs [Blood](https://github.com/anomalyco/blood) 0.0.19 and the Xcode command line tools.
 
-It has no Dock or menu bar icon. To start it with your Mac, add it in System Settings > General > Login Items.
+It has no Dock icon, and in the menu bar is only what plugins put there. To start it with your Mac, add it in System Settings > General > Login Items.
 
 ## Use
 
@@ -139,8 +139,11 @@ Save it, and it is compiled and loaded in a second or two. If it does not compil
 that did keeps running, and the panel has a row that shows the error. If it crashes, it is started again.
 
 - **Everything a plugin can do** is in [`kit/plugin.blood`](../kit/plugin.blood): rows for what is typed, actions for `⌘K`, keywords, global hotkeys, a
-  timer, keys that are held, programs that keep running, an overlay on the screen, typing into other apps, previews, grids, dropdowns, settings, web requests, progress bars, loaders and moving icons, themes, lists inside lists, and pages that it draws itself, such as a game. [`kit/mac.blood`](../kit/mac.blood) opens things, runs shell
+  timer, keys that are held, programs that keep running, an overlay on the screen, the menu bar, typing into other apps, previews, grids, dropdowns, settings, web requests, progress bars, loaders and moving icons, themes, lists inside lists, and pages that it draws itself, such as a game. [`kit/mac.blood`](../kit/mac.blood) opens things, runs shell
   commands and uses the clipboard. Beyond that, a plugin can call any macOS API.
+- **It can be a menu bar app**, as simple or as large as you like: text with a menu, a drawing, any view of macOS in a popup, or a whole app
+  of its own, such as one in SwiftUI. [`timer`](../examples/timer), [`load`](../examples/load) and [`scratch`](../examples/scratch) are the first
+  three, and the [skill](../agents/skills/bloodline-plugin/SKILL.md) has the last.
 - **It can bring files and programs.** What is in its `files/` folder, such as sounds, is there when it runs, and `helper/build.sh`
   builds programs of its own, in any language. The plugins that come with the app are made the same way, so yours can do all that they do.
 - **Change a built-in plugin** by copying its folder from [`plugins/`](../plugins) to

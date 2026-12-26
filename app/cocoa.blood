@@ -263,6 +263,44 @@ pub extern service Cocoa {
     @objc("objectForKey:") fn value(dictionary: cast.Id, key: cast.Id) -> Option<cast.Id>;
     @objc("intValue") fn number(value: cast.Id) -> i32;
 
+    // The menu bar
+    @objc_class("NSStatusBar") fn ns_status_bar() -> cast.Id;
+    @objc("systemStatusBar") fn status_bar(cls: cast.Id) -> cast.Id;
+    @objc("statusItemWithLength:") fn new_status_item(bar: cast.Id, length: f64) -> cast.Id;
+    @objc("removeStatusItem:") fn remove_status_item(bar: cast.Id, item: cast.Id);
+    @objc("setAutosaveName:") fn set_autosave_name(item: cast.Id, name: cast.Id);
+    @objc("setLength:") fn set_length(item: cast.Id, length: f64);
+    @objc("button") fn status_button(item: cast.Id) -> cast.Id;
+    @objc("setTarget:") fn set_target(control: cast.Id, target: cast.Id);
+    @objc("setAction:") fn set_action(control: cast.Id, action: u64);
+    @objc("sendActionOn:") fn set_action_events(control: cast.Id, events: u64) -> i64;
+    @objc("setTitle:") fn set_title(button: cast.Id, title: cast.Id);
+    @objc("setImage:") fn set_image(control: cast.Id, image: Option<cast.Id>);
+    @objc("setImagePosition:") fn set_image_position(button: cast.Id, position: u64);
+    @objc("setSize:") fn set_image_size(image: cast.Id, move size: Size);
+    @objc("setAccessibilityLabel:") fn set_label(button: cast.Id, label: cast.Id);
+    @objc("highlight:") fn highlight(button: cast.Id, on: bool);
+    @objc("monospacedDigitSystemFontOfSize:weight:") fn digits_font(cls: cast.Id, size: f64, weight: f64) -> cast.Id;
+    @objc("currentEvent") fn current_event(app: cast.Id) -> Option<cast.Id>;
+    @objc("window") fn window_of(object: cast.Id) -> Option<cast.Id>;
+    @objc("screen") fn screen_of(window: cast.Id) -> Option<cast.Id>;
+    @objc("menu") fn menu(view: cast.Id) -> Option<cast.Id>;
+    @objc("setMenu:") fn set_menu(view: cast.Id, menu: Option<cast.Id>);
+    @objc("setTag:") fn set_tag(item: cast.Id, tag: i64);
+    @objc("tag") fn tag(item: cast.Id) -> i64;
+    @objc("performSelector:withObject:afterDelay:") fn perform_later(target: cast.Id, action: u64, object: cast.Id, seconds: f64);
+    @objc("popUpMenuPositioningItem:atLocation:inView:")
+    fn pop_up_menu(menu: cast.Id, item: Option<cast.Id>, move at: Point, view: cast.Id) -> bool;
+    @objc("isKeyWindow") fn is_key(window: cast.Id) -> bool;
+    @objc("layoutIfNeeded") fn lay_out(window: cast.Id);
+    @objc("firstResponder") fn first_responder(window: cast.Id) -> Option<cast.Id>;
+    @objc("removeFromSuperview") fn remove_from_parent(view: cast.Id);
+    @objc("setSubviews:") fn set_subviews(view: cast.Id, views: cast.Id);
+    @objc_class("NSTrackingArea") fn ns_tracking_area() -> cast.Id;
+    @objc("initWithRect:options:owner:userInfo:")
+    fn init_tracking(area: cast.Id, move rect: Rect, options: u64, owner: cast.Id, info: Option<cast.Id>) -> cast.Id;
+    @objc("addTrackingArea:") fn add_tracking(view: cast.Id, area: cast.Id);
+
     // Programs that plugins start
     @objc_class("NSPipe") fn ns_pipe() -> cast.Id;
     @objc("pipe") fn pipe(cls: cast.Id) -> cast.Id;

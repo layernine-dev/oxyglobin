@@ -1,0 +1,24 @@
+namespace scratch
+
+/// An editor whose text is always the same.
+layer Fixed: Editor {
+    fn new_editor(text: str) -> cast.Id { cast.Id.from_address(7) }
+    fn put(editor: cast.Id, view: cast.Id) { assert editor.address() == 7 }
+    fn text(editor: cast.Id) -> str { "milk" }
+}
+
+test "what was typed is saved, and there again the next time" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, Fixed } {
+        provide { Scratch } {
+            let me = cast.Memory {}
+            let out = cast.Reply {}
+            cast.Plugin.tick(mut me, mut out)
+            assert load_note() == .Some("") // It was not opened yet, so nothing is saved.
+            cast.Plugin.run(mut me, "note", mut out)
+            let .Open { id, .. } = out.popup else { assert false; return }
+            cast.Plugin.shown(mut me, id, cast.Id.from_address(1))
+            cast.Plugin.tick(mut me, mut out)
+            assert load_note() == .Some("milk") && out.toast.is_empty()
+        }
+    }
+}

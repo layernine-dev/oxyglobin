@@ -1,0 +1,137 @@
+namespace load
+
+/// How busy the Mac is, as a small chart in the menu bar and a large one below it. Shows how to draw an item in the menu bar
+/// and a popup, and how to use the mouse there. Point at the chart to read it, and scroll to see what was before.
+layer Load: cast.Plugin needs { System } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Load",
+            commands: [cast.Item { id: "load", title: "Show Load", subtitle: "How busy this Mac is", icon: "chart.bar" }],
+            every: SECONDS,
+        }
+    }
+
+    fn start(mut me: cast.Memory) { me.add_sample() }
+
+    /// Also what a click in the menu bar does, because the item there has the same `id`.
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        let view = me.kept<View>(VIEW) ?? View {}
+        view.back = 0.0
+        view.mouse = .None
+        me.keep(VIEW, view)
+        out.popup = .Open { id: CHART, under: "load", width: 300.0, height: 170.0 }
+    }
+
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) { me.add_sample() }
+
+    fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) { out.push(cast.BarItem { id: "load", title: "Load", width: 38.0 }) }
+
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if id == "load" { out.push(cast.Action { id: "monitor", title: "Open Activity Monitor", icon: "waveform.path.ecg" }) }
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) { let _ = System.open_monitor() }
+
+    fn draw(mut me: cast.Memory, id: str, mut out: cast.Canvas) {
+        let view = me.kept<View>(VIEW) ?? View {}
+        if id == CHART {
+            draw_chart(view, mut out)
+        } else {
+            let area = cast.Area { x: 4.0, y: 5.0, width: out.width - 8.0, height: out.height - 10.0 }
+            draw_bars(view.samples, 0, 8, area, .None, mut out)
+        }
+    }
+
+    fn input(mut me: cast.Memory, id: str, event: cast.Input, mut out: cast.Reply) {
+        let view = me.kept<View>(VIEW) ?? View {}
+        match event {
+            .MouseMove(at) => view.mouse = .Some(at)
+            .Scroll(points) => view.back = std.num.clamp(view.back + points / 8.0, 0.0, std.num.max(view.samples.len().to_f64() - SHOWN.to_f64(), 0.0))
+            _ => {}
+        }
+        me.keep(VIEW, view)
+    }
+}
+
+/// What the plugin needs from macOS, so that tests can do without.
+pub service System {
+    /// How many programs want to run, on average over the last minute, for each core.
+    fn load() -> f64;
+    fn open_monitor() -> bool;
+}
+
+pub extern service C {
+    fn load_average(@ptr mut out: [f64], count: i32) -> i32 = "getloadavg";
+    fn system_number(name: i32) -> i64 = "sysconf";
+}
+
+layer Real: System needs { C, cast.Mac } {
+    fn load() -> f64 {
+        let averages: Vec<f64> = [0.0]
+        if C.load_average(mut averages, 1) != 1 { return 0.0 }
+        averages[0] / std.num.max(C.system_number(58), 1).to_f64() // 58 is the number of cores.
+    }
+    fn open_monitor() -> bool { cast.open("/System/Applications/Utilities/Activity Monitor.app") }
+}
+
+priv const SECONDS: f64 = 5.0
+/// How many are in the popup at once, which is 5 minutes, and how many are kept, which is 2 hours.
+priv const SHOWN: u64 = 60
+priv const KEPT: u64 = 1440
+priv const VIEW: str = "view"
+priv const CHART: str = "chart"
+
+@derive(bind.Pack)
+pub struct View {
+    /// The newest is the last.
+    samples: Vec<f64> = []
+    /// How many of the newest are scrolled out of sight.
+    back: f64 = 0.0
+    mouse: Option<cast.Spot> = .None
+}
+
+priv fn cast.Memory.add_sample(mut me: cast.Memory) needs { System } {
+    let view = me.kept<View>(VIEW) ?? View {}
+    view.samples.push(System.load())
+    if view.samples.len() > KEPT { view.samples = view.samples.slice(view.samples.len() - KEPT, view.samples.len()) }
+    if view.back > 0.0 { view.back += 1.0 } // What the user looks at stays where it is.
+    me.keep(VIEW, view)
+}
+
+priv fn draw_chart(view: View, mut out: cast.Canvas) {
+    let area = cast.Area { x: 16.0, y: 46.0, width: out.width - 32.0, height: out.height - 62.0 }
+    let back = view.back.to_u64()
+    let pointed: Option<u64> = if view.mouse is .Some(at) && area.has(at) { sample_at(view.samples.len(), back, at.x - area.x, area.width) } else { .None }
+    let at = pointed ?? if view.samples.len() > back { view.samples.len() - 1 - back } else { 0 }
+    let value = view.samples.get_cloned(at) ?? 0.0
+    let ago = ((view.samples.len() - std.num.min(at + 1, view.samples.len())).to_f64() * SECONDS).to_i64()
+    out.text("Load ${(value * 100.0).to_i64()}%", cast.Spot { x: 16.0, y: 14.0 }, 15.0, .Left, "")
+    out.text(if ago < 5 { "now" } else if ago < 60 { "$ago s ago" } else { "${ago / 60} min ago" }, cast.Spot { x: out.width - 16.0, y: 16.0 }, 12.0, .Right, "#888888")
+    draw_bars(view.samples, back, SHOWN, area, pointed, mut out)
+}
+
+/// Which sample is `x` points from the left of a chart, if there is one.
+pub fn sample_at(count: u64, back: u64, x: f64, width: f64) -> Option<u64> {
+    let from_right = ((width - x) / (width / SHOWN.to_f64())).to_u64() + back
+    if x < 0.0 || x > width || from_right >= count { .None } else { .Some(count - 1 - from_right) }
+}
+
+/// The newest at the right. The one that is `pointed` at stands out.
+priv fn draw_bars(samples: Vec<f64>, back: u64, shown: u64, area: cast.Area, pointed: Option<u64>, mut out: cast.Canvas) {
+    let step = area.width / shown.to_f64()
+    for i in 0..shown {
+        let from_right = i + back
+        if from_right >= samples.len() { return }
+        let at = samples.len() - 1 - from_right
+        let load = std.num.clamp(samples[at], 0.05, 1.0)
+        let height = area.height * load
+        let x = area.x + area.width - (i + 1).to_f64() * step
+        let color: str = if pointed == .Some(at) { "#3E8EED" } else if load > 0.8 { "#E5484D" } else { "" }
+        out.rect(cast.Area { x, y: area.y + area.height - height, width: step * 0.7, height }, 1.0, color)
+    }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { cast.Mac, C } { provide { Real } { provide { Load } { cast.serve(state, op, input, mut out) } } }
+}

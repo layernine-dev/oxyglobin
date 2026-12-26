@@ -1,0 +1,57 @@
+namespace load
+
+layer Half: System {
+    fn load() -> f64 { 0.5 }
+    fn open_monitor() -> bool { false }
+}
+
+priv fn drawn(mut me: cast.Memory, id: str) -> cast.Canvas needs { cast.Plugin } {
+    let on = cast.Canvas { width: 300.0, height: 170.0 }
+    cast.Plugin.draw(mut me, id, mut on)
+    on
+}
+
+test "each tick adds a bar to the menu bar and to the popup" {
+    provide { Half } {
+        provide { Load } {
+            let me = cast.Memory {}
+            let out = cast.Reply {}
+            cast.Plugin.start(mut me)
+            for _ in 0..20 { cast.Plugin.tick(mut me, mut out) }
+            let items: Vec<cast.BarItem> = []
+            cast.Plugin.bar(mut me, mut items)
+            assert drawn(mut me, items[0].id).shapes.len() == 8
+            cast.Plugin.run(mut me, items[0].id, mut out)
+            let .Open { id, under, .. } = out.popup else { assert false; return }
+            assert under == items[0].id
+            let chart = drawn(mut me, id)
+            assert chart.shapes.len() == 2 + 21
+            let .Text { text, .. } = chart.shapes[0] else { assert false; return }
+            assert text == "Load 50%"
+        }
+    }
+}
+
+test "scrolling stops at the oldest, and what is looked at stays" {
+    provide { Half } {
+        provide { Load } {
+            let me = cast.Memory {}
+            let out = cast.Reply {}
+            for _ in 0..70 { cast.Plugin.tick(mut me, mut out) }
+            cast.Plugin.input(mut me, "chart", .Scroll(9000.0), mut out)
+            assert (me.kept<View>("view") ?? View {}).back == 10.0
+            cast.Plugin.tick(mut me, mut out)
+            assert (me.kept<View>("view") ?? View {}).back == 11.0
+            cast.Plugin.input(mut me, "chart", .Scroll(-9000.0), mut out)
+            assert (me.kept<View>("view") ?? View {}).back == 0.0
+        }
+    }
+}
+
+test "the sample under the mouse is found, and none next to the chart" {
+    assert sample_at(100, 0, 239.0, 240.0) == .Some(99)
+    assert sample_at(100, 0, 1.0, 240.0) == .Some(40)
+    assert sample_at(100, 10, 239.0, 240.0) == .Some(89)
+    assert sample_at(5, 0, 1.0, 240.0).is_none()
+    assert sample_at(100, 0, -3.0, 240.0).is_none()
+}

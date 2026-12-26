@@ -7,7 +7,7 @@ pub extern service Callbacks {
     @c_symbol("bloodline_tick") fn tick() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
     @c_symbol("bloodline_typed") fn typed() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
     @c_symbol("bloodline_command") fn command() -> std.ffi.CFn<fn(cast.Id, u64, u64, u64, u64) -> bool>;
-    @c_symbol("bloodline_lost_focus") fn lost_focus() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
+    @c_symbol("bloodline_lost_focus") fn lost_focus() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
     @c_symbol("bloodline_hotkey") fn hotkey() -> std.ffi.CFn<fn(u64, u64, cast.Id) -> i32>;
     @c_symbol("bloodline_draw") fn draw() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
     @c_symbol("bloodline_frame") fn frame() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
@@ -26,10 +26,15 @@ pub extern service Callbacks {
     @c_symbol("bloodline_heard") fn heard() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
     @c_symbol("bloodline_tapped") fn tapped() -> std.ffi.CFn<fn(u64, u32, cast.Id, u64) -> cast.Id>;
     @c_symbol("bloodline_draw_overlay") fn draw_overlay() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("bloodline_moved") fn moved() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("bloodline_draw_tile") fn draw_tile() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("bloodline_draw_popup") fn draw_popup() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("bloodline_bar_clicked") fn bar_clicked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("bloodline_menu_picked") fn menu_picked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("bloodline_pop_up") fn pop_up() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
 }
 
 /// The Objective-C classes that AppKit needs from us.
-@derive(Copy)
 pub struct Classes {
     app: cast.Id
     delegate: cast.Id
@@ -39,6 +44,8 @@ pub struct Classes {
     list: cast.Id
     menu: cast.Id
     overlay: cast.Id
+    tile: cast.Id
+    popup: cast.Id
 }
 
 pub fn main() {
@@ -74,6 +81,9 @@ priv fn start() needs { Cocoa, cast.Mac, Callbacks, Dl, std.Unsafe, std.sys.Env,
         choices_file: "$home/.config/bloodline/settings.json",
         tap_callback: Callbacks.tapped().raw(),
         common_modes: common_modes(),
+        tile_class: classes.tile,
+        popup_class: classes.popup,
+        panel_class: classes.panel,
         updater: start_updater(),
     }
     Cocoa.set_delegate(app, delegate)
@@ -119,6 +129,9 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"windowDidResignKey:"), Callbacks.lost_focus().raw(), c"v@:@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"URLSession:downloadTask:didFinishDownloadingToURL:"), Callbacks.downloaded().raw(), c"v@:@@@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"URLSession:task:didCompleteWithError:"), Callbacks.download_ended().raw(), c"v@:@@@")
+    let _ = Cocoa.add_method(delegate, Cocoa.sel(c"barClicked:"), Callbacks.bar_clicked().raw(), c"v@:@")
+    let _ = Cocoa.add_method(delegate, Cocoa.sel(c"menuPicked:"), Callbacks.menu_picked().raw(), c"v@:@")
+    let _ = Cocoa.add_method(delegate, Cocoa.sel(c"popUp:"), Callbacks.pop_up().raw(), c"v@:@")
     Cocoa.register_class(delegate)
 
     // A window without a title bar takes no typing unless it says it does.
@@ -142,7 +155,15 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     let _ = Cocoa.add_method(list, Cocoa.sel(c"mouseDragged:"), Callbacks.dragged().raw(), c"v@:@")
     let _ = Cocoa.add_method(list, Cocoa.sel(c"mouseUp:"), Callbacks.let_go().raw(), c"v@:@")
     let _ = Cocoa.add_method(list, Cocoa.sel(c"scrollWheel:"), Callbacks.scrolled().raw(), c"v@:@")
+    let _ = Cocoa.add_method(list, Cocoa.sel(c"mouseMoved:"), Callbacks.moved().raw(), c"v@:@")
+    let _ = Cocoa.add_method(list, Cocoa.sel(c"mouseExited:"), Callbacks.moved().raw(), c"v@:@")
     Cocoa.register_class(list)
+
+    // As a canvas in the panel, but this one has the keyboard too.
+    let popup = Cocoa.new_class(list, c"BloodlinePopup", 0)
+    let _ = Cocoa.add_method(popup, Cocoa.sel(c"drawRect:"), Callbacks.draw_popup().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
+    let _ = Cocoa.add_method(popup, Cocoa.sel(c"acceptsFirstResponder"), yes, c"B@:")
+    Cocoa.register_class(popup)
 
     let menu = Cocoa.new_class(box, c"BloodlineMenu", 0)
     let _ = Cocoa.add_method(menu, Cocoa.sel(c"drawRect:"), Callbacks.draw_menu().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
@@ -153,7 +174,13 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     let _ = Cocoa.add_method(overlay, Cocoa.sel(c"drawRect:"), Callbacks.draw_overlay().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     Cocoa.register_class(overlay)
 
-    Classes { app, delegate, panel, box, frame, list, menu, overlay }
+    // The button below it gets the clicks.
+    let tile = Cocoa.new_class(box, c"BloodlineTile", 0)
+    let _ = Cocoa.add_method(tile, Cocoa.sel(c"drawRect:"), Callbacks.draw_tile().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
+    let _ = Cocoa.add_method(tile, Cocoa.sel(c"hitTest:"), Callbacks.nothing().raw(), c"@@:{CGPoint=dd}")
+    Cocoa.register_class(tile)
+
+    Classes { app, delegate, panel, box, frame, list, menu, overlay, tile, popup }
 }
 
 /// Lends the app state to one event. An event that arrives while another is being handled, such as
@@ -201,8 +228,8 @@ pub fn on_typed(this: cast.Id, command: u64, notification: u64) {
 }
 
 @c_fn("bloodline_lost_focus")
-pub fn on_lost_focus(this: cast.Id, command: u64, notification: u64) {
-    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.LostFocus) } }
+pub fn on_lost_focus(this: cast.Id, command: u64, notification: cast.Id) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.LostFocus(Cocoa.subject(notification))) } }
 }
 
 @c_fn("bloodline_draw")
@@ -347,6 +374,35 @@ pub fn on_tapped(proxy: u64, kind: u32, event: cast.Id, context: u64) -> cast.Id
 pub fn on_draw_overlay(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawOverlay(this)) } }
 }
+
+@c_fn("bloodline_moved")
+pub fn on_moved(this: cast.Id, command: u64, event: cast.Id) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Moved(event)) } }
+}
+
+@c_fn("bloodline_draw_tile")
+pub fn on_draw_tile(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawTile(this)) } }
+}
+
+@c_fn("bloodline_draw_popup")
+pub fn on_draw_popup(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawPopup) } }
+}
+
+@c_fn("bloodline_bar_clicked")
+pub fn on_bar_clicked(this: cast.Id, command: u64, button: cast.Id) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.BarClicked(button)) } }
+}
+
+@c_fn("bloodline_menu_picked")
+pub fn on_menu_picked(this: cast.Id, command: u64, row: cast.Id) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.MenuPicked(row)) } }
+}
+
+/// The app is not lent out here, so it does its work while the menu is open.
+@c_fn("bloodline_pop_up")
+pub fn on_pop_up(this: cast.Id, command: u64, button: cast.Id) { provide { std.Unsafe } { provide { Cocoa } { pop_up(button) } } }
 
 /// No view is under the mouse, so the click goes to the one below.
 @c_fn("bloodline_nothing")

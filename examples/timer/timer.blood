@@ -1,7 +1,7 @@
 namespace timer
 
 /// "timer 5 tea" shows a message in 5 minutes. Shows how to use `tick`, the clock and a list of rows
-/// that changes while the panel is open.
+/// that changes while the panel is open. While one runs, the menu bar has the time that is left, with a menu.
 layer Timer: cast.Plugin needs { std.sys.Clock, cast.Mac } {
     fn info() -> cast.Info {
         cast.Info {
@@ -30,18 +30,23 @@ layer Timer: cast.Plugin needs { std.sys.Clock, cast.Mac } {
         }
     }
 
-    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
-        if id == "open" {
-            out.query = .Some("timer ")
-        } else if id.starts_with("stop ") {
-            me.items.retain { t => t.id != id[5..] }
-            out.then = .Search
-        } else if parse(id[6..]) is .Some(wanted) {
-            let end = cast.seconds() + wanted.minutes * 60
-            me.items.push(cast.Item { id: "${std.sys.Clock.now()}", title: wanted.label.clone(), score: end })
-            out.toast = "${wanted.minutes} min: ${wanted.label}"
-        }
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) { pick(mut me, id, mut out) }
+
+    fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) {
+        if me.items.is_empty() { return }
+        let next = me.items[0].score
+        for t in me.items { next = std.num.min(next, t.score) }
+        out.push(cast.BarItem { id: BAR, icon: "timer", title: clock(std.num.max(next - cast.seconds(), 0)) })
     }
+
+    /// The menu in the menu bar.
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if id != BAR { return }
+        for t in me.items { out.push(cast.Action { id: "stop ${t.id}", title: "Stop ${t.title}", icon: "stop.circle" }) }
+        out.push(cast.Action { id: "open", title: "New Timer", icon: "plus" })
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) { pick(mut me, action, mut out) }
 
     fn tick(mut me: cast.Memory, mut out: cast.Reply) {
         if me.items.is_empty() { return }
@@ -56,6 +61,25 @@ layer Timer: cast.Plugin needs { std.sys.Clock, cast.Mac } {
         out.then = .Search // The time that is left has changed.
     }
 }
+
+/// What a row, the item in the menu bar and its menu do.
+priv fn pick(mut me: cast.Memory, id: str, mut out: cast.Reply) needs { std.sys.Clock } {
+    if id == "open" {
+        out.query = .Some("timer ")
+    } else if id == BAR {
+        out.popup = .Menu(BAR)
+    } else if id.starts_with("stop ") {
+        me.items.retain { t => t.id != id[5..] }
+        out.then = .Search
+    } else if parse(id[6..]) is .Some(wanted) {
+        let end = cast.seconds() + wanted.minutes * 60
+        me.items.push(cast.Item { id: "${std.sys.Clock.now()}", title: wanted.label.clone(), score: end })
+        out.toast = "${wanted.minutes} min: ${wanted.label}"
+    }
+}
+
+/// The `id` of what is in the menu bar.
+priv const BAR: str = "bar"
 
 pub struct Wanted { minutes: i64, label: str }
 

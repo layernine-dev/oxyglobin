@@ -1,8 +1,8 @@
 namespace cast
 
-/// A page that a plugin draws itself, in place of the rows. `Reply.canvas` opens it, and `Plugin.draw` fills it, from the
-/// back to the front. Everything is in points, from the top left. A color is `"#RRGGBB"`, `"#RRGGBBAA"` to see through it,
-/// or empty for the color of text, which is light in dark mode.
+/// What a plugin draws itself: a page in place of the rows, which `Reply.canvas` opens, the overlay, a popup, or an item in
+/// the menu bar. `Plugin.draw` fills it, from the back to the front. Everything is in points, from the top left. A color is
+/// `"#RRGGBB"`, `"#RRGGBBAA"` to see through it, or empty for the color of text, which is light in dark mode.
 @derive(bind.Pack)
 pub struct Canvas {
     /// How large it is. Draw for this size, because it is not the same with every theme.
@@ -46,6 +46,10 @@ pub enum Input {
     /// The mouse moves with its button down. It can be outside of the canvas.
     MouseDrag(Spot)
     MouseUp(Spot)
+    /// The mouse moves without its button. A place outside of the canvas means that it left.
+    MouseMove(Spot)
+    /// Two fingers or the wheel, in points. More than 0 goes back up, to what is above.
+    Scroll(f64)
 }
 
 /// A box, with round corners unless `radius` is 0.

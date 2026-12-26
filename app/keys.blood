@@ -6,6 +6,7 @@ pub struct Keys { key: u32, modifiers: u32 }
 
 pub const CMD: u32 = 256
 priv const SHIFT: u32 = 512
+pub const CTRL: u32 = 4096
 
 pub const ENTER: u32 = 36
 pub const TAB: u32 = 48
@@ -22,7 +23,7 @@ priv struct Modifier { name: str, cap: str, bit: u32, event: u64 }
 /// In the order in which macOS shows them.
 priv fn all_modifiers() -> Vec<Modifier> {
     [
-        Modifier { name: "ctrl", cap: "⌃", bit: 4096, event: 0x40000 }
+        Modifier { name: "ctrl", cap: "⌃", bit: CTRL, event: 0x40000 }
         Modifier { name: "alt", cap: "⌥", bit: 2048, event: 0x80000 }
         Modifier { name: "shift", cap: "⇧", bit: SHIFT, event: 0x20000 }
         Modifier { name: "cmd", cap: "⌘", bit: CMD, event: 0x100000 }

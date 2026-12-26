@@ -31,6 +31,8 @@ pub struct Plugin {
     state: u64
     info: cast.Info
     next_tick: u64 = 0
+    /// It crashed when it was asked what it has in the menu bar, or drew that.
+    is_bar_off: bool = false
     /// When it asked for one more tick. 0 is not.
     again: u64 = 0
     /// The `cast.Known` that it was told last, packed.
@@ -99,6 +101,14 @@ pub fn Plugin.ask(mut p: Plugin, op: u32, input: [u8]) -> Option<cast.Reply> nee
 pub fn Plugin.holds(mut p: Plugin) -> Vec<cast.Hold> needs { Call } {
     cast.unpacked<Vec<cast.Hold>>(p.answer(cast.HOLDS, "") ?? return []) ?? []
 }
+
+/// What the plugin has in the menu bar. `.None` if it crashed.
+pub fn Plugin.bar(mut p: Plugin) -> Option<Vec<cast.BarItem>> needs { Call } {
+    cast.unpacked<Vec<cast.BarItem>>(p.answer(cast.BAR, "") ?? return .None)
+}
+
+/// Gives the plugin the view of its popup.
+pub fn Plugin.shown(mut p: Plugin, showing: cast.Showing) needs { Call } { let _ = p.answer(cast.SHOWN, cast.packed(showing)) }
 
 /// What else can be done with the item `id`.
 pub fn Plugin.actions(mut p: Plugin, id: str) -> Vec<cast.Action> needs { Call } {

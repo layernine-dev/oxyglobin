@@ -58,6 +58,7 @@ pub fn Panel.new(classes: Classes, delegate: cast.Id) -> Panel needs { Cocoa, ca
     Cocoa.set_delegate(field, delegate)
     Cocoa.set_delegate(window, delegate)
     let list = make(classes.list)
+    add_tracking(list)
     let box = make(classes.box)
     let frame = make(classes.frame)
     let menu = make(classes.menu)

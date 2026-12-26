@@ -173,3 +173,38 @@ test "a plugin says which keys it wants, and hears about them and its programs" 
         assert (asked<Reply>(state, HEARD, packed(Telling { id: "p", got: .Ended })) ?? Reply {}).toast == "p ended"
     }
 }
+
+/// Has something in the menu bar once it was run, and remembers which view it got.
+layer Barista: Plugin {
+    fn info() -> Info { Info { name: "Barista" } }
+    fn run(mut me: Memory, id: str, mut out: Reply) {
+        me.vars.insert("title", id.clone())
+        out.popup = .Open { id: "p", under: "cup", width: 200.0, height: 100.0 }
+    }
+    fn bar(mut me: Memory, mut out: Vec<BarItem>) {
+        if me.vars.lookup("title") is .Some(title) { out.push(BarItem { id: "cup", title, icon: "" }) }
+    }
+    fn shown(mut me: Memory, id: str, view: Id) { me.vars.insert("title", "$id ${view.address()}") }
+}
+
+test "a plugin has in the menu bar what it wants there now, and gets the view of its popup" {
+    provide { Barista } {
+        let state = started(Known {})
+        assert (asked<Vec<BarItem>>(state, BAR, "") ?? [BarItem { id: "wrong" }]).is_empty()
+        let reply = asked<Reply>(state, RUN, "tea") ?? Reply {}
+        let .Open { under, width, .. } = reply.popup else { assert false; return }
+        assert under == "cup" && width == 200.0
+        let items = asked<Vec<BarItem>>(state, BAR, "") ?? []
+        assert items == [BarItem { id: "cup", title: "tea", icon: "" }]
+        let _ = asked<Reply>(state, SHOWN, packed(Showing { id: "p", view: 77 }))
+        assert (asked<Vec<BarItem>>(state, BAR, "") ?? [])[0].title == "p 77"
+    }
+}
+
+test "a plugin that knows nothing of the menu bar has nothing there" {
+    provide { Finder } {
+        let state = started(Known {})
+        assert (asked<Vec<BarItem>>(state, BAR, "") ?? [BarItem { id: "wrong" }]).is_empty()
+        assert (asked<Reply>(state, RUN, "size") ?? Reply {}).popup is .Keep
+    }
+}

@@ -1,0 +1,134 @@
+namespace scratch
+
+/// A note that is always one click away in the menu bar. Shows how to put a view of AppKit into a popup: any other works the
+/// same way, such as a `WKWebView` with a page of your own.
+layer Scratch: cast.Plugin needs { Editor, std.sys.Fs, std.sys.Env } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Scratchpad",
+            commands: [cast.Item { id: "note", title: "Scratchpad", subtitle: "A note in the menu bar", icon: "note.text" }],
+            every: 1.0,
+        }
+    }
+
+    fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) { out.push(cast.BarItem { id: "note", icon: "note.text" }) }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        out.popup = .Open { id: "note", under: "note", width: WIDTH, height: HEIGHT }
+    }
+
+    /// The editor is made once and then used again, so it still has its cursor and its undo.
+    fn shown(mut me: cast.Memory, id: str, view: cast.Id) {
+        let editor = me.kept<u64>(EDITOR) ?? {
+            // A note that cannot be read must not be replaced by an empty one.
+            let text = load_note() ?? return
+            let made = Editor.new_editor(text).address()
+            me.keep(EDITOR, made)
+            me.vars.insert(SAVED.clone(), text)
+            made
+        }
+        Editor.put(cast.Id.from_address(editor), view)
+    }
+
+    /// Nobody says when the text changes or the popup closes, so this looks once a second.
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) {
+        let editor = me.kept<u64>(EDITOR) ?? return
+        let text = Editor.text(cast.Id.from_address(editor))
+        if me.vars.lookup(SAVED) is .Some(saved) && saved == text { return }
+        if save_note(text) {
+            me.vars.insert(SAVED.clone(), text)
+        } else if !me.vars.contains(HAS_FAILED) {
+            me.vars.insert(HAS_FAILED.clone(), "") // Once is enough.
+            out.toast = "Could not save the note"
+        }
+    }
+
+    /// Only seen if the note could not be read.
+    fn draw(mut me: cast.Memory, id: str, mut out: cast.Canvas) {
+        if me.kept<u64>(EDITOR).is_some() { return }
+        out.text("Could not read the note", cast.Spot { x: out.width / 2.0, y: out.height / 2.0 - 8.0 }, 13.0, .Center, "")
+    }
+}
+
+priv const WIDTH: f64 = 320.0
+priv const HEIGHT: f64 = 260.0
+priv const EDITOR: str = "editor"
+priv const SAVED: str = "saved"
+priv const HAS_FAILED: str = "has failed"
+
+/// Text that can be changed, so that tests can do without AppKit.
+pub service Editor {
+    /// It is never released, because the popup only borrows it.
+    fn new_editor(text: str) -> cast.Id;
+    /// Fills `view` with it, and gives it the cursor.
+    fn put(editor: cast.Id, view: cast.Id);
+    fn text(editor: cast.Id) -> str;
+}
+
+@derive(Copy) @repr(C)
+pub struct Rect { x: f64, y: f64, width: f64, height: f64 }
+@derive(Copy) @repr(C)
+pub struct Size { width: f64, height: f64 }
+
+pub extern service Kit {
+    fn retain(object: cast.Id) -> cast.Id = "objc_retain";
+    @objc_class("NSTextView") fn ns_text_view() -> cast.Id;
+    /// A scroll view with a text view in it.
+    @objc("scrollableTextView") fn scrollable(cls: cast.Id) -> cast.Id;
+    @objc("documentView") fn inner(scroll: cast.Id) -> cast.Id;
+    @objc_class("NSFont") fn ns_font() -> cast.Id;
+    @objc("systemFontOfSize:") fn font(cls: cast.Id, size: f64) -> cast.Id;
+    @objc("setFont:") fn set_font(view: cast.Id, font: cast.Id);
+    @objc("setDrawsBackground:") fn set_background(view: cast.Id, on: bool);
+    @objc("setAllowsUndo:") fn set_undo(view: cast.Id, on: bool);
+    @objc("setRichText:") fn set_rich(view: cast.Id, on: bool);
+    @objc("setTextContainerInset:") fn set_inset(view: cast.Id, move inset: Size);
+    @objc("setString:") fn set_text(view: cast.Id, text: cast.Id);
+    @objc("string") fn text(view: cast.Id) -> cast.Id;
+    @objc("setFrame:") fn set_frame(view: cast.Id, move frame: Rect);
+    @objc("addSubview:") fn add(view: cast.Id, child: cast.Id);
+    @objc("window") fn window(view: cast.Id) -> Option<cast.Id>;
+    @objc("makeFirstResponder:") fn focus(window: cast.Id, view: cast.Id) -> bool;
+}
+
+layer TextView: Editor needs { Kit, cast.Mac } {
+    fn new_editor(text: str) -> cast.Id {
+        let scroll = Kit.retain(Kit.scrollable(Kit.ns_text_view()))
+        let view = Kit.inner(scroll)
+        Kit.set_background(scroll, false) // The glass shows through.
+        Kit.set_background(view, false)
+        Kit.set_rich(view, false)
+        Kit.set_undo(view, true)
+        Kit.set_font(view, Kit.font(Kit.ns_font(), 14.0))
+        Kit.set_inset(view, move Size { width: 10.0, height: 12.0 })
+        Kit.set_text(view, cast.ns(text))
+        scroll
+    }
+    fn put(editor: cast.Id, view: cast.Id) {
+        Kit.set_frame(editor, move Rect { x: 0.0, y: 0.0, width: WIDTH, height: HEIGHT })
+        Kit.add(view, editor)
+        if Kit.window(view) is .Some(window) { let _ = Kit.focus(window, Kit.inner(editor)) }
+    }
+    fn text(editor: cast.Id) -> str { cast.text_of(Kit.text(Kit.inner(editor))) }
+}
+
+/// Empty if there is no note yet. `.None` if there is one that cannot be read.
+pub fn load_note() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    let path = "${cast.data_folder("scratch")}/note.txt"
+    if !(std.sys.Fs.exists(path) ?? return .None) { return .Some("") }
+    .Some(std.sys.Fs.read_text(path) ?? return .None)
+}
+
+pub fn save_note(text: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let folder = cast.data_folder("scratch")
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        cast.write_private("$folder/note.txt", std.bytes.of_str(text))?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Kit } { provide { TextView } { provide { Scratch } { cast.serve(state, op, input, mut out) } } }
+}

@@ -36,6 +36,14 @@ pub service Plugin {
     fn held(mut me: Memory, id: str, press: Press, mut out: Reply) {}
     /// Runs for each line that a program of `Reply.start` writes, and when it ends. `out` works as in `tick`.
     fn heard(mut me: Memory, id: str, got: Heard, mut out: Reply) {}
+    /// What the plugin has in the menu bar: an item is there for as long as this pushes it. Asked a few times a second, and
+    /// after each `Reply` of the plugin, so keep it quick. A click calls `run` with the `id` of the item, and a right click
+    /// shows its `actions` as a menu.
+    fn bar(mut me: Memory, mut out: Vec<BarItem>) {}
+    /// Runs when the popup `id` opens, before `draw`. `view` is its `NSView`, which counts from the top left: add any view of
+    /// AppKit to it, such as a text field or a web page. They are taken out when the popup closes, so keep a reference to
+    /// those that you want to use again.
+    fn shown(mut me: Memory, id: str, view: Id) {}
 }
 
 /// What the plugin remembers between calls. Gone when it is reloaded.
@@ -169,6 +177,31 @@ pub enum Overlay {
     Hide
 }
 
+/// Something in the menu bar. If a command has the same `id`, its shortcut does what a click does.
+@derive(Eq, bind.Pack)
+pub struct BarItem {
+    id: str
+    /// Next to the icon. If `width` is set, only VoiceOver says it. Without one, that says the name of the plugin.
+    title: str = ""
+    /// As in `Item`, but not from the web. Empty for only a title.
+    icon: str = "sparkle"
+    /// For more than an icon and a title: `Plugin.draw` fills a canvas that is this wide, with the `id` of the item. 0 is not.
+    width: f64 = 0.0
+}
+
+/// What opens at an item in the menu bar. There is one at a time. It closes with Esc, with a second click on the item and
+/// when the user goes elsewhere.
+@derive(bind.Pack)
+pub enum Popup {
+    Keep
+    /// A canvas with this `id` below the `BarItem` named `under`, which takes keys, the mouse and what `Plugin.shown` adds.
+    /// If it is open already, it gets the new size.
+    Open { id: str, under: str, width: f64, height: f64 }
+    /// The `Plugin.actions` of the `BarItem` with this `id`, as a menu.
+    Menu(str)
+    Close
+}
+
 /// One row in the list.
 @derive(bind.Pack)
 pub struct Item {
@@ -269,6 +302,8 @@ pub struct Reply {
     send: Vec<Line> = []
     /// Shows or hides the overlay. There is one for each plugin.
     overlay: Overlay = .Keep
+    /// Opens or closes what is below an item in the menu bar. From the same functions as `overlay`.
+    popup: Popup = .Keep
 }
 
 /// An `https://` address to get. `id` says what it is for.
@@ -311,7 +346,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 15
+pub const ABI: u32 = 16
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0
@@ -338,6 +373,9 @@ pub const HOLDS: u32 = 14
 pub const HELD: u32 = 15
 /// Its input is a packed `Telling`.
 pub const HEARD: u32 = 16
+pub const BAR: u32 = 17
+/// Its input is a packed `Showing`.
+pub const SHOWN: u32 = 18
 
 priv struct Session { me: Memory = Memory {}, reply: Vec<u8> = [] }
 
@@ -375,6 +413,10 @@ pub struct Pressing { id: str, press: Press }
 
 @derive(bind.Pack)
 pub struct Telling { id: str, got: Heard }
+
+/// A popup that opens, and the address of its view.
+@derive(bind.Pack)
+pub struct Showing { id: str, view: u64 }
 
 pub fn packed<T: bind.Pack>(value: T) -> Vec<u8> {
     let out: Vec<u8> = []
@@ -477,6 +519,12 @@ pub fn serve(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 needs { Plu
             reply.then = .Stay
             if unpacked<Telling>(input) is .Some(t) { Plugin.heard(mut s.me, t.id, t.got, mut reply) }
         }
+        BAR => {
+            let items: Vec<BarItem> = []
+            Plugin.bar(mut s.me, mut items)
+            s.reply = packed(items)
+        }
+        SHOWN => { if unpacked<Showing>(input) is .Some(w) { Plugin.shown(mut s.me, w.id, Id.from_address(w.view)) } }
         _ => {}
     }
     if op == SEARCH || op == RUN || op == TICK || op == ACT || op == FETCHED || op == INPUT || op == HELD || op == HEARD {

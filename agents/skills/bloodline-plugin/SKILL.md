@@ -1,6 +1,6 @@
 ---
 name: bloodline-plugin
-description: Make, change or fix a plugin for Bloodline, the macOS launcher written in Blood. Use when the user wants Bloodline (or "my launcher") to do something new, such as a search, a command, a hotkey, a push-to-talk key, a timer, an on-screen overlay, a lookup or a theme, and when a task touches `~/.config/bloodline`.
+description: Make, change or fix a plugin for Bloodline, the macOS launcher written in Blood. Use when the user wants Bloodline (or "my launcher") to do something new, such as a search, a command, a hotkey, a push-to-talk key, a timer, a menu bar item or a whole menu bar app, an on-screen overlay, a lookup or a theme, and when a task touches `~/.config/bloodline`.
 ---
 
 # Bloodline plugins
@@ -85,6 +85,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | `holds` | A few times a second | Which keys count while held. Quick. Push nothing while there is no use for them |
 | `held` | A key of `holds` goes down or up, in any app | `.Down`, then `.Up` or `.Cancel` |
 | `heard` | A program of `out.start` wrote a line, or ended | Quick, because there may be many lines a second |
+| `bar` | A few times a second, and after each answer of the plugin | What it has in the menu bar now. Quick |
+| `shown` | A popup below the menu bar opens | Gets its `NSView`, for views of AppKit |
 
 **Commands**
 - Rows that are always there go in `Info.commands`, not in `search`. The app finds them by title and lists them in its settings, where
@@ -223,6 +225,16 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - Each `.Show` draws it again. With `out.moves` in `draw` it moves by itself.
 - Esc comes to `input` as `.KeyDown("escape")`, if Bloodline is allowed under Accessibility. It takes no clicks.
 
+**The menu bar**
+- `bar` pushes `cast.BarItem { id: "tea", icon: "timer", title: "4:59" }` for as long as it should be there. To change or remove it, push
+  something else the next time. With `width: 40.0`, `draw` fills it instead, with the `id` of the item: a chart, two lines, an animation.
+- A click calls `run` with its `id`, and a right click shows its `actions` as a menu, which end in `act`. Give a command the same `id`, and
+  its shortcut does the same as a click.
+- `run` can answer with anything. `out.popup = .Menu("tea")` shows those `actions` as a menu, for a plain menu bar app.
+  `out.popup = .Open { id: "main", under: "tea", width: 300.0, height: 200.0 }` opens a canvas below the item, for `draw` and `input`.
+  The same `id` again changes its size, another one is another page, and `.Close` closes it. So do Esc and a click elsewhere.
+- See "A menu bar app" below for which one to choose.
+
 **Memory**
 - A plugin remembers only `me.items` (rows), `me.vars` (text by name) and what it gave to `me.keep(name, value)`, which takes any type with
   `@derive(bind.Pack)`. `me.kept<Game>(name)` gets it back. All of it is gone after a reload, a crash or a save of the source. Keep what
@@ -242,7 +254,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`web.blood`](examples/web.blood) | Opening links, and answers that depend on the query |
 | [`todo.blood`](examples/todo.blood) | Data in a JSON file, and an action |
 | [`define.blood`](examples/define.blood) | A web request with a loader, and reading JSON |
-| [`timer.blood`](examples/timer.blood) | `tick`, time, rows that change while the panel is open, and an icon that pulses at the right |
+| [`timer.blood`](examples/timer.blood) | `tick`, time, rows that change while the panel is open, an icon that pulses at the right, and text with a menu in the menu bar |
 | [`clipboard.blood`](examples/clipboard.blood) | A keyword, a hotkey, previews, pins, pictures, pasting into the app in front and watching something in the background |
 | [`history.blood`](examples/history.blood) | The other half of it: a setting, and keeping a list on disk for some days |
 | [`emoji.blood`](examples/emoji.blood) | A long fixed list with a search of its own, in a grid, a dropdown, and typing into the app in front. The list is in `names.blood`: 90 KB, do not read all of it |
@@ -250,6 +262,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`apps.blood`](examples/apps.blood) | Listing files, with their icons |
 | [`sketch.blood`](examples/sketch.blood) | A canvas that stands still, the mouse, and keeping a value between calls |
 | [`dictation.blood`](examples/dictation.blood) | A key that is held, a program that keeps running, the overlay, and large downloads. `talk.blood` has what the key means and how the overlay looks, `models.blood` the downloads, and `dictation-helper/` the program with its `build.sh` |
+| [`load.blood`](examples/load.blood) | A drawn item in the menu bar, and a chart below it with the mouse and scrolling |
+| [`scratch.blood`](examples/scratch.blood) | A view of AppKit in a popup of the menu bar: a text that can be edited |
 | [`party.blood`](examples/party.blood) | A game on a canvas that moves, with a file for the best results. `game.blood` has its rules, `paint.blood` how it looks, and `run.blood`, `rain.blood`, `ice.blood` and `maps.blood` the levels |
 | [`look.blood`](examples/look.blood) | The theme |
 | [`manage.blood`](examples/manage.blood) | Writing files, a progress bar with an icon that spins, and controlling the app |
@@ -398,6 +412,8 @@ fn input(mut me: cast.Memory, id: str, event: cast.Input, mut out: cast.Reply) {
   `out.then = .Search` from `tick`.
 - Move things by `out.passed`, the seconds since the last `draw`, never by a fixed step. Limit it as above, because it can be long after a
   time without `moves`.
+- `.MouseMove` comes while the mouse is over the canvas, and once with a place outside when it leaves. `.Scroll` is in points. End a `match` on
+  the event with `_ => {}`, because there may be more kinds later.
 - Keys are named as in a hotkey: `"left"`, `"space"`, `"a"`. A held key comes once, so remember it from `.KeyDown` to `.KeyUp`. Esc always goes
   back, and `⌘` and the other modifiers do not come. Say on the canvas what the keys do.
 - The canvas closes when the panel does, without a word to the plugin, and a held key then never goes up. So forget held keys in `run`, and
@@ -406,6 +422,54 @@ fn input(mut me: cast.Memory, id: str, event: cast.Input, mut out: cast.Reply) {
 - For anything else, such as a gradient, call AppKit in `draw`. It draws on the canvas too, under the shapes.
 - Test `draw` with `cast.Canvas { width: 680.0, height: 436.0, passed: 0.016 }` and look at `out.shapes`. Keep the rules of a game in functions
   that do not draw, and test those.
+
+**A menu bar app.** Take the first of these that can do it:
+
+| What it shows | How |
+|---|---|
+| Text or an icon, with a menu | `bar`, `actions`, and `out.popup = .Menu(…)` from `run`. See `timer.blood` |
+| Something drawn, such as a chart | `width` on the item, and `out.popup = .Open { … }`. See `load.blood` |
+| Text fields, a web page, any view of AppKit | The same popup, and `shown` adds the view to it. See `scratch.blood` |
+| A whole app, such as one in SwiftUI | A program of its own, which puts its own item in the menu bar. See below |
+
+A program can be any app in any language, also a finished one with its own windows, packages and threads. `helper/build.sh` builds it, and
+`tick` keeps it running:
+
+```blood
+fn info() -> cast.Info { cast.Info { name: "Cups", every: 1.0 } }
+
+/// Starts it when the plugin is loaded, and again if it quits. Does nothing while it runs.
+fn tick(mut me: cast.Memory, mut out: cast.Reply) { out.start.push(cast.Program { id: "app", path: "${me.folder}/cups" }) }
+```
+
+```sh
+set -e
+xcrun swiftc -O -parse-as-library "$(dirname "$0")/main.swift" -o "$1/cups"
+```
+
+```swift
+import SwiftUI
+
+@main struct Cups: App {
+    @State private var cups = 0
+    init() {
+        // Bloodline is gone, so nobody writes to us any more.
+        FileHandle.standardInput.readabilityHandler = { if $0.availableData.isEmpty { exit(0) } }
+    }
+    var body: some Scene {
+        MenuBarExtra("Cups", systemImage: "cup.and.saucer") { Button("One More") { cups += 1 }.padding() }
+            .menuBarExtraStyle(.window)
+    }
+}
+```
+
+- The line about `standardInput` is needed in every such program, or it stays when Bloodline quits.
+- For an app that is a package or needs a bundle, have `helper/build.sh` build in `$2`, copy `My.app` to `$1`, and start
+  `"${me.folder}/My.app/Contents/MacOS/My"`. The plugin's folder is copied before it is built, so its source has to be in there too, or in a
+  place that the script gets it from.
+- Give the plugin commands as well: `run` tells the program what to do with `out.send`, and its lines come to `heard`.
+- For a view of your own in a popup, it is yours: make it once, keep a reference to it (`objc_retain`), and store its address with
+  `me.keep`. The controls in it do not call the plugin, so look at them in `tick`.
 
 **A setting.** This goes in `Info`, and `me.setting("sides")` is then `"6"` or `"20"`:
 

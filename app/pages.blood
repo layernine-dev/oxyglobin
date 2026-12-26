@@ -626,6 +626,7 @@ priv fn App.save_choices(mut a: App) -> bool needs { Everything } {
 
 /// Sees each key before the search field does. False lets the field have it.
 pub fn App.key_down(mut a: App, event: cast.Id) -> bool needs { Everything } {
+    if a.is_in_popup(event) { return a.key_in_popup(event, true) }
     if !a.panel.is_visible() { return false }
     let keys = Keys { key: Cocoa.key_code(event).to_u32(), modifiers: modifiers_of(Cocoa.modifier_flags(event)) }
     if a.page.clone() is .Record(target) { return a.record(target, keys) }

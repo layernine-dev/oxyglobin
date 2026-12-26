@@ -66,6 +66,17 @@ pub struct App {
     overlays: Vec<Floating> = []
     /// A plugin whose overlay could not be drawn, until the next tick closes it.
     broken_overlay: str = ""
+    /// What plugins have in the menu bar, and the window below it.
+    tiles: Vec<Tile> = []
+    popup: Option<Popup> = .None
+    bar_menu: Option<BarMenu> = .None
+    /// What to make these from.
+    tile_class: cast.Id
+    popup_class: cast.Id
+    panel_class: cast.Id
+    /// A plugin that could not draw its item, until the next tick takes that away.
+    broken_bar: str = ""
+    is_popup_broken: bool = false
     /// Sparkle, in a build that updates itself.
     updater: Option<cast.Id> = .None
     /// When to look at the source of the plugins again.
@@ -92,17 +103,27 @@ pub enum Event {
     /// The mouse moved with its button down, and the button went up.
     Dragged(cast.Id)
     LetGo(cast.Id)
+    /// The mouse moved without its button, or left the canvas.
+    Moved(cast.Id)
     ClickedMenu(cast.Id)
     /// A task, and the address of the file with what it got.
     Downloaded(cast.Id, cast.Id)
     DownloadEnded(cast.Id)
     Scrolled(cast.Id)
-    LostFocus
+    /// The window that no longer has the keyboard.
+    LostFocus(cast.Id)
     /// The notification that a program of a plugin wrote something.
     Heard(cast.Id)
     /// The kind of an event of the tap, and the event.
     Tapped(u32, cast.Id)
     DrawOverlay(cast.Id)
+    /// The button of an item in the menu bar.
+    BarClicked(cast.Id)
+    /// A row of the menu below one.
+    MenuPicked(cast.Id)
+    /// The view of an item.
+    DrawTile(cast.Id)
+    DrawPopup
 }
 
 @derive(Copy, Eq)
@@ -133,21 +154,34 @@ pub fn App.handle(mut a: App, event: Event) -> bool needs { Everything } {
         .ClickedMenu(click) => a.click_menu(click)
         .Downloaded(task, file) => a.downloaded(task, file)
         .DownloadEnded(task) => a.download_ended(task)
-        .Dragged(mouse) => a.happen(.MouseDrag(a.panel.spot_of(mouse)))
-        .LetGo(mouse) => a.happen(.MouseUp(a.panel.spot_of(mouse)))
+        .Dragged(mouse) => a.happen_at(mouse, .MouseDrag(a.spot_of(mouse)))
+        .LetGo(mouse) => a.happen_at(mouse, .MouseUp(a.spot_of(mouse)))
+        .Moved(mouse) => a.happen_at(mouse, .MouseMove(a.spot_of(mouse)))
         .Clicked(click) => {
-            if a.page is .Canvas(_) {
-                a.happen(.MouseDown(a.panel.spot_of(click)))
+            if a.page is .Canvas(_) || a.is_in_popup(click) {
+                a.happen_at(click, .MouseDown(a.spot_of(click)))
                 return true
             }
             a.close_menu()
             if a.panel.row_at(a.list, click) is .Some(row) { a.pick_at(row) }
         }
-        .Scrolled(wheel) => a.scroll(wheel)
-        .LostFocus => a.hide()
+        .Scrolled(wheel) => {
+            if a.page is .Canvas(_) || a.is_in_popup(wheel) {
+                // A mouse wheel counts in lines, a trackpad in points.
+                let unit: f64 = if Cocoa.is_precise(wheel) { 1.0 } else { 16.0 }
+                a.happen_at(wheel, .Scroll(Cocoa.scroll_delta(wheel) * unit))
+            } else {
+                a.scroll(wheel)
+            }
+        }
+        .LostFocus(window) => { if window == a.panel.window { a.hide() } else { a.close_popup() } }
         .Heard(notification) => a.heard(notification)
         .Tapped(kind, pressed) => a.tapped(kind, pressed)
         .DrawOverlay(view) => a.draw_overlay(view)
+        .BarClicked(button) => a.click_bar(button)
+        .MenuPicked(row) => a.pick_in_bar_menu(row)
+        .DrawTile(view) => a.draw_tile(view)
+        .DrawPopup => a.draw_popup()
     }
     true
 }
@@ -333,6 +367,7 @@ priv fn App.tick(mut a: App) needs { Everything } {
         a.say("$plugin could not draw")
     }
     a.move_overlays(now)
+    a.tick_bar(now)
     if a.fetch_at != 0 && now >= a.fetch_at {
         a.fetch_at = 0
         for w in std.mem.take(mut a.wanted) { a.fetch(w.plugin, w.fetch) }
@@ -368,6 +403,7 @@ priv fn App.tick(mut a: App) needs { Everything } {
     let built = a.builder.finish()
     a.refresh()
     a.watch_keys()
+    a.update_bars()
     match built {
         .Ready(source) => { if a.has(source.name, source.stamp) { a.say("${source.name} is ready") } else { a.say("${source.name} does not load") } }
         .Failed(name) => a.say("$name does not compile")
@@ -710,9 +746,13 @@ priv fn App.press_hotkey(mut a: App, id: u32) needs { Everything } {
     a.run(row.plugin, row.item.id)
 }
 
-priv fn App.run(mut a: App, plugin: str, item: str) needs { Everything } {
+pub fn App.run(mut a: App, plugin: str, item: str) needs { Everything } {
     if plugin == CORE {
         if item == TOGGLE { a.toggle() } else { a.show_settings() }
+        return
+    }
+    if a.is_popup_under(plugin, item) {
+        a.close_popup()
         return
     }
     a.obey(plugin, a.ask(plugin, cast.RUN, item))
@@ -793,6 +833,13 @@ priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply) needs { Everythin
             .Quit => Cocoa.terminate(Cocoa.shared_application(Cocoa.ns_application()), .None)
         }
     }
+    match reply.popup {
+        .Keep => a.refresh_popup(plugin)
+        .Open { id, under, width, height } => a.open_popup(plugin, id, under, width, height)
+        .Menu(under) => { let _ = a.open_menu(plugin, under) }
+        .Close => a.close_popup()
+    }
+    a.update_bar(plugin)
 }
 
 /// Closes the panel and types `text` into the app in front, or copies it if macOS does not let us type.
@@ -831,6 +878,7 @@ priv fn App.forget(mut a: App, plugin: str) needs { Everything } {
     for i in 0..a.programs.len() { if a.programs[i].plugin == plugin { a.programs[i].stop(a.delegate) } }
     a.programs.retain { r => r.plugin != plugin }
     a.drop_overlay(plugin)
+    a.drop_bar(plugin)
     let wanted: Vec<Wish> = [w.clone() for w in a.holding.wanted if w.plugin != plugin]
     a.holding.want(move wanted)
 }

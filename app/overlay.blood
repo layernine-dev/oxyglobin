@@ -83,21 +83,16 @@ pub fn App.draw_overlay(mut a: App, view: cast.Id) needs { Everything } {
         if a.overlays[i].view != view || !a.overlays[i].is_shown { continue }
         let shown = a.overlays[i].plugin.clone()
         let now = std.sys.Clock.now()
-        let passed = if a.overlays[i].drawn_at == 0 { 0.0 } else { (now - a.overlays[i].drawn_at).to_f64() / 1_000_000_000.0 }
+        let passed = seconds_since(a.overlays[i].drawn_at, now)
         a.overlays[i].drawn_at = now
         a.overlays[i].next_at = 0
-        let on = cast.Canvas { width: a.overlays[i].width, height: a.overlays[i].height, passed }
-        let frame = cast.Frame { id: a.overlays[i].id.clone(), on }
-        let answer: Option<cast.Canvas> = .None
-        for p in mut a.plugins { if p.name == shown { answer = p.draw(frame) } }
-        let .Some(canvas) = move answer else {
+        let id = a.overlays[i].id.clone()
+        let moves = a.paint(shown, id, view, passed) ?? {
             a.broken_overlay = shown.clone() // A window cannot close while it draws.
             a.wake(0.001)
             return
         }
-        a.panel.load_icons(canvas)
-        for shape in canvas.shapes { a.panel.draw_shape(shape) }
-        if canvas.moves {
+        if moves {
             a.overlays[i].next_at = now + 16_000_000
             a.wake(0.016)
         }
