@@ -71,3 +71,119 @@ test "every command is handled, not taken for the name of a new plugin" {
         }
     }
 }
+
+const HASH: str = "aa11"
+
+priv fn small_store() -> Store needs { std.sys.Fs } fails { std.sys.IoError } {
+    let list = r#"[{"name":"emoji","title":"Emoji","about":"Finds one","icon":"face.smiling","url":"https://x/e.zip","sha256":"aa11","bytes":100000},
+        {"name":"party","title":"Drip Party","about":"A game","icon":"🩸","url":"https://x/p.zip","sha256":"bb22","bytes":200000}]"#
+    std.sys.Fs.make_dir_all("/app")?
+    std.sys.write_text("/app/store.json", list)?
+    open_store("/app/store.json", "/installed")
+}
+
+test "after the update, the plugins that were used come back, and only once" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let store = small_store()?
+        assert store.offers.len() == 2
+        std.sys.Fs.make_dir_all("/.config/bloodline")?
+        std.sys.write_text("/.config/bloodline/usage", "3\t1798067872\temoji/🎉\n")?
+        store.set_up()?
+        let missing = store.missing()
+        assert missing.len() == 1 && missing[0].name == "emoji"
+        store.remove("emoji")?
+        store.set_up()? // The user removed it, so it stays away.
+        assert store.missing().is_empty()
+    }
+}
+
+test "someone new starts without them" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let store = small_store()?
+        store.set_up()?
+        assert store.missing().is_empty()
+        assert std.sys.Fs.exists("/installed")?
+    }
+}
+
+test "a plugin is missing until this version of it is there" {
+    provide { std.sys.MemFs } {
+        let store = small_store()?
+        std.sys.Fs.make_dir_all("/installed/emoji/0ld")?
+        assert store.missing().len() == 1
+        std.sys.Fs.make_dir_all("/installed/emoji/$HASH")?
+        assert store.missing().is_empty()
+    }
+}
+
+test "the list offers to install and to remove" {
+    provide { std.sys.MemFs } {
+        let store = small_store()?
+        let me = cast.Memory {}
+        let all = cast.Reply {}
+        store.find(mut me, "plugins ", mut all)
+        assert all.items.len() == 2 && all.items[0].id == "plugin emoji" && all.items[0].accessory.is_none()
+        std.sys.Fs.make_dir_all("/installed/emoji/$HASH")?
+        let some = cast.Reply {}
+        store.find(mut me, "plugins emo", mut some)
+        assert some.items.len() == 1 && some.items[0].id == "plugin emoji" && some.items[0].accessory.is_some()
+        // In a search of everything only what is not there yet, and not for one letter.
+        let found = cast.Reply {}
+        store.find(mut me, "emoji", mut found)
+        store.find(mut me, "d", mut found)
+        assert found.items.is_empty()
+        store.find(mut me, "party", mut found)
+        assert found.items.len() == 1 && found.items[0].title == "Install Drip Party"
+    }
+}
+
+test "a plugin is asked for once, and a failure does not come back later" {
+    provide { std.sys.MemFs } {
+        let store = small_store()?
+        let me = cast.Memory {}
+        let out = cast.Reply {}
+        let emoji = store.offers[0].clone()
+        store.get(mut me, emoji, true, mut out)
+        store.get(mut me, emoji, true, mut out)
+        assert out.start.len() == 1 && is_installing(me, "emoji")
+        std.sys.Fs.make_dir_all("/installed/emoji")?
+        let failed = cast.Reply {}
+        store.heard(mut me, "get emoji", .Ended, mut failed)
+        assert failed.toast == "Could not download Emoji" && !is_installing(me, "emoji")
+        assert !store.is_wanted("emoji")
+    }
+}
+
+test "one that came by itself says nothing, and is tried again" {
+    provide { std.sys.MemFs } {
+        let store = small_store()?
+        let me = cast.Memory {}
+        let out = cast.Reply {}
+        std.sys.Fs.make_dir_all("/installed/party")?
+        for o in store.missing() { store.get(mut me, o, false, mut out) }
+        store.heard(mut me, "get party", .Line("damaged"), mut out)
+        store.heard(mut me, "get party", .Ended, mut out)
+        assert out.toast == "" && store.missing().len() == 1
+    }
+}
+
+test "only what is in the list can be removed" {
+    provide { std.sys.MemFs } {
+        let store = small_store()?
+        std.sys.Fs.make_dir_all("/installed/emoji/$HASH")?
+        for name in ["", "..", ".", "../installed", "/"] { store.remove(name)? }
+        assert std.sys.Fs.exists("/installed/emoji/$HASH")?
+        store.remove("emoji")?
+        assert !store.is_wanted("emoji")
+    }
+}
+
+test "the names in the store are the ones that the plugins have" {
+    provide { std.sys.Host } {
+        for folder in std.sys.Fs.list("store")? {
+            if folder.kind != .Dir { continue }
+            let title = std.json.Cursor.new(std.sys.Fs.read("store/${folder.name}/store.json")?).field("title")?.as_str()?
+            assert std.sys.Fs.read_text("store/${folder.name}/${folder.name}.blood")?.contains("name: \"$title\",")
+        }
+    }
+}

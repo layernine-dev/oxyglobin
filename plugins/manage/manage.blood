@@ -5,7 +5,10 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
     fn info() -> cast.Info {
         cast.Info {
             name: "Bloodline",
+            keyword: "plugins",
+            every: 300.0,
             commands: [
+                cast.Item { id: "plugins", title: "Get Plugins", subtitle: "Bloodline", icon: "puzzlepiece.extension", inside: LIST.clone() }
                 cast.Item { id: "new", title: "New Plugin", subtitle: "Bloodline", icon: "plus.app" }
                 cast.Item { id: "folder", title: "Open Plugins Folder", subtitle: "Bloodline", icon: "folder" }
                 cast.Item { id: "reload", title: "Reload Plugins", subtitle: "Bloodline", icon: "arrow.clockwise" }
@@ -23,6 +26,7 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
                 out.items.push(cast.Item { id: "new $name", title: "Create the plugin “$name”", subtitle: "Bloodline", icon: "plus.app", score: 5000 })
             }
         }
+        store().find(mut me, query, mut out)
         if me.items.is_empty() { return }
         // In place of the command, which has no bar.
         let installing = agent_kit()
@@ -34,7 +38,12 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
     }
 
     fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id.starts_with(PICK) || id.starts_with(REMOVE) {
+            change(mut me, id, mut out)
+            return
+        }
         match id {
+            "plugins" => out.query = .Some(LIST.clone())
             "new" => out.query = .Some("new plugin ")
             "folder" => { let _ = cast.open(root()) }
             "reload" => out.then = .Reload
@@ -61,9 +70,17 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
         }
     }
 
-    /// Installs the next few files of the agent kit. Runs only because `run` asked for it with `again`.
+    fn heard(mut me: cast.Memory, id: str, got: cast.Heard, mut out: cast.Reply) { store().heard(mut me, id, got, mut out) }
+
+    /// Installs the next few files of the agent kit, if `run` asked for it with `again`. Otherwise gets the plugins that are
+    /// missing: after an update of the app, or if there was no internet.
     fn tick(mut me: cast.Memory, mut out: cast.Reply) {
-        if me.items.is_empty() { return }
+        if me.items.is_empty() {
+            let store = store()
+            store.set_up() catch { std.sys.IoError { .. } => return }
+            for o in store.missing() { store.get(mut me, o, false, mut out) }
+            return
+        }
         let from = done(me)
         let total = me.items.len()
         if from == total {
@@ -86,6 +103,32 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
         me.vars.insert("done", "$to")
         out.then = .Search
         out.again = if to == total { 0.3 } else { STEP } // Long enough to see that it is full.
+    }
+}
+
+priv fn store() -> Store needs { std.sys.Fs, std.sys.Env, Bundle, cast.Mac } { open_store("${resources()}/store.json", cast.installed_folder()) }
+
+/// Installs a plugin, or removes one after a second Enter.
+priv fn change(mut me: cast.Memory, id: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, Bundle, cast.Mac } {
+    let store = store()
+    let is_sure = id.starts_with(REMOVE)
+    let name = if is_sure { id[REMOVE.len()..] } else { id[PICK.len()..] }
+    let o = store.offer(name) ?? return
+    if !is_sure && !store.is_here(o) {
+        store.get(mut me, o, true, mut out)
+        // To where the row stays when it is done, and shows that. Elsewhere it goes away, and the next one gets selected.
+        if (me.vars.lookup("is in list") ?? "") == "yes" { out.then = .Search } else { out.query = .Some("$LIST${o.title}") }
+    } else if !is_sure {
+        out.items.push(cast.Item { id: "$REMOVE$name", title: "Remove ${o.title}", subtitle: "What it saved stays. Esc to cancel", icon: "trash" })
+    } else {
+        store.remove(name) catch {
+            std.sys.IoError { .. } => {
+                out.toast = "Could not remove ${o.title}"
+                return
+            }
+        }
+        out.toast = "${o.title} is removed"
+        out.query = .Some(LIST.clone())
     }
 }
 

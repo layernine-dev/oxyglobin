@@ -9,6 +9,9 @@ git push origin v1.0.0
 
 You can also run the **Release** workflow by hand and type the version.
 
+A release also has the plugins of `store/`, as `plugin-<name>.zip`. Never delete or replace these: the app with this version downloads them
+from there, and takes no other files. `cache.yml` keeps the compiled speech library of dictation, so that a release takes minutes.
+
 ## Credentials
 
 On a Mac with the Developer ID certificate, [`masg`](https://github.com/saeedvaziry/masg) sets all of them but the two for Sparkle.

@@ -20,3 +20,14 @@ test "a row leads to what is inside it, also when only its command knows" {
     assert inside_of(Row { plugin: "p", item: cast.Item { id: "clear", title: "Clear" } }, commands) == ""
     assert inside_of(Row { plugin: "p", item: cast.Item { id: "gone", title: "Gone" } }, commands) == ""
 }
+
+test "a compiled plugin is found once all of it is there" {
+    provide { std.sys.MemFs } {
+        assert installed("/i").is_empty()
+        for folder in ["/i/dice/v1/files", "/i/dice/.new.x", "/i/wanted", "/i/half/v1", "/i/Not Plain/v1"] { std.sys.Fs.make_dir_all(folder)? }
+        for file in ["/i/dice/v1/plugin.dylib", "/i/dice/.new.x/plugin.dylib", "/i/Not Plain/v1/plugin.dylib"] { std.sys.write_text(file, "")? }
+        let all = installed("/i")
+        assert all.len() == 1 && all[0].name == "dice" && all[0].stamp == "v1" && all[0].origin == .Installed
+        assert all[0].folder == "/i/dice/v1/files"
+    }
+}

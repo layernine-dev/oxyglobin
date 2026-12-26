@@ -240,11 +240,19 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
   `@derive(bind.Pack)`. `me.kept<Game>(name)` gets it back. All of it is gone after a reload, a crash or a save of the source. Keep what
   matters in a file.
 
-**Replacing a built-in**
-- A plugin named `apps`, `calc`, `clipboard`, `dictation`, `emoji`, `gif`, `look`, `manage`, `party`, `system` or `web` replaces the one that comes with the app. Start from its
+**Replacing one of ours**
+- A plugin with the same name as one that comes with the app, or that the user installed with "Get Plugins", replaces it. Start from its
   source in `examples/`, and delete the folder to go back. For `dictation`, `examples/dictation-helper/` is its `helper/`, and its `files/`
-  are in `Bloodline.app/Contents/Resources/files/dictation`.
+  are where it is installed, as below.
 - `look` holds the theme.
+
+**Compiled plugins**
+- `cast.installed_folder()` has plugins that need no source and no Blood: `<name>/<version>/plugin.dylib`, and `files/` next to it, which
+  becomes `me.folder`. Bloodline loads one within a second after its folder is there, and drops it when the folder is gone. So a plugin
+  can install others. `store.blood` does, with a program that downloads, checks and unpacks.
+- To make one, take the newest `~/Library/Caches/Bloodline/<name>-*.dylib`, and the folder of the same name in `files/` there. Move the
+  complete `<version>` folder in place at once, and use another version name for each build.
+- It works only with the `ABI` that it was built for. One that does not load is ignored.
 
 ## Examples
 
@@ -266,7 +274,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`scratch.blood`](examples/scratch.blood) | A view of AppKit in a popup of the menu bar: a text that can be edited |
 | [`party.blood`](examples/party.blood) | A game on a canvas that moves, with a file for the best results. `game.blood` has its rules, `paint.blood` how it looks, and `run.blood`, `rain.blood`, `ice.blood` and `maps.blood` the levels |
 | [`look.blood`](examples/look.blood) | The theme |
-| [`manage.blood`](examples/manage.blood) | Writing files, a progress bar with an icon that spins, and controlling the app |
+| [`manage.blood`](examples/manage.blood) | Writing files, a progress bar with an icon that spins, and controlling the app. `store.blood` installs other plugins |
 
 `*_tests.blood` next to them shows how to test each kind.
 

@@ -45,23 +45,35 @@ the plugin's rows.
 All of it is in `~/.config/bloodline/settings.json`, which only you can read. It holds the full text of clipboard items with a pin,
 shortcut or alias, so take care when you share it. After changing that by hand, run Reload Plugins.
 
+### Plugins
+
+These come with the app:
+
 | Plugin | What it does |
 |---|---|
 | `apps` | Finds and opens apps |
 | `calc` | `12*(3+4)/5`, `200 * 15%`, `2^10`. Enter copies the result |
-| `dictation` | Talk, and the words are typed where the cursor is. Off until you download a speech model. See below |
 | `clipboard` | The texts and images you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers copy. `cb foo` searches it, `cb image` lists the images |
-| `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
-| `gif` | `gif happy cat` searches GIPHY or KLIPY. Enter copies the GIF, ready to paste into a chat. WhatsApp Web makes a still picture of GIF files: for that, use `⌘K` > Copy for WhatsApp Web, or set "Enter Copies" |
 | `system` | Lock, sleep, dark mode, empty the Trash, restart, shut down, log out |
 | `web` | Opens links. Searches with `g`, `gh`, `yt`, `w` and `m`, or Google |
-| `party` | Drip Party, a small game with 5 levels. The arrow keys run, Space jumps |
-| `manage` | New Plugin, Open Plugins Folder, Reload Plugins, Reinstall Agent Kit, Check for Updates, Quit |
+| `manage` | Get Plugins, New Plugin, Open Plugins Folder, Reload Plugins, Reinstall Agent Kit, Check for Updates, Quit |
 | `look` | The theme |
+
+"Get Plugins", or `plugins `, has more. Enter installs one, and Enter on one that is installed removes it. They need nothing else on your
+Mac, and get their updates with the app. What a plugin saved stays when you remove it.
+
+| Plugin | What it does |
+|---|---|
+| `dictation` | Talk, and the words are typed where the cursor is. Off until you download a speech model. See below |
+| `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
+| `gif` | `gif happy cat` searches GIPHY or KLIPY. Enter copies the GIF, ready to paste into a chat. WhatsApp Web makes a still picture of GIF files: for that, use `⌘K` > Copy for WhatsApp Web, or set "Enter Copies" |
+| `party` | Drip Party, a small game with 5 levels. The arrow keys run, Space jumps |
+
+They were a part of the app before 0.6.0. If you used one, it is installed by itself after that update.
 
 ### Dictation
 
-Type `dictation` and download a speech model, about 730 MB. None comes with the app. The words are written down on your Mac, and
+Install it, then type `dictation` and download a speech model, about 730 MB. None comes with it. The words are written down on your Mac, and
 nothing is sent anywhere.
 
 It has no key at first. In the `⌘K` menu of its rows, or in Settings, "Hold to Talk" picks one, such as `Fn`. "Start or Stop
@@ -76,7 +88,7 @@ Dictation" works without one, and can have a shortcut as any command can.
 The first time, macOS asks to allow Bloodline under Privacy & Security > Accessibility, to see the key and to type, and then under
 Microphone. "Speech Model" picks English only, 25 European languages or most languages, and there are settings for the double tap and
 the sounds. If you pick `Fn` and it also opens the emoji picker or Apple's dictation, set "Press 🌐 key to" to "Do Nothing" in System
-Settings > Keyboard. It records from the default microphone. Models are in `~/Library/Application Support/Bloodline/dictation`. Those
+Settings > Keyboard. It records from the default microphone. Models are in `~/Library/Application Support/Bloodline/dictation`, also after you remove the plugin. Those
 of the VTT app are used as they are, so quit VTT, or both will type.
 
 ### Clipboard and GIF
@@ -146,7 +158,7 @@ that did keeps running, and the panel has a row that shows the error. If it cras
   three, and the [skill](../agents/skills/bloodline-plugin/SKILL.md) has the last.
 - **It can bring files and programs.** What is in its `files/` folder, such as sounds, is there when it runs, and `helper/build.sh`
   builds programs of its own, in any language. The plugins that come with the app are made the same way, so yours can do all that they do.
-- **Change a built-in plugin** by copying its folder from [`plugins/`](../plugins) to
+- **Change one of our plugins** by copying its folder from [`plugins/`](../plugins) or [`store/`](../store) to
   `~/.config/bloodline/plugins`. Yours replaces it. Start with `look` for another theme. `dictation` takes `cmake` to build.
 - **`search` and `tick` hold up the panel** while they run, so keep them quick.
 - **A plugin is native code with your permissions.** Read one before you add it.
@@ -175,7 +187,8 @@ settings, so run one at a time. Your own build does not update itself. [`RELEASI
 | `app/` | The core. `list`, `keys`, `choices`, `parse`, `builder` and `plugins` do not depend on AppKit's views |
 | `kit/` | What plugins are written against |
 | `plugins/` | The plugins that come with the app. One can bring `files/`, and programs that its `helper/build.sh` builds, as a user's can |
-| `examples/` | More plugins to learn from. They are not in the app, only their source is |
+| `store/` | Plugins that can be installed. `build.sh` makes a download of each in `dist/store`, and a release has them. `store.json` is what the list says |
+| `examples/` | More plugins to learn from. Only their source is in the app |
 | `site/` | The [landing page](https://saeedvaziry.github.io/bloodline/). A push to `main` publishes it |
 | `agents/` | What AI agents get. `build.sh` adds the source of all plugins, and Blood's own skill |
 

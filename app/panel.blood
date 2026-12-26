@@ -74,6 +74,7 @@ pub fn Panel.new(classes: Classes, delegate: cast.Id) -> Panel needs { Cocoa, ca
 }
 
 pub fn Panel.set_theme(mut p: Panel, move theme: cast.Theme) needs { Cocoa, cast.Mac } {
+    let has_keys = Cocoa.editor(p.field).is_some()
     p.theme = theme
     p.theme.rows = std.num.clamp(p.theme.rows, 1, 30)
     p.theme.row_height = std.num.max(p.theme.row_height, 20.0)
@@ -87,7 +88,8 @@ pub fn Panel.set_theme(mut p: Panel, move theme: cast.Theme) needs { Cocoa, cast
     Cocoa.set_frame(p.frame, move Rect { x: around, y: around, width: area.width - around * 2.0, height: area.height - around * 2.0 })
     Cocoa.set_resizing(p.frame, FILL)
     Cocoa.add_subview(root, p.frame)
-    p.color_editor()
+    // New glass takes the search field out of the window for a moment, and with that the keyboard away from it.
+    if has_keys { p.focus() } else { p.color_editor() }
 }
 
 /// The cursor and the selected text, which are in the system accent color by default.

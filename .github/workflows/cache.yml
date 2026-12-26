@@ -6,7 +6,7 @@ name: Cache transcribe.cpp
 on:
   push:
     branches: [main]
-    paths: [plugins/dictation/helper/build.sh, .github/workflows/cache.yml]
+    paths: [store/dictation/helper/build.sh, .github/workflows/cache.yml]
   schedule:
     - cron: "17 4 */3 * *" # GitHub deletes a cache that nobody read for a week.
   workflow_dispatch:
@@ -31,10 +31,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/work
-          key: transcribe-arm64-${{ hashFiles('plugins/dictation/helper/build.sh') }}
+          key: transcribe-arm64-${{ hashFiles('store/dictation/helper/build.sh') }}
 
       - name: Compile it
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p build/work/dictation "$RUNNER_TEMP/made"
-          /bin/bash plugins/dictation/helper/build.sh "$RUNNER_TEMP/made" "$PWD/build/work/dictation"
+          /bin/bash store/dictation/helper/build.sh "$RUNNER_TEMP/made" "$PWD/build/work/dictation"

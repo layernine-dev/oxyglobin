@@ -1,0 +1,148 @@
+namespace manage
+
+/// A plugin that can be installed. `scripts/build.sh` lists them in the app, from the folders in `store/`.
+@derive(std.Json)
+pub struct Offer {
+    name: str
+    title: str
+    about: str
+    icon: str
+    /// A zip file with `plugin.dylib` and `files/`. In a build of your own, its path.
+    url: str
+    /// Of the zip file. It also names the version. The list is a part of the signed app, so nobody can put another file in its place.
+    sha256: str
+    bytes: u64
+}
+
+/// Everything here happens in `root`, which is `cast.installed_folder`. `<name>/` is there if the user wants the plugin, and
+/// `<name>/<sha256>/` once this version of it is. So one that is wanted and not there is downloaded, whatever the reason.
+pub struct Store { root: str, offers: Vec<Offer> }
+
+pub fn open_store(list: str, root: str) -> Store needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(list) ?? "[]"
+    Store { root: root.clone(), offers: std.json.decode<Vec<Offer>>(text) ?? [] }
+}
+
+pub fn Store.offer(s: Store, name: str) -> Option<Offer> {
+    for o in s.offers { if o.name == name { return .Some(o.clone()) } }
+    .None
+}
+
+pub fn Store.is_wanted(s: Store, name: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists("${s.root}/$name") ?? false }
+
+pub fn Store.is_here(s: Store, o: Offer) -> bool needs { std.sys.Fs } { std.sys.Fs.exists("${s.root}/${o.name}/${o.sha256}") ?? false }
+
+/// Some of these came with the app before 0.6.0. The first time, those that the user has used are wanted.
+pub fn Store.set_up(s: Store) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(s.root)? { return }
+    let home = std.sys.Env.var("HOME") ?? ""
+    let usage = std.sys.Fs.read_text("$home/.config/bloodline/usage") ?? ""
+    let settings = std.sys.Fs.read_text("$home/.config/bloodline/settings.json") ?? ""
+    for o in s.offers {
+        let was_used = usage.contains("\t${o.name}/") || settings.contains("\"${o.name}\"") || std.sys.Fs.exists(cast.data_folder(o.name))?
+        if was_used { std.sys.Fs.make_dir_all("${s.root}/${o.name}")? }
+    }
+    std.sys.Fs.make_dir_all(s.root)?
+}
+
+/// Those that are wanted and not there.
+pub fn Store.missing(s: Store) -> Vec<Offer> needs { std.sys.Fs } { [o.clone() for o in s.offers if s.is_wanted(o.name) && !s.is_here(o)] }
+
+/// Takes the plugin away, with all its versions. What it saved is elsewhere, and stays.
+pub fn Store.remove(s: Store, name: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if is_plain(name) && s.is_wanted(name) { std.sys.Fs.remove_tree("${s.root}/$name")? }
+}
+
+/// The name becomes a part of a path that is deleted.
+priv fn is_plain(name: str) -> bool { !name.is_empty() && !name.contains("/") && !name.starts_with(".") }
+
+/// The rows for what is typed: all of them in the list, and the ones that could be added in a search of everything.
+pub fn Store.find(s: Store, mut me: cast.Memory, query: str, mut out: cast.Reply) needs { std.sys.Fs } {
+    me.vars.insert("is in list", if query.starts_with(LIST) { "yes" } else { "" })
+    if query.starts_with(LIST) {
+        for o in s.offers {
+            let row = s.row(me, o)
+            row.score = cast.score_words(query[LIST.len()..].trim(), o.title, o.about.lower()) ?? continue
+            out.items.push(move row)
+        }
+        return
+    }
+    if query.len() < 3 { return } // Not in the way of everything that starts with an "e".
+    for o in s.offers {
+        if !is_installing(me, o.name) && s.is_wanted(o.name) { continue }
+        let row = s.row(me, o)
+        if !is_installing(me, o.name) { row.title = "Install ${o.title}" }
+        out.offer(query, move row)
+    }
+}
+
+/// The keyword of the list.
+pub const LIST: str = "plugins "
+
+priv fn Store.row(s: Store, me: cast.Memory, o: Offer) -> cast.Item needs { std.sys.Fs } {
+    let row = cast.Item { id: "$PICK${o.name}", title: o.title.clone(), subtitle: "${o.about} (${cast.file_size(o.bytes)})", icon: o.icon.clone() }
+    if is_installing(me, o.name) {
+        row.subtitle = "Installing"
+        row.accessory = .Some(cast.Accessory { motion: .Loader })
+    } else if s.is_here(o) {
+        row.subtitle = o.about.clone()
+        row.accessory = .Some(cast.Accessory { icon: "checkmark" })
+    }
+    row
+}
+
+/// What the ids of the rows start with. A row keeps its id when its plugin is installed, so that it stays selected.
+pub const PICK: str = "plugin "
+pub const REMOVE: str = "remove "
+/// The same for the programs.
+priv const GET: str = "get "
+
+pub fn is_installing(me: cast.Memory, name: str) -> bool { me.vars.lookup("$GET$name").is_some() }
+
+/// Downloads and installs a plugin, in a program so that nothing waits for it. `is_asked` is whether the user did just now.
+pub fn Store.get(s: Store, mut me: cast.Memory, o: Offer, is_asked: bool, mut out: cast.Reply) {
+    if is_installing(me, o.name) { return }
+    me.vars.insert("$GET${o.name}", if is_asked { "asked" } else { "" })
+    out.start.push(cast.Program {
+        id: "$GET${o.name}",
+        path: "/bin/sh",
+        arguments: ["-c", SCRIPT, "get", o.url.clone(), o.sha256.clone(), "${s.root}/${o.name}"],
+    })
+}
+
+/// What the program of `get` has to say.
+pub fn Store.heard(s: Store, mut me: cast.Memory, id: str, got: cast.Heard, mut out: cast.Reply) needs { std.sys.Fs } {
+    if !id.starts_with(GET) { return }
+    let o = s.offer(id[GET.len()..]) ?? return
+    let asked = me.vars.lookup(id) ?? return // It is over already.
+    let is_asked = asked == "asked"
+    let is_done = got is .Line(line) && line == "done"
+    let is_damaged = got is .Line(line) && line == "damaged"
+    if !is_done && !is_damaged && !(got is .Ended) { return }
+    let _ = me.vars.remove(id)
+    out.then = .Search
+    if !is_asked { return }
+    if is_done {
+        out.toast = "${o.title} is installed"
+        return
+    }
+    out.toast = if is_damaged { "The download of ${o.title} is damaged" } else { "Could not download ${o.title}" }
+    // The user saw that it failed, so it should not come by itself later.
+    s.remove(o.name) catch { std.sys.IoError { .. } => return }
+}
+
+/// $1 address or path of the zip file, $2 its SHA-256, $3 the folder of the plugin. It gets its name only when it is
+/// complete, so the app never loads half of one.
+priv const SCRIPT: str = r#"
+[ -d "$3/$2" ] && { echo done; exit 0; }
+mkdir -p "$3" && rm -rf "$3"/.new.* && new="$(mktemp -d "$3/.new.XXXXXX")" || exit 1
+trap 'rm -rf "$new"' EXIT
+trap 'exit 1' TERM INT HUP
+case "$1" in
+    /*) cp "$1" "$new/zip" || exit 1 ;;
+    *) curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --speed-limit 1000 --speed-time 30 --retry 2 -o "$new/zip" "$1" || exit 1 ;;
+esac
+[ "$(shasum -a 256 "$new/zip" | cut -d' ' -f1)" = "$2" ] || { echo damaged; exit 1; }
+mkdir "$new/made" && ditto -x -k "$new/zip" "$new/made" && [ -f "$new/made/plugin.dylib" ] || { echo damaged; exit 1; }
+rm -rf "$3"/* && mv "$new/made" "$3/$2" && echo done
+"#

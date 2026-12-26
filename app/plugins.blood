@@ -10,9 +10,14 @@ pub extern service Call {
     @indirect fn call(plugin: u64, state: u64, op: u32, input: [u8], mut out: [u8]) -> u64;
 }
 
+/// Where a plugin comes from. With the same name, the first of these wins.
+@derive(Copy, Eq)
+pub enum Origin { Source, Installed, BuiltIn }
+
 /// One build of a plugin, to be loaded.
 pub struct Build {
     name: str
+    origin: Origin
     stamp: str
     /// The path of its library.
     library: str
@@ -23,6 +28,7 @@ pub struct Build {
 /// A plugin that is loaded.
 pub struct Plugin {
     name: str
+    origin: Origin
     /// Which build of it this is.
     stamp: str
     /// `cast.Memory.folder`.
@@ -57,7 +63,22 @@ pub fn Plugin.load(b: Build, move known: Vec<u8>) -> Option<Plugin> needs { Dl, 
     let size = Call.call(entry, state, cast.INFO, "", mut none)
     let bytes = read(entry, state, size)
     let info = cast.unpacked<cast.Info>(bytes) ?? return .None
-    .Some(Plugin { name: b.name.clone(), stamp: b.stamp.clone(), folder: b.folder.clone(), entry, state, info, known })
+    .Some(Plugin { name: b.name.clone(), origin: b.origin, stamp: b.stamp.clone(), folder: b.folder.clone(), entry, state, info, known })
+}
+
+/// The compiled plugins in `folder`, as `cast.installed_folder` has them. One that is still being put there is not.
+pub fn installed(folder: str) -> Vec<Build> needs { std.sys.Fs } {
+    let found: Vec<Build> = []
+    for plugin in std.sys.Fs.list(folder) ?? [] {
+        if plugin.kind != .Dir || !is_plugin_name(plugin.name) { continue }
+        for version in std.sys.Fs.list("$folder/${plugin.name}") ?? [] {
+            let made = "$folder/${plugin.name}/${version.name}"
+            if version.name.starts_with(".") || !(std.sys.Fs.exists("$made/plugin.dylib") ?? false) { continue }
+            found.push(Build { name: plugin.name.clone(), origin: .Installed, stamp: version.name.clone(), library: "$made/plugin.dylib", folder: "$made/files" })
+            break
+        }
+    }
+    found
 }
 
 /// The row that the plugin always has with this id.

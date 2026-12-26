@@ -10,8 +10,8 @@
 [Download the latest version](https://github.com/saeedvaziry/bloodline/releases/latest) and drag it to Applications. It needs an Apple silicon Mac with macOS 14
 or newer. Press `⌥Space` to open it.
 
-It finds apps, calculates, searches the web, keeps your clipboard history, types what you say, and has emoji and GIFs. To add something, describe it to
-your AI agent:
+It finds apps, calculates, searches the web and keeps your clipboard history. "Get Plugins" adds dictation, emoji, GIFs and a game. To add something
+else, describe it to your AI agent:
 
 ```sh
 cd ~/.config/bloodline && claude "a plugin that lists my open pull requests"

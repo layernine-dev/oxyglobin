@@ -10,7 +10,7 @@ feature, split it:
 
 | Part | Where |
 |---|---|
-| What the feature is about: emoji, the clipboard, apps | A plugin in `plugins/` |
+| What the feature is about: emoji, the clipboard, apps | A plugin: in `plugins/` if everyone needs it, else in `store/` |
 | What it needs from the panel or the system, and no plugin can do yet: a preview, a pin, typing into an app | The core in `app/`, offered through `kit/plugin.blood` |
 | What it computes, and others could use: matching words, showing a size | A function in `kit/` |
 
@@ -26,7 +26,7 @@ feature, split it:
 
 A new building block is done when:
 
-1. A plugin in `plugins/` or `examples/` uses it.
+1. A plugin in `plugins/`, `store/` or `examples/` uses it.
 2. It has a test in `kit/` or `app/`.
 3. `agents/skills/bloodline-plugin/SKILL.md` explains it, because most plugins are made by AI. `docs/GUIDE.md` does if users see it. Keep `README.md` very small.
 4. `ABI` in `kit/plugin.blood` went up, if a packed struct or an operation changed.

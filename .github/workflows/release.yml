@@ -99,7 +99,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/work
-          key: transcribe-arm64-${{ hashFiles('plugins/dictation/helper/build.sh') }}
+          key: transcribe-arm64-${{ hashFiles('store/dictation/helper/build.sh') }}
 
       - name: Test
         run: |
@@ -162,7 +162,7 @@ jobs:
         run: |
           cd dist
           cp "$DMG" Bloodline.dmg # The site links to this name, which is the same for every version.
-          gh release create "$TAG" "$DMG" Bloodline.dmg "$ZIP" appcast.xml \
+          gh release create "$TAG" "$DMG" Bloodline.dmg "$ZIP" appcast.xml store/*.zip \
             --title "Bloodline $APP_VERSION" --target "$GITHUB_SHA" --generate-notes
 
       - name: Remove the keychain

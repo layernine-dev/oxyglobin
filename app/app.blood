@@ -10,6 +10,10 @@ pub struct App {
     built_in: str
     /// What those bring along, in a folder for each.
     built_in_files: str
+    /// `cast.installed_folder`
+    installed: str
+    /// The builds in there that do not load, by path. They are for another version of the app.
+    unusable: Vec<str> = []
     usage_file: str
     plugins: Vec<Plugin> = []
     list: List = List {}
@@ -235,15 +239,15 @@ priv fn App.launch(mut a: App) needs { Everything } {
     Cocoa.set_tolerance(timer, 0.1)
     a.load_choices()
     a.connect() // The way in works even if no plugin loads.
-    a.refresh()
+    let _ = a.refresh()
     a.open() // So the first launch shows that it works.
 }
 
 // Plugins
 
-/// Loads what is new or changed and drops what is gone. A plugin in the user's folder replaces
-/// the one with the same name that comes with the app.
-priv fn App.refresh(mut a: App) needs { Everything } {
+/// Loads what is new or changed and drops what is gone. A plugin in the user's folder replaces the one with the same name
+/// that is installed, and that replaces one that comes with the app. True if there is a difference.
+priv fn App.refresh(mut a: App) -> bool needs { Everything } {
     let changed = false
     let sources = a.builder.sources()
     a.builder.forget_missing(sources)
@@ -252,7 +256,7 @@ priv fn App.refresh(mut a: App) needs { Everything } {
         if std.sys.Fs.exists(a.builder.library(source)) ?? false {
             // A library that will not load is as bad as one that does not compile.
             if a.builder.is_failed(source) { continue }
-            let built = Build { name: source.name.clone(), stamp: source.stamp.clone(), library: a.builder.library(source), folder: a.builder.files(source) }
+            let built = Build { name: source.name.clone(), origin: .Source, stamp: source.stamp.clone(), library: a.builder.library(source), folder: a.builder.files(source) }
             if a.add(built) {
                 changed = true
             } else {
@@ -262,18 +266,32 @@ priv fn App.refresh(mut a: App) needs { Everything } {
             a.builder.start(source)
         }
     }
+    let names: Vec<str> = [s.name.clone() for s in sources]
+    for build in installed(a.installed) {
+        if names.contains(build.name) || a.unusable.contains(build.library) { continue }
+        if !a.has(build.name, build.stamp) {
+            if !a.add(build) {
+                a.unusable.push(build.library.clone())
+                continue
+            }
+            changed = true
+        }
+        names.push(build.name.clone())
+    }
     for file in std.sys.Fs.list(a.built_in) ?? [] {
         if !file.name.ends_with(".dylib") { continue }
         let name = file.name[..file.name.len() - 6].clone()
-        if sources.any({ s => s.name == name }) || a.has(name, BUILT_IN) { continue }
-        let shipped = Build { name: name.clone(), stamp: BUILT_IN.clone(), library: "${a.built_in}/${file.name}", folder: "${a.built_in_files}/$name" }
+        if names.contains(name) || a.has(name, BUILT_IN) { continue }
+        let shipped = Build { name: name.clone(), origin: .BuiltIn, stamp: BUILT_IN.clone(), library: "${a.built_in}/${file.name}", folder: "${a.built_in_files}/$name" }
         if a.add(shipped) { changed = true }
     }
     let before = a.plugins.len()
-    let gone: Vec<str> = [p.name.clone() for p in a.plugins if p.stamp != BUILT_IN && !sources.any({ s => s.name == p.name })]
+    let gone: Vec<str> = [p.name.clone() for p in a.plugins if p.origin != .BuiltIn && !names.contains(p.name)]
     for name in gone { a.forget(name) }
-    a.plugins.retain { p => p.stamp == BUILT_IN || sources.any({ s => s.name == p.name }) }
-    if changed || a.plugins.len() != before { a.connect() }
+    a.plugins.retain { p => p.origin == .BuiltIn || names.contains(p.name) }
+    if a.plugins.len() != before { changed = true }
+    if changed { a.connect() }
+    changed
 }
 
 priv const BUILT_IN: str = "built-in"
@@ -342,7 +360,13 @@ pub fn App.defaults(a: App) -> Vec<Default> {
     found
 }
 
-priv fn rank(p: Plugin) -> str { if p.stamp == BUILT_IN { "1${p.name}" } else { "0${p.name}" } }
+priv fn rank(p: Plugin) -> str {
+    match p.origin {
+        .Source => "0${p.name}"
+        .Installed => "1${p.name}"
+        .BuiltIn => "2${p.name}"
+    }
+}
 
 pub fn App.ask(mut a: App, plugin: str, op: u32, input: [u8]) -> Option<cast.Reply> needs { Call } {
     for p in mut a.plugins {
@@ -401,13 +425,13 @@ priv fn App.tick(mut a: App) needs { Everything } {
     if now < a.next_refresh { return }
     a.next_refresh = now + 400_000_000
     let built = a.builder.finish()
-    a.refresh()
+    let is_changed = a.refresh()
     a.watch_keys()
     a.update_bars()
     match built {
         .Ready(source) => { if a.has(source.name, source.stamp) { a.say("${source.name} is ready") } else { a.say("${source.name} does not load") } }
         .Failed(name) => a.say("$name does not compile")
-        .Nothing => return
+        .Nothing => if !is_changed { return }
     }
     a.search_again()
 }
@@ -1003,6 +1027,7 @@ priv fn App.reload(mut a: App) needs { Everything } {
     for name in [p.name.clone() for p in a.plugins] { a.forget(name) }
     a.plugins = []
     a.builder.failed = Map.new()
-    a.refresh()
+    a.unusable = []
+    let _ = a.refresh()
     a.say("Plugins reloaded")
 }

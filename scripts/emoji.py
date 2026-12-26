@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes plugins/emoji/names.blood from Unicode's list of emoji and its English names. Needs the internet.
+"""Writes store/emoji/names.blood from Unicode's list of emoji and its English names. Needs the internet.
 Run it again when there is a new version of Unicode. The app hides the emoji that a Mac cannot draw yet."""
 import json
 import pathlib
@@ -69,6 +69,6 @@ text = f"""namespace emoji
 /// Those after a line `=Food` are in that group.
 pub const NAMES: str = r#"{chr(10).join(lines)}"#
 """
-out = pathlib.Path(__file__).parent.parent / "plugins/emoji/names.blood"
+out = pathlib.Path(__file__).parent.parent / "store/emoji/names.blood"
 out.write_text(text)
 print(f"{len(found)} emoji, {len(text.encode()) // 1000} KB, new: {probes}")
