@@ -14,6 +14,7 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
                 cast.Item { id: "reload", title: "Reload Plugins", subtitle: "Bloodline", icon: "arrow.clockwise" }
                 agent_kit()
                 cast.Item { id: "update", title: "Check for Updates", subtitle: "Bloodline", icon: "arrow.down.circle" }
+                about()
                 cast.Item { id: "quit", title: "Quit Bloodline", subtitle: "Bloodline", icon: "xmark.circle" }
             ],
         }
@@ -26,6 +27,7 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
                 out.items.push(cast.Item { id: "new $name", title: "Create the plugin “$name”", subtitle: "Bloodline", icon: "plus.app", score: 5000 })
             }
         }
+        find_about(query, mut out)
         store().find(mut me, query, mut out)
         if me.items.is_empty() { return }
         // In place of the command, which has no bar.
@@ -66,6 +68,13 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
             }
             "update" => out.then = .Update
             "quit" => out.then = .Quit
+            "about" => out.items = about_rows(app_name(), version())
+            "version" => {
+                cast.copy("${app_name()} ${version()}")
+                out.toast = "Copied"
+            }
+            "news" => { let _ = cast.open("$SITE/releases") }
+            "source" => { let _ = cast.open(SITE) }
             _ => create(id[4..], mut out)
         }
     }
@@ -147,6 +156,43 @@ pub extern service Bundle {
     @objc_class("NSBundle") fn ns_bundle() -> cast.Id;
     @objc("mainBundle") fn main_bundle(cls: cast.Id) -> cast.Id;
     @objc("resourcePath") fn resource_path(bundle: cast.Id) -> Option<cast.Id>;
+    @objc("bundlePath") fn path(bundle: cast.Id) -> cast.Id;
+    @objc("objectForInfoDictionaryKey:") fn info(bundle: cast.Id, key: cast.Id) -> Option<cast.Id>;
+}
+
+priv const SITE: str = "https://github.com/saeedvaziry/bloodline"
+
+/// What the `Info.plist` of the app says. `.None` outside of an app, as in a test.
+priv fn app_info(key: str) -> Option<str> needs { Bundle, cast.Mac } {
+    .Some(cast.text_of(Bundle.info(Bundle.main_bundle(Bundle.ns_bundle()), cast.ns(key)) ?? return .None))
+}
+
+priv fn app_name() -> str needs { Bundle, cast.Mac } { app_info("CFBundleName") ?? "Bloodline" }
+
+priv fn version() -> str needs { Bundle, cast.Mac } { app_info("CFBundleShortVersionString") ?? "without a version" }
+
+priv fn about() -> cast.Item needs { Bundle, cast.Mac } {
+    cast.Item { id: "about", title: "About Bloodline", subtitle: "Version ${version()}", icon: "info.circle" }
+}
+
+/// Finds the command also by what people look for in it. By its title, the app finds it.
+priv fn find_about(query: str, mut out: cast.Reply) needs { Bundle, cast.Mac } {
+    if query.len() < 3 { return } // As with the store.
+    let row = about()
+    if cast.score(query, row.title).is_some() { return }
+    row.score = cast.score_words(query, row.title, "version info information build release changelog news") ?? return
+    out.items.push(move row)
+}
+
+/// The page itself.
+priv fn about_rows(name: str, version: str) -> Vec<cast.Item> needs { Bundle, cast.Mac } {
+    let icon = cast.text_of(Bundle.path(Bundle.main_bundle(Bundle.ns_bundle())))
+    [
+        cast.Item { id: "version", title: "$name $version", subtitle: "Enter copies this", icon }
+        cast.Item { id: "update", title: "Check for Updates", icon: "arrow.down.circle" }
+        cast.Item { id: "news", title: "What Is New", subtitle: "The notes of each release", icon: "list.bullet.rectangle" }
+        cast.Item { id: "source", title: "Bloodline on GitHub", subtitle: "Source, guide and issues", icon: "chevron.left.forwardslash.chevron.right" }
+    ]
 }
 
 priv fn resources() -> str needs { Bundle, cast.Mac } {

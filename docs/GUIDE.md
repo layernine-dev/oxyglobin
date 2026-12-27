@@ -59,7 +59,7 @@ These come with the app:
 | `clipboard` | The texts and images you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers copy. `cb foo` searches it, `cb image` lists the images |
 | `system` | Lock, sleep, dark mode, empty the Trash, restart, shut down, log out |
 | `web` | Opens links. Searches with `g`, `gh`, `yt`, `w` and `m`, or Google |
-| `manage` | Get Plugins, New Plugin, Open Plugins Folder, Reload Plugins, Reinstall Agent Kit, Check for Updates, Quit |
+| `manage` | Get Plugins, New Plugin, Open Plugins Folder, Reload Plugins, Reinstall Agent Kit, Check for Updates, About Bloodline, Quit. Typing `version` finds About too, which shows the version that runs |
 | `look` | The theme |
 
 "Get Plugins", or `plugins `, has more. Enter installs one, and Enter on one that is installed removes it. They need nothing else on your
