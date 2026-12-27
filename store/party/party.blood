@@ -10,15 +10,12 @@ layer Party: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Random } {
         }
     }
 
-    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
-        let game = me.kept<Game>(GAME) ?? new_game()
-        game.pause() // It goes on where it was, but not before the player is ready.
-        me.keep(GAME, game)
-        out.canvas = "game"
-    }
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) { out.canvas = "game" }
 
     fn draw(mut me: cast.Memory, id: str, mut out: cast.Canvas) {
         let game = me.kept<Game>(GAME) ?? new_game()
+        // It was just opened, by `run` or because the panel is back. It goes on where it was, but not before the player is ready.
+        if out.passed == 0.0 { game.pause() }
         game.step(out.passed, out.width, out.height)
         if game.is_unsaved {
             game.is_unsaved = false

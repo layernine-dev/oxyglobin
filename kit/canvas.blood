@@ -8,7 +8,8 @@ pub struct Canvas {
     /// How large it is. Draw for this size, because it is not the same with every theme.
     width: f64 = 0.0
     height: f64 = 0.0
-    /// Seconds since it was drawn before, and 0.0 the first time after it was opened. Move things by this.
+    /// Seconds since it was drawn before, and 0.0 the first time after it was opened, also when the panel closed and is back.
+    /// Move things by this.
     passed: f64 = 0.0
     /// Draws it again right away, up to 60 times a second. Without this it is drawn again after an `Input`, and after a
     /// `Reply` with `.Search`.

@@ -265,14 +265,16 @@ pub struct Action {
 /// What `search`, `run`, `act`, `tick`, `fetched`, `input`, `held` and `heard` answer.
 @derive(bind.Pack)
 pub struct Reply {
-    /// From `search`, the rows to add. From `run`, `act` and `tick`, rows to show instead of the current ones.
+    /// From `search`, the rows to add. From `run`, `act` and `tick`, rows to show instead of the current ones. Esc goes back
+    /// to those, unless the new ones have the same `id`s or come from `tick`: then they are the same page.
     items: Vec<Item> = []
     /// Shows the rows as a grid with this many next to each other: large icons, and the title of the selected one below.
     /// From `search` this works in the list of the plugin's keyword. 0 is a list.
     columns: u64 = 0
     /// What the panel does after `run`, `act` or `tick`. `tick` starts with `.Stay`.
     then: Then = .Hide
-    /// Puts this in the search field, and opens the panel or keeps it open.
+    /// Puts this in the search field, and opens the panel or keeps it open. Esc goes back to where the user was, if this
+    /// opens the list of another keyword.
     query: Option<str> = .None
     /// A short message at the bottom of the screen.
     toast: str = ""
@@ -293,6 +295,7 @@ pub struct Reply {
     fetch: Vec<Fetch> = []
     /// From `run`, `act`, `tick`, `fetched` and `input`: shows the canvas with this `id` in place of the rows, and opens the
     /// panel or keeps it open. `Plugin.draw` fills it. Esc goes back to the rows.
+    /// If the user closes the panel and soon opens it again, the canvas is there again without a `run`.
     canvas: str = ""
     /// Programs to stop, by `id`. From `run`, `act`, `tick`, `fetched`, `input`, `held` and `heard`, as `start`, `send` and
     /// `overlay` too. In this order, so one can be stopped and started again, and a new one gets its first line right away.

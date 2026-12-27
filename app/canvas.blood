@@ -8,7 +8,7 @@ priv const FRAME: u64 = 14_000_000
 
 /// Opens a canvas over the page that is open now, or in place of another canvas.
 pub fn App.show_canvas(mut a: App, plugin: str, id: str) needs { Everything } {
-    if !a.panel.is_visible() { a.show_search("") }
+    if !a.panel.is_visible() { a.show_search() }
     if !(a.page is .Canvas(_)) { a.remember_page() }
     a.enter(.Canvas(Shown { plugin: plugin.clone(), id: id.clone() }))
     a.panel.set_query("")

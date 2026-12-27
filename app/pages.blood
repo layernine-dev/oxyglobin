@@ -22,8 +22,14 @@ pub enum Page {
 /// A setting, and what is picked for it.
 pub struct Changeable { plugin: str, setting: cast.Setting, current: str }
 
-/// A page that Esc goes back to, as it was.
-pub struct Place { page: Page, query: str, list: List }
+/// A page that Esc goes back to, as it was. `owner` is the plugin whose keyword is typed, or empty.
+pub struct Place { page: Page, query: str, owner: str, list: List }
+
+/// The page that the panel was closed on, those before it, and when that was, in seconds.
+pub struct Kept { place: Place, back: Vec<Place>, at: i64 }
+
+/// For how many seconds the panel opens again where it was closed.
+priv const KEEP: i64 = 90
 
 pub fn settings_row() -> Row {
     Row { plugin: CORE.clone(), item: cast.Item { id: "settings", title: "Bloodline Settings", subtitle: "Shortcuts, aliases and more", icon: "gearshape" } }
@@ -31,10 +37,74 @@ pub fn settings_row() -> Row {
 
 // Going around
 
-/// Has Esc come back to the page that is open now.
-pub fn App.remember_page(mut a: App) needs { Cocoa, cast.Mac } {
-    a.back.push(Place { page: a.page.clone(), query: a.panel.query(), list: a.list.clone() })
+priv fn App.place(a: App) -> Place needs { Cocoa, cast.Mac } {
+    let query = a.panel.query()
+    Place { page: a.page.clone(), owner: a.keyword_owner(query), query, list: a.list.clone() }
 }
+
+/// Has Esc come back to the page that is open now.
+pub fn App.remember_page(mut a: App) needs { Cocoa, cast.Mac } { a.back.push(a.place()) }
+
+/// Searches for `query`. Esc comes back from there, unless that is the same list with something else typed.
+pub fn App.show_query(mut a: App, query: str) needs { Everything } {
+    let is_here = a.page is .Search && a.keyword_owner(a.panel.query()) == a.keyword_owner(query)
+    if !a.return_to_list(query) && !is_here { a.remember_page() }
+    a.enter(.Search)
+    a.set_query(query)
+}
+
+/// Forgets the pages after the list that `query` belongs to, and that list too, because it is about to open. Without a
+/// keyword that is the first page of all. False if the user did not come from there.
+pub fn App.return_to_list(mut a: App, query: str) -> bool needs { Cocoa, cast.Mac } {
+    let at = list_among(a.back, a.keyword_owner(query)) ?? return false
+    a.back.truncate(at)
+    true
+}
+
+/// Where the list of the plugin `owner` is in `back`. Every page comes after the one without an owner.
+pub fn list_among(back: Vec<Place>, owner: str) -> Option<u64> {
+    if owner.is_empty() { return .Some(0) }
+    back.find_index { place => place.page is .Search && place.owner == owner }
+}
+
+/// Shows rows from a plugin's `run`. The same rows again, or new ones that came by themselves, replace those that are open.
+pub fn App.show_answer(mut a: App, move rows: Vec<Row>, columns: u64, is_asked: bool) needs { Everything } {
+    for row in mut rows { a.decorate(mut row) }
+    let list = List { columns }
+    list.fill(move rows, a.usage, cast.seconds())
+    if !(a.page is .Answer) || (is_asked && !has_same_rows(a.list, list)) { a.remember_page() }
+    a.enter(.Answer)
+    a.list = list
+    a.layout()
+}
+
+/// Whether both have the same rows, in any order.
+pub fn has_same_rows(a: List, b: List) -> bool {
+    a.rows.len() == b.rows.len() && a.rows.all({ x => b.rows.any({ y => y.key() == x.key() }) })
+}
+
+/// Closes the panel, but the user may not be done: `pick_up` goes on here.
+pub fn App.set_aside(mut a: App) needs { Everything } {
+    if a.page is .Record(_) { a.go_back() } // Nobody waits for keys any more.
+    let place = a.place()
+    let back = a.back.clone()
+    a.hide()
+    let is_start = place.page is .Search && place.query.is_empty()
+    if !is_start { a.kept = .Some(Kept { place, back, at: cast.seconds() }) }
+}
+
+/// Goes back to where the user was when the panel closed. False if that is nowhere, or too long ago.
+pub fn App.pick_up(mut a: App, now: i64) -> bool needs { Everything } {
+    let .Some(kept) = a.kept.clone() else { return false }
+    a.kept = .None
+    if !is_recent(kept.at, now) { return false }
+    a.back = kept.back.clone()
+    a.restore(kept.place)
+    true
+}
+
+/// Also false if the clock was set back.
+pub fn is_recent(at: i64, now: i64) -> bool { now >= at && now - at < KEEP }
 
 priv fn App.open_page(mut a: App, move page: Page, query: str) needs { Everything } {
     a.remember_page()
@@ -59,6 +129,11 @@ pub fn App.enter(mut a: App, move page: Page) needs { Cocoa, cast.Mac } {
 
 pub fn App.go_back(mut a: App) needs { Everything } {
     let place = a.back.pop() ?? return
+    a.restore(place)
+}
+
+/// Opens a page as it was, with rows that are new.
+priv fn App.restore(mut a: App, place: Place) needs { Everything } {
     a.enter(place.page.clone())
     a.panel.set_query(place.query)
     let selected = a.selected_key()
@@ -83,13 +158,14 @@ pub fn App.go_back(mut a: App) needs { Everything } {
 /// Back to the search page, whatever the page is. The list stays until the next search.
 pub fn App.leave_pages(mut a: App) needs { Cocoa, cast.Mac } {
     a.back = []
+    a.kept = .None
     a.enter(.Search)
 }
 
 /// Shows the settings, also from a shortcut while the panel is closed.
 pub fn App.show_settings(mut a: App) needs { Everything } {
     if a.page is .Settings { return }
-    if !a.panel.is_visible() { a.show_search("") }
+    if !a.panel.is_visible() { a.show_search() }
     a.open_page(.Settings, "")
     a.panel.show()
 }
@@ -127,7 +203,7 @@ pub fn App.go_inside(mut a: App) -> bool needs { Everything } {
             let query = ""
             for p in a.plugins { if p.name == row.plugin { query = inside_of(row, p.info.commands) } }
             if query.is_empty() { return false }
-            a.show_search(query)
+            a.show_query(query)
             true
         }
         .Settings | .Actions(_) => a.open_setting(row)
@@ -296,10 +372,13 @@ priv fn App.settings_rows(mut a: App, query: str) -> Vec<Row> needs { Everything
     rows
 }
 
+/// Whether the page that Esc goes back to is one of these.
+priv fn App.came_from(a: App, is_it: Page -> bool) -> bool { !a.back.is_empty() && is_it(a.back[a.back.len() - 1].page) }
+
 priv fn App.action_rows(mut a: App, target: Row, query: str) -> Vec<Row> needs { Everything } {
     let key = target.key()
     let all: Vec<Row> = []
-    let from_settings = a.back.any({ place => place.page is .Settings })
+    let from_settings = a.came_from { page => page is .Settings }
     if !from_settings {
         all.push(action("run", "Run", "return"))
         for p in mut a.plugins {
@@ -327,7 +406,7 @@ priv fn App.action_rows(mut a: App, target: Row, query: str) -> Vec<Row> needs {
 
     let is_pinned = a.choices.is_pinned(key)
     // An answer of a plugin is gone after this, so there is no place where the pin would show.
-    if key != toggle_row().key() && !a.back.any({ place => place.page is .Answer }) {
+    if key != toggle_row().key() && !a.came_from({ page => page is .Answer }) {
         let pin = action("pin", if is_pinned { "Unpin" } else { "Pin to the Top" }, if is_pinned { "pin.slash" } else { "pin" })
         if !from_settings { pin.caps = ["⌘", "P"] }
         all.push(move pin)
@@ -482,7 +561,7 @@ pub fn App.act(mut a: App, target: Row, id: str) needs { Everything } {
 priv const OWN: str = "own "
 
 /// Whether only one plugin is searched, because its keyword is typed.
-priv fn App.is_in_list(a: App) -> bool needs { Cocoa, cast.Mac } { a.page is .Search && !a.keyword_owner(a.panel.query()).is_empty() }
+pub fn App.is_in_list(a: App) -> bool needs { Cocoa, cast.Mac } { a.page is .Search && !a.keyword_owner(a.panel.query()).is_empty() }
 
 /// Pins `row` to the top of the list that it is in, or takes that back.
 priv fn App.toggle_pin(mut a: App, row: Row) needs { Everything } {
@@ -652,7 +731,7 @@ pub fn App.key_down(mut a: App, event: cast.Id) -> bool needs { Everything } {
 
 priv fn App.pin_selected(mut a: App) needs { Everything } {
     if a.page.clone() is .Actions(target) {
-        if a.back.any({ place => place.page is .Answer }) { return }
+        if a.came_from({ page => page is .Answer }) { return }
         a.go_back()
         a.toggle_pin(target)
         return

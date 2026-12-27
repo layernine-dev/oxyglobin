@@ -1,0 +1,185 @@
+namespace bloodline
+
+extern service Mute {
+    @c_symbol("bloodline_mute") fn address() -> std.ffi.CFn<fn(u64, u32, u64, u64, u64, u64) -> u64>;
+}
+
+/// Stands for the exported function of a plugin that answers nothing.
+@c_fn("bloodline_mute")
+pub fn mute(state: u64, op: u32, input: u64, length: u64, out: u64, room: u64) -> u64 { 0 }
+
+/// An app whose window never shows, with a real search field, and plugins with the keywords `cb` and `em`.
+priv fn no_app() -> App needs { Cocoa, cast.Mac, Mute } {
+    let none = cast.Id.from_address(0)
+    let _ = Cocoa.shared_application(Cocoa.ns_application()) // There are no windows without it.
+    let view = Cocoa.ns_view()
+    let panel = Panel {
+        window: floating_panel(Cocoa.ns_panel()),
+        box: make(view),
+        frame: make(view),
+        field: make(Cocoa.ns_text_field()),
+        list: make(view),
+        menu: make(view),
+        overlay_class: view,
+        theme: cast.Theme {},
+    }
+    let a = App {
+        delegate: none,
+        panel,
+        toast: Toast { window: none, label: none },
+        builder: Builder { config: "/none", cache: "/none" },
+        built_in: "/none",
+        built_in_files: "/none",
+        installed: "/none",
+        usage_file: "/none/usage",
+        choices_file: "/none/settings.json",
+        common_modes: none,
+        tile_class: none,
+        popup_class: none,
+        panel_class: none,
+    }
+    for word in ["cb", "em"] {
+        a.plugins.push(Plugin {
+            name: word.clone(),
+            origin: .BuiltIn,
+            stamp: "",
+            folder: "",
+            entry: Mute.address().raw(),
+            state: 0,
+            info: cast.Info { name: word.clone(), keyword: word.clone(), commands: [cast.Item { id: "open", title: "Open $word" }] },
+            known: [],
+        })
+    }
+    a
+}
+
+priv fn cb_row(id: str) -> Row { Row { plugin: "cb", item: cast.Item { id: id.clone(), title: id.clone() } } }
+
+priv fn empty_place(page: Page, owner: str) -> Place { Place { page: page.clone(), query: "", owner: owner.clone(), list: List {} } }
+
+test "a list is found among the pages before, and the first page always is" {
+    let back: Vec<Place> = [empty_place(.Search, ""), empty_place(.Search, "cb"), empty_place(.Answer, "em")]
+    assert list_among(back, "cb") == .Some(1)
+    assert list_among(back, "em") == .None // An answer is not the list.
+    assert list_among(back, "") == .Some(0)
+    assert list_among([], "") == .Some(0)
+}
+
+test "the same rows in another order are the same page" {
+    let list = List { rows: [cb_row("a"), cb_row("b")] }
+    assert has_same_rows(list, List { rows: [cb_row("b"), cb_row("a")] })
+    assert !has_same_rows(list, List { rows: [cb_row("a")] })
+    assert !has_same_rows(list, List { rows: [cb_row("a"), cb_row("c")] })
+}
+
+test "a closed page waits for a while" {
+    assert is_recent(1000, 1000) && is_recent(1000, 1000 + KEEP - 1)
+    assert !is_recent(1000, 1000 + KEEP) && !is_recent(1000, 999)
+}
+
+/// Where the user is: the kind of page, and what is typed.
+priv fn spot(a: App) -> str needs { Cocoa, cast.Mac } {
+    let page = match a.page {
+        .Search => "search"
+        .Answer => "answer"
+        .Settings => "settings"
+        .Actions(_) => "actions"
+        .Record(_) => "record"
+        _ => "other"
+    }
+    "$page:${a.panel.query()}"
+}
+
+test "Esc goes back one page at a time, to what was typed there" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            a.set_query("open")
+            assert a.list.rows.len() == 2
+            a.select("em/open")
+            a.show_query("cb ")
+            a.set_query("cb foo")
+            a.show_answer([cb_row("a")], 0, true)
+            a.show_answer([cb_row("b")], 0, true)
+            a.show_answer([cb_row("b")], 0, true) // The same page, with something new to say.
+            a.show_answer([cb_row("c")], 0, false) // It came by itself.
+            a.remember_page()
+            a.enter(.Settings)
+            a.set_query("")
+            assert spot(a) == "settings:"
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "answer:cb foo" && a.list.rows[0].item.id == "c"
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "answer:cb foo" && a.list.rows[0].item.id == "a"
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "search:cb foo"
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "search:open" && a.selected_key() == "em/open"
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "search:"
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+test "a list that is open already does not open on top of itself" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            a.show_query("cb ")
+            a.show_query("cb image")
+            assert a.back.len() == 1
+            a.show_query("em ")
+            a.show_answer([cb_row("a")], 0, true)
+            assert a.back.len() == 3
+            a.show_query("cb ")
+            assert spot(a) == "search:cb " && a.back.len() == 1
+            a.show_query("") // The first page has nothing before it.
+            assert spot(a) == "search:" && a.back.is_empty()
+
+            a.show_query("cb ")
+            a.set_query("c")
+            let _ = a.handle(.Typed) // The keyword is gone, and with it the list.
+            assert a.back.is_empty()
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+test "the panel opens again where it was closed, but not much later or when the user was done" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            let now = cast.seconds()
+            a.show_query("cb ")
+            a.set_query("cb foo")
+            a.set_aside()
+            assert a.page is .Search && a.back.is_empty()
+            assert a.pick_up(now + 5) && spot(a) == "search:cb foo"
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "search:"
+
+            a.set_aside() // Nothing to come back to.
+            assert !a.pick_up(now)
+            a.set_query("foo")
+            a.set_aside()
+            assert !a.pick_up(now + KEEP) && !a.pick_up(now)
+            a.set_query("foo")
+            a.set_aside()
+            a.hide()
+            assert !a.pick_up(now)
+
+            // Keys are only recorded while the panel is open.
+            a.enter(.Settings)
+            a.set_query("")
+            a.remember_page()
+            a.enter(.Record(cb_row("a")))
+            a.set_aside()
+            assert a.pick_up(now) && spot(a) == "settings:"
+            Cocoa.pool_pop(pool)
+        }
+    }
+}

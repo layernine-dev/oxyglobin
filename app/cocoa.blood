@@ -115,6 +115,7 @@ pub extern service Cocoa {
     @objc("stringValue") fn text(field: cast.Id) -> cast.Id;
     @objc("currentEditor") fn editor(field: cast.Id) -> Option<cast.Id>;
     @objc("moveToEndOfDocument:") fn move_to_end(editor: cast.Id, sender: Option<cast.Id>);
+    @objc("selectAll:") fn select_all(editor: cast.Id, sender: Option<cast.Id>);
     @objc("insertText:") fn insert_text(editor: cast.Id, text: cast.Id);
     @objc("setPlaceholderString:") fn set_placeholder(field: cast.Id, text: cast.Id);
     @objc("setFont:") fn set_font(field: cast.Id, font: cast.Id);

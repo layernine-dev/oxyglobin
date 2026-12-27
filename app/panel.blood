@@ -140,6 +140,9 @@ priv fn Panel.put_cursor_last(p: Panel) needs { Cocoa } {
     if Cocoa.editor(p.field) is .Some(editor) { Cocoa.move_to_end(editor, .None) }
 }
 
+/// The next key then replaces what is typed.
+pub fn Panel.select_query(p: Panel) needs { Cocoa } { if Cocoa.editor(p.field) is .Some(editor) { Cocoa.select_all(editor, .None) } }
+
 pub fn Panel.hide(p: Panel) needs { Cocoa } { Cocoa.order_out(p.window, .None) }
 
 /// The gray text in the empty search field.

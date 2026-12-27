@@ -27,6 +27,9 @@ It has no Dock icon, and in the menu bar is only what plugins put there. To star
 | `⌘,` | Settings |
 | `Esc` | One step back: the page before, an empty search, closed |
 
+If you close the panel in the middle of something, with the shortcut or a click elsewhere, and soon open it again, you are where you were.
+What you had typed in the search is selected, so you can also just type something new. After you ran something, it starts empty.
+
 ### Shortcuts, aliases and pins
 
 Any row can have them: a command, an app, even a text in the clipboard history. Select it, press `⌘K` and choose.

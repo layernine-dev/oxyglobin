@@ -164,6 +164,11 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - The panel hides. Set `out.then` for something else: `.Stay`, `.Search` (stay and refresh the rows), `.Toggle`, `.Reload`, `.Update` (look for a new version of Bloodline), `.Quit`.
 - `out.query` changes the search text, and `out.items` replaces the rows, for a menu or an "are you sure". Either one keeps the
   panel open, and `out.then` is ignored.
+- Both open a page, and Esc goes back one page at a time: from the rows of `out.items` to the list, and from there to what was typed before.
+  There is nothing to do for it, so add no "Back" row. Rows with the same `id`s as the ones shown, and rows from `tick`, update the page
+  that is open. A query with the keyword of the list that is open, or that the user came from, goes to that list.
+- If the user closes the panel with the shortcut or a click elsewhere, and soon opens it again, it is on the same page, and `search` runs
+  again. After something that closes the panel itself, such as `.Hide` or `out.paste`, it starts with an empty search.
 - `out.insert = "…"` closes the panel and types the text into the app in front, where the cursor is. The clipboard stays as it is. From
   `tick`, `fetched`, `held` and `heard`, while the panel is open, it goes into the search field instead (on a canvas it is
   copied): nobody picked a row. Keep it
@@ -424,8 +429,9 @@ fn input(mut me: cast.Memory, id: str, event: cast.Input, mut out: cast.Reply) {
   the event with `_ => {}`, because there may be more kinds later.
 - Keys are named as in a hotkey: `"left"`, `"space"`, `"a"`. A held key comes once, so remember it from `.KeyDown` to `.KeyUp`. Esc always goes
   back, and `⌘` and the other modifiers do not come. Say on the canvas what the keys do.
-- The canvas closes when the panel does, without a word to the plugin, and a held key then never goes up. So forget held keys in `run`, and
-  let a game wait there until the player is ready.
+- The canvas closes when the panel does, without a word to the plugin, and a held key then never goes up. If the panel opens again soon, the
+  canvas is back without a `run`. Either way `out.passed` is 0.0 in the first `draw`. So forget held keys there, and let a game wait until
+  the player is ready.
 - From `input`, `out` works as in `tick`: `out.then = .Hide` closes the panel, `out.query = .Some("")` goes to the rows.
 - For anything else, such as a gradient, call AppKit in `draw`. It draws on the canvas too, under the shapes.
 - Test `draw` with `cast.Canvas { width: 680.0, height: 436.0, passed: 0.016 }` and look at `out.shapes`. Keep the rules of a game in functions

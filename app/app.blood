@@ -26,6 +26,8 @@ pub struct App {
     page: Page = .Search
     /// The pages that Esc goes back to, the last one first.
     back: Vec<Place> = []
+    /// Where the user was when the panel was closed on them.
+    kept: Option<Kept> = .None
     /// What the foot of the page says.
     note: str = ""
     /// Keys that need a second press before they are used.
@@ -178,7 +180,9 @@ pub fn App.handle(mut a: App, event: Event) -> bool needs { Everything } {
                 a.scroll(wheel)
             }
         }
-        .LostFocus(window) => { if window == a.panel.window { a.hide() } else { a.close_popup() } }
+        .LostFocus(window) => {
+            if window != a.panel.window { a.close_popup() } else if a.panel.is_visible() { a.set_aside() }
+        }
         .Heard(notification) => a.heard(notification)
         .Tapped(kind, pressed) => a.tapped(kind, pressed)
         .DrawOverlay(view) => a.draw_overlay(view)
@@ -193,6 +197,7 @@ pub fn App.handle(mut a: App, event: Event) -> bool needs { Everything } {
 /// The text in the search field has changed.
 priv fn App.typed(mut a: App) needs { Everything } {
     if a.page is .Answer { a.page = .Search }
+    if a.page is .Search { let _ = a.return_to_list(a.panel.query()) }
     a.marked = .None
     a.search()
 }
@@ -491,12 +496,16 @@ pub fn App.say(mut a: App, text: str) needs { Cocoa, cast.Mac, std.sys.Clock } {
 
 // Searching
 
+/// Goes on where the user was, if that is not long ago.
 priv fn App.open(mut a: App) needs { Everything } {
-    a.show_search("")
+    let is_back = a.pick_up(cast.seconds())
+    if !is_back { a.show_search() }
     a.panel.show()
+    // What was typed is still there, but does not get in the way of something new.
+    if is_back && !a.is_in_list() { a.panel.select_query() }
 }
 
-/// Every way to close the panel. The next time it starts with an empty search.
+/// Closes the panel because the user is done with it. The next time it starts with an empty search.
 pub fn App.hide(mut a: App) needs { Everything } {
     a.panel.hide()
     a.panel.forget_pictures() // They take a lot of memory.
@@ -507,11 +516,10 @@ pub fn App.hide(mut a: App) needs { Everything } {
     a.leave_pages()
 }
 
-/// Goes to the search page, from any other.
-pub fn App.show_search(mut a: App, query: str) needs { Everything } {
+/// Goes to the empty search, from any page.
+pub fn App.show_search(mut a: App) needs { Everything } {
     a.leave_pages()
-    a.page_placeholder()
-    a.set_query(query)
+    a.set_query("")
 }
 
 pub fn App.set_query(mut a: App, text: str) needs { Everything } {
@@ -717,7 +725,7 @@ priv fn App.escape(mut a: App) needs { Everything } {
     if !a.back.is_empty() {
         a.go_back()
     } else if !(a.page is .Search) || !a.panel.query().is_empty() {
-        a.show_search("")
+        a.show_search()
     } else {
         a.hide()
     }
@@ -789,7 +797,7 @@ pub fn App.obey(mut a: App, plugin: str, move answer: Option<cast.Reply>) needs 
         a.say("$plugin crashed and was restarted")
         return
     }
-    a.follow(plugin, reply)
+    a.follow(plugin, reply, true)
 }
 
 /// What a plugin says by itself, not because the user picked something in the panel. The text that it wants typed
@@ -809,13 +817,13 @@ priv fn App.follow_unasked(mut a: App, plugin: str, move reply: cast.Reply) need
         }
         own.insert = ""
     }
-    a.follow(plugin, own)
+    a.follow(plugin, own, false)
 }
 
-priv fn App.toggle(mut a: App) needs { Everything } { if a.panel.is_visible() { a.hide() } else { a.open() } }
+priv fn App.toggle(mut a: App) needs { Everything } { if a.panel.is_visible() { a.set_aside() } else { a.open() } }
 
-/// Does what a plugin answered to `run`, `act`, `tick`, `fetched` or `input`.
-priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply) needs { Everything } {
+/// Does what a plugin answered to `run`, `act`, `tick`, `fetched` or `input`. `is_asked` if the user did something for it.
+priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply, is_asked: bool) needs { Everything } {
     if !reply.toast.is_empty() { a.say(reply.toast) }
     if reply.again > 0.0 { a.tick_again(plugin, std.num.clamp(reply.again, 0.01, 86_400.0)) }
     for f in reply.fetch { a.fetch(plugin, f) }
@@ -832,19 +840,15 @@ priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply) needs { Everythin
     } else if reply.paste {
         a.paste()
     } else if reply.query is .Some(query) {
-        a.show_search(query)
+        if !a.panel.is_visible() { a.show_search() }
+        a.show_query(query)
         a.panel.show()
     } else if !reply.canvas.is_empty() {
         a.show_canvas(plugin, reply.canvas)
     } else if !reply.items.is_empty() {
         let rows: Vec<Row> = [Row { plugin: plugin.clone(), item: i.clone() } for i in reply.items]
-        a.leave_pages()
-        a.page = .Answer
-        a.list.columns = reply.columns
-        a.page_placeholder()
-        for row in mut rows { a.decorate(mut row) }
-        a.list.fill(move rows, a.usage, cast.seconds())
-        a.layout()
+        if !a.panel.is_visible() { a.show_search() }
+        a.show_answer(move rows, reply.columns, is_asked)
         a.panel.show()
     } else {
         match reply.then {

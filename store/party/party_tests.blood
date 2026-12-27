@@ -214,5 +214,11 @@ test "the plugin opens its canvas and draws every scene" {
         let opened = cast.Reply {}
         cast.Plugin.run(mut me, "play", mut opened)
         assert opened.canvas == "game"
+
+        me.keep("game", Game { scene: .Run, stars: no_stars(), run: new_run(4), held: ["right"], can_save: false })
+        let first = cast.Canvas { width: 680.0, height: 436.0 }
+        cast.Plugin.draw(mut me, "game", mut first)
+        let game = me.kept<Game>("game") ?? Game { stars: no_stars() }
+        assert game.is_paused && game.held.is_empty() && !first.moves
     }
 }
