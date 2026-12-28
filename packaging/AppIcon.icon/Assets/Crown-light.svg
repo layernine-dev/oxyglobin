@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="crest" x1="0%" y1="0%" x2="95%" y2="100%">
+      <stop offset="0" stop-color="#ff6786"/>
+      <stop offset="0.5" stop-color="#fff5f7"/>
+      <stop offset="1" stop-color="#ff4c63"/>
+    </linearGradient>
+    <linearGradient id="tip" x1="0%" y1="100%" x2="20%" y2="15%">
+      <stop offset="0" stop-color="#fb223c" stop-opacity="0.2"/>
+      <stop offset="0.68" stop-color="#ffc0ce"/>
+      <stop offset="1" stop-color="#ff7a91" stop-opacity="0.6"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#crest)" d="M349 419 C390 349 462 290 504 313
+    C532 324 508 387 482 395 C440 407 393 393 349 419 Z"/>
+  <path fill="url(#tip)" d="M634 149 C581 159 500 238 520 285
+    C528 305 557 314 555 283 C550 221 580 173 634 149 Z"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="depth" cx="50%" cy="111%" r="87%">
+      <stop offset="0" stop-color="#a5001a"/>
+      <stop offset="0.62" stop-color="#580007"/>
+      <stop offset="1" stop-color="#320002"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#depth)" d="M365 668 C355 645 369 634 392 642
+    C475 668 556 653 635 632
+    C655 625 667 634 661 657
+    C644 710 583 778 509 778
+    C448 778 387 721 365 668 Z"/>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="ruby" gradientUnits="userSpaceOnUse" cx="499" cy="625" r="286">
+      <stop offset="0" stop-color="#ff1e3a"/>
+      <stop offset="0.45" stop-color="#ea0025"/>
+      <stop offset="0.83" stop-color="#bd0010"/>
+      <stop offset="0.95" stop-color="#cc0018"/>
+      <stop offset="1" stop-color="#cc0018"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="25%" y1="0%" x2="53%" y2="100%">
+      <stop offset="0" stop-color="#fe304d"/>
+      <stop offset="0.5" stop-color="#e20720"/>
+      <stop offset="0.79" stop-color="#e30015"/>
+      <stop offset="1" stop-color="#ff3a26"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#rim)" d="M650 123 C688 126 691 143 663 155
+    C594 185 589 263 639 331
+    C694 406 777 466 777 596
+    C777 741 657 845 512 845
+    C365 845 247 742 247 598
+    C247 466 330 397 425 314
+    C497 251 555 118 650 123 Z"/>
+  <path fill="url(#ruby)" d="M650 134 C668 135 670 140 654 147
+    C578 180 572 267 625 342
+    C681 418 761 475 761 596
+    C761 731 648 824 512 824
+    C378 824 263 732 263 598
+    C263 474 345 406 436 325
+    C505 264 564 129 650 134 Z"/>
+</svg>
