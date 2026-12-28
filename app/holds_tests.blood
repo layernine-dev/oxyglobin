@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 priv const RIGHT_ALT: u64 = 0x80040
 priv const LEFT_ALT: u64 = 0x80020

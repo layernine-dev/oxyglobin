@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// A picture in memory to draw on.
 pub extern service Paper {

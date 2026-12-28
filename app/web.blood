@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// Gets things from the web, for plugins and for the icons of their rows. Nothing is kept on disk.
 pub struct Web { session: Option<cast.Id> = .None, downloads: Vec<Download> = [] }

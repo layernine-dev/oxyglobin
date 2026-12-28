@@ -1,20 +1,16 @@
-<p align="center">
-  <img src="docs/logo.png" width="128" alt="">
-</p>
+<h1 align="center">Oxyglobin</h1>
 
-<h1 align="center">Bloodline</h1>
+<p align="center">A fast macOS launcher, paste history and text expander where everything is a plugin, written in
+<a href="https://github.com/anomalyco/blood">Blood</a>.</p>
 
-<p align="center">A fast macOS launcher where everything is a plugin, written in <a href="https://github.com/anomalyco/blood">Blood</a>.<br>
-<a href="https://saeedvaziry.github.io/bloodline/">Try it in your browser</a></p>
-
-[Download the latest version](https://github.com/saeedvaziry/bloodline/releases/latest) and drag it to Applications. It needs an Apple silicon Mac with macOS 14
-or newer. Press `⌥Space` to open it.
-
-It finds apps, calculates, searches the web and keeps your clipboard history. "Get Plugins" adds dictation, emoji, GIFs and a game. To add something
-else, describe it to your AI agent:
+It needs an Apple silicon Mac with macOS 14 or newer. Press `⌥Space` to open it: it finds apps, calculates, searches the web and
+keeps what you copied. To add something else, describe it to your AI agent:
 
 ```sh
-cd ~/.config/bloodline && claude "a plugin that lists my open pull requests"
+cd ~/.config/oxyglobin && claude "a plugin that lists my open pull requests"
 ```
 
-See the [guide](docs/GUIDE.md) for shortcuts, settings, writing plugins and building the app. [MIT](LICENSE) license.
+See the [guide](docs/GUIDE.md) for shortcuts, settings, writing plugins and building the app.
+
+Oxyglobin is built on [Bloodline](https://github.com/saeedvaziry/bloodline) by Saeed Vaziry, which made the panel, the plugin loader and
+most of the kit. Both have the [MIT](LICENSE) license.

@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// Whether macOS lets the app type into others. If not and `ask`, it shows the user where to allow that.
 pub fn may_type(ask: bool) -> bool needs { Cocoa, cast.Mac } {
@@ -7,7 +7,7 @@ pub fn may_type(ask: bool) -> bool needs { Cocoa, cast.Mac } {
     Cocoa.is_trusted(options)
 }
 
-/// The panel never takes the place of the app in front, but opening Bloodline from the Finder does. Returns
+/// The panel never takes the place of the app in front, but opening Oxyglobin from the Finder does. Returns
 /// whether it had to go back to the app from before.
 pub fn give_back_focus() -> bool needs { Cocoa, cast.Mac } {
     if !Cocoa.is_active(Cocoa.shared_application(Cocoa.ns_application())) { return false }

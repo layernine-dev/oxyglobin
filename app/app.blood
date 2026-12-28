@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// Everything the app keeps between events. `main.blood` owns it and hands it to one event at a time.
 pub struct App {
@@ -876,13 +876,13 @@ priv fn App.insert(mut a: App, text: str) needs { Everything } {
         a.unsent.push(text)
     } else {
         cast.copy(text)
-        a.say("Copied. To have it typed for you, allow Bloodline under Accessibility")
+        a.say("Copied. To have it typed for you, allow Oxyglobin under Accessibility")
     }
 }
 
 /// Closes the panel and pastes what is on the clipboard into the app in front, if macOS lets us.
 priv fn App.paste(mut a: App) needs { Everything } {
-    if a.reach_front() { a.has_to_paste = true } else { a.say("Copied. To have it pasted for you, allow Bloodline under Accessibility") }
+    if a.reach_front() { a.has_to_paste = true } else { a.say("Copied. To have it pasted for you, allow Oxyglobin under Accessibility") }
 }
 
 /// Closes the panel, and has `tick` send keys to the app in front in a moment. False if macOS does not allow that.
@@ -980,7 +980,7 @@ priv fn App.watch_keys(mut a: App) needs { Everything } {
         if needed && !a.has_asked_to_type {
             a.has_asked_to_type = true
             let _ = may_type(true)
-            a.say("To use a key that you hold, allow Bloodline under Accessibility")
+            a.say("To use a key that you hold, allow Oxyglobin under Accessibility")
         }
         return
     }

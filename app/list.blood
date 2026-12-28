@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// The rows of the panel, which one is selected and which are on screen.
 pub struct List {

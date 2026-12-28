@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// The dropdown of the plugin whose keyword is typed. It is a button, with a list under it while it is open.
 pub struct Menu {

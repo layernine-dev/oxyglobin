@@ -1,11 +1,11 @@
-namespace bloodline
+namespace oxyglobin
 
-/// Compiles the plugins in `~/.config/bloodline/plugins`, one at a time, when their source changes. `scripts/build.sh`
+/// Compiles the plugins in `~/.config/oxyglobin/plugins`, one at a time, when their source changes. `scripts/build.sh`
 /// does the same for the plugins that come with the app: what one of those can bring, a user's can too.
 pub struct Builder {
-    /// `~/.config/bloodline`
+    /// `~/.config/oxyglobin`
     config: str
-    /// `~/Library/Caches/Bloodline`
+    /// `~/Library/Caches/Oxyglobin`
     cache: str
     job: Option<Job> = .None
     /// The builds that did not work, by plugin.

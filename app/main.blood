@@ -1,37 +1,37 @@
-namespace bloodline
+namespace oxyglobin
 
 /// The addresses of the functions below that macOS calls.
 pub extern service Callbacks {
-    @c_symbol("bloodline_launched") fn launched() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
-    @c_symbol("bloodline_reopened") fn reopened() -> std.ffi.CFn<fn(cast.Id, u64, u64, bool) -> bool>;
-    @c_symbol("bloodline_tick") fn tick() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
-    @c_symbol("bloodline_typed") fn typed() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
-    @c_symbol("bloodline_command") fn command() -> std.ffi.CFn<fn(cast.Id, u64, u64, u64, u64) -> bool>;
-    @c_symbol("bloodline_lost_focus") fn lost_focus() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_hotkey") fn hotkey() -> std.ffi.CFn<fn(u64, u64, cast.Id) -> i32>;
-    @c_symbol("bloodline_draw") fn draw() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
-    @c_symbol("bloodline_frame") fn frame() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
-    @c_symbol("bloodline_dragged") fn dragged() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_let_go") fn let_go() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_draw_frame") fn draw_frame() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
-    @c_symbol("bloodline_nothing") fn nothing() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64) -> u64>;
-    @c_symbol("bloodline_clicked") fn clicked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_scrolled") fn scrolled() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_event") fn event() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_draw_menu") fn draw_menu() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
-    @c_symbol("bloodline_clicked_menu") fn clicked_menu() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_downloaded") fn downloaded() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id, cast.Id, cast.Id) -> ()>;
-    @c_symbol("bloodline_download_ended") fn download_ended() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id, cast.Id, u64) -> ()>;
-    @c_symbol("bloodline_yes") fn yes() -> std.ffi.CFn<fn(cast.Id, u64) -> bool>;
-    @c_symbol("bloodline_heard") fn heard() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_tapped") fn tapped() -> std.ffi.CFn<fn(u64, u32, cast.Id, u64) -> cast.Id>;
-    @c_symbol("bloodline_draw_overlay") fn draw_overlay() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
-    @c_symbol("bloodline_moved") fn moved() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_draw_tile") fn draw_tile() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
-    @c_symbol("bloodline_draw_popup") fn draw_popup() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
-    @c_symbol("bloodline_bar_clicked") fn bar_clicked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_menu_picked") fn menu_picked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
-    @c_symbol("bloodline_pop_up") fn pop_up() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_launched") fn launched() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
+    @c_symbol("oxyglobin_reopened") fn reopened() -> std.ffi.CFn<fn(cast.Id, u64, u64, bool) -> bool>;
+    @c_symbol("oxyglobin_tick") fn tick() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
+    @c_symbol("oxyglobin_typed") fn typed() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
+    @c_symbol("oxyglobin_command") fn command() -> std.ffi.CFn<fn(cast.Id, u64, u64, u64, u64) -> bool>;
+    @c_symbol("oxyglobin_lost_focus") fn lost_focus() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_hotkey") fn hotkey() -> std.ffi.CFn<fn(u64, u64, cast.Id) -> i32>;
+    @c_symbol("oxyglobin_draw") fn draw() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("oxyglobin_frame") fn frame() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
+    @c_symbol("oxyglobin_dragged") fn dragged() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_let_go") fn let_go() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_draw_frame") fn draw_frame() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("oxyglobin_nothing") fn nothing() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64) -> u64>;
+    @c_symbol("oxyglobin_clicked") fn clicked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_scrolled") fn scrolled() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_event") fn event() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_draw_menu") fn draw_menu() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("oxyglobin_clicked_menu") fn clicked_menu() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_downloaded") fn downloaded() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id, cast.Id, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_download_ended") fn download_ended() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id, cast.Id, u64) -> ()>;
+    @c_symbol("oxyglobin_yes") fn yes() -> std.ffi.CFn<fn(cast.Id, u64) -> bool>;
+    @c_symbol("oxyglobin_heard") fn heard() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_tapped") fn tapped() -> std.ffi.CFn<fn(u64, u32, cast.Id, u64) -> cast.Id>;
+    @c_symbol("oxyglobin_draw_overlay") fn draw_overlay() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("oxyglobin_moved") fn moved() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_draw_tile") fn draw_tile() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("oxyglobin_draw_popup") fn draw_popup() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("oxyglobin_bar_clicked") fn bar_clicked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_menu_picked") fn menu_picked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_pop_up") fn pop_up() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
 }
 
 /// The Objective-C classes that AppKit needs from us.
@@ -68,7 +68,7 @@ priv fn start() needs { Cocoa, cast.Mac, Callbacks, Dl, std.Unsafe, std.sys.Env,
     let home = std.sys.Env.var("HOME") ?? ""
     let folder = Cocoa.resource_path(Cocoa.main_bundle(Cocoa.ns_bundle()))
     let resources: str = if folder is .Some(path) { cast.text_of(path) } else { "." }
-    let builder = Builder { config: "$home/.config/bloodline", cache: "$home/Library/Caches/Bloodline" }
+    let builder = Builder { config: "$home/.config/oxyglobin", cache: "$home/Library/Caches/Oxyglobin" }
     let _ = builder.set_up(resources)
     let state = App {
         delegate,
@@ -78,8 +78,8 @@ priv fn start() needs { Cocoa, cast.Mac, Callbacks, Dl, std.Unsafe, std.sys.Env,
         built_in: "$resources/plugins",
         built_in_files: "$resources/files",
         installed: cast.installed_folder(),
-        usage_file: "$home/.config/bloodline/usage",
-        choices_file: "$home/.config/bloodline/settings.json",
+        usage_file: "$home/.config/oxyglobin/usage",
+        choices_file: "$home/.config/oxyglobin/settings.json",
         tap_callback: Callbacks.tapped().raw(),
         common_modes: common_modes(),
         tile_class: classes.tile,
@@ -114,11 +114,11 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     let yes = Callbacks.yes().raw()
 
     // Sees every key before the menu and the search field do.
-    let app = Cocoa.new_class(Cocoa.ns_application(), c"BloodlineApp", 0)
+    let app = Cocoa.new_class(Cocoa.ns_application(), c"OxyglobinApp", 0)
     let _ = Cocoa.add_method(app, Cocoa.sel(c"sendEvent:"), Callbacks.event().raw(), c"v@:@")
     Cocoa.register_class(app)
 
-    let delegate = Cocoa.new_class(Cocoa.ns_object(), c"BloodlineDelegate", 0)
+    let delegate = Cocoa.new_class(Cocoa.ns_object(), c"OxyglobinDelegate", 0)
     let _ = Cocoa.add_ivar(delegate, c"state", 8, 3, c"^v")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"applicationDidFinishLaunching:"), Callbacks.launched().raw(), c"v@:@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"applicationShouldHandleReopen:hasVisibleWindows:"), Callbacks.reopened().raw(), c"B@:@B")
@@ -136,21 +136,21 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     Cocoa.register_class(delegate)
 
     // A window without a title bar takes no typing unless it says it does.
-    let panel = Cocoa.new_class(Cocoa.ns_panel(), c"BloodlinePanel", 0)
+    let panel = Cocoa.new_class(Cocoa.ns_panel(), c"OxyglobinPanel", 0)
     let _ = Cocoa.add_method(panel, Cocoa.sel(c"canBecomeKeyWindow"), yes, c"B@:")
     Cocoa.register_class(panel)
 
     // Views that count from the top left.
-    let box = Cocoa.new_class(Cocoa.ns_view(), c"BloodlineBox", 0)
+    let box = Cocoa.new_class(Cocoa.ns_view(), c"OxyglobinBox", 0)
     let _ = Cocoa.add_method(box, Cocoa.sel(c"isFlipped"), yes, c"B@:")
     Cocoa.register_class(box)
 
-    let frame = Cocoa.new_class(box, c"BloodlineFrame", 0)
+    let frame = Cocoa.new_class(box, c"OxyglobinFrame", 0)
     let _ = Cocoa.add_method(frame, Cocoa.sel(c"drawRect:"), Callbacks.draw_frame().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     let _ = Cocoa.add_method(frame, Cocoa.sel(c"hitTest:"), Callbacks.nothing().raw(), c"@@:{CGPoint=dd}")
     Cocoa.register_class(frame)
 
-    let list = Cocoa.new_class(box, c"BloodlineList", 0)
+    let list = Cocoa.new_class(box, c"OxyglobinList", 0)
     let _ = Cocoa.add_method(list, Cocoa.sel(c"drawRect:"), Callbacks.draw().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     let _ = Cocoa.add_method(list, Cocoa.sel(c"mouseDown:"), Callbacks.clicked().raw(), c"v@:@")
     let _ = Cocoa.add_method(list, Cocoa.sel(c"mouseDragged:"), Callbacks.dragged().raw(), c"v@:@")
@@ -161,22 +161,22 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     Cocoa.register_class(list)
 
     // As a canvas in the panel, but this one has the keyboard too.
-    let popup = Cocoa.new_class(list, c"BloodlinePopup", 0)
+    let popup = Cocoa.new_class(list, c"OxyglobinPopup", 0)
     let _ = Cocoa.add_method(popup, Cocoa.sel(c"drawRect:"), Callbacks.draw_popup().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     let _ = Cocoa.add_method(popup, Cocoa.sel(c"acceptsFirstResponder"), yes, c"B@:")
     Cocoa.register_class(popup)
 
-    let menu = Cocoa.new_class(box, c"BloodlineMenu", 0)
+    let menu = Cocoa.new_class(box, c"OxyglobinMenu", 0)
     let _ = Cocoa.add_method(menu, Cocoa.sel(c"drawRect:"), Callbacks.draw_menu().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     let _ = Cocoa.add_method(menu, Cocoa.sel(c"mouseDown:"), Callbacks.clicked_menu().raw(), c"v@:@")
     Cocoa.register_class(menu)
 
-    let overlay = Cocoa.new_class(box, c"BloodlineOverlay", 0)
+    let overlay = Cocoa.new_class(box, c"OxyglobinOverlay", 0)
     let _ = Cocoa.add_method(overlay, Cocoa.sel(c"drawRect:"), Callbacks.draw_overlay().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     Cocoa.register_class(overlay)
 
     // The button below it gets the clicks.
-    let tile = Cocoa.new_class(box, c"BloodlineTile", 0)
+    let tile = Cocoa.new_class(box, c"OxyglobinTile", 0)
     let _ = Cocoa.add_method(tile, Cocoa.sel(c"drawRect:"), Callbacks.draw_tile().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     let _ = Cocoa.add_method(tile, Cocoa.sel(c"hitTest:"), Callbacks.nothing().raw(), c"@@:{CGPoint=dd}")
     Cocoa.register_class(tile)
@@ -201,91 +201,91 @@ priv fn send(event: Event) -> bool needs { Everything, std.Unsafe } {
     used
 }
 
-@c_fn("bloodline_launched")
+@c_fn("oxyglobin_launched")
 pub fn on_launched(this: cast.Id, command: u64, notification: u64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Launched) } }
 }
 
-@c_fn("bloodline_reopened")
+@c_fn("oxyglobin_reopened")
 pub fn on_reopened(this: cast.Id, command: u64, app: u64, has_windows: bool) -> bool {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Opened) } }
     false
 }
 
-@c_fn("bloodline_tick")
+@c_fn("oxyglobin_tick")
 pub fn on_tick(this: cast.Id, command: u64, timer: u64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Tick) } }
 }
 
 /// The screen is about to show a new picture.
-@c_fn("bloodline_frame")
+@c_fn("oxyglobin_frame")
 pub fn on_frame(this: cast.Id, command: u64, link: u64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Frame) } }
 }
 
-@c_fn("bloodline_typed")
+@c_fn("oxyglobin_typed")
 pub fn on_typed(this: cast.Id, command: u64, notification: u64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Typed) } }
 }
 
-@c_fn("bloodline_lost_focus")
+@c_fn("oxyglobin_lost_focus")
 pub fn on_lost_focus(this: cast.Id, command: u64, notification: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.LostFocus(Cocoa.subject(notification))) } }
 }
 
-@c_fn("bloodline_draw")
+@c_fn("oxyglobin_draw")
 pub fn on_draw(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Draw) } }
 }
 
-@c_fn("bloodline_draw_frame")
+@c_fn("oxyglobin_draw_frame")
 pub fn on_draw_frame(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawFrame) } }
 }
 
-@c_fn("bloodline_clicked")
+@c_fn("oxyglobin_clicked")
 pub fn on_clicked(this: cast.Id, command: u64, event: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Clicked(event)) } }
 }
 
-@c_fn("bloodline_dragged")
+@c_fn("oxyglobin_dragged")
 pub fn on_dragged(this: cast.Id, command: u64, event: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Dragged(event)) } }
 }
 
-@c_fn("bloodline_let_go")
+@c_fn("oxyglobin_let_go")
 pub fn on_let_go(this: cast.Id, command: u64, event: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.LetGo(event)) } }
 }
 
-@c_fn("bloodline_scrolled")
+@c_fn("oxyglobin_scrolled")
 pub fn on_scrolled(this: cast.Id, command: u64, event: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Scrolled(event)) } }
 }
 
-@c_fn("bloodline_draw_menu")
+@c_fn("oxyglobin_draw_menu")
 pub fn on_draw_menu(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawMenu) } }
 }
 
-@c_fn("bloodline_clicked_menu")
+@c_fn("oxyglobin_clicked_menu")
 pub fn on_clicked_menu(this: cast.Id, command: u64, event: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.ClickedMenu(event)) } }
 }
 
 /// `file` is gone after this.
-@c_fn("bloodline_downloaded")
+@c_fn("oxyglobin_downloaded")
 pub fn on_downloaded(this: cast.Id, command: u64, session: cast.Id, task: cast.Id, file: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Downloaded(task, file)) } }
 }
 
-@c_fn("bloodline_download_ended")
+@c_fn("oxyglobin_download_ended")
 pub fn on_download_ended(this: cast.Id, command: u64, session: cast.Id, task: cast.Id, error: u64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DownloadEnded(task)) } }
 }
 
 /// The search field asks what to do with a key that is not text. False leaves it to the field.
-@c_fn("bloodline_command")
+@c_fn("oxyglobin_command")
 pub fn on_command(this: cast.Id, command: u64, field: u64, editor: u64, action: u64) -> bool {
     provide { std.Unsafe } {
         provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } {
@@ -323,7 +323,7 @@ pub fn on_command(this: cast.Id, command: u64, field: u64, editor: u64, action: 
     true
 }
 
-@c_fn("bloodline_hotkey")
+@c_fn("oxyglobin_hotkey")
 pub fn on_hotkey(call: u64, event: u64, delegate: cast.Id) -> i32 {
     provide { std.Unsafe } {
         provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } {
@@ -336,7 +336,7 @@ pub fn on_hotkey(call: u64, event: u64, delegate: cast.Id) -> i32 {
 }
 
 /// `sendEvent:` of the app. What we do not use goes the normal way.
-@c_fn("bloodline_event")
+@c_fn("oxyglobin_event")
 pub fn on_event(this: cast.Id, command: u64, event: cast.Id) {
     provide { std.Unsafe } {
         provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { if !use_event(event) { pass_on(this, command, event) } }
@@ -359,55 +359,55 @@ priv fn pass_on(app: cast.Id, command: u64, event: cast.Id) needs { Cocoa } {
 }
 
 /// A program of a plugin wrote something, or quit.
-@c_fn("bloodline_heard")
+@c_fn("oxyglobin_heard")
 pub fn on_heard(this: cast.Id, command: u64, notification: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Heard(notification)) } }
 }
 
 /// The event tap: every key that is pressed in any app, while a plugin wants to know about held ones.
-@c_fn("bloodline_tapped")
+@c_fn("oxyglobin_tapped")
 pub fn on_tapped(proxy: u64, kind: u32, event: cast.Id, context: u64) -> cast.Id {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Tapped(kind, event)) } }
     event
 }
 
-@c_fn("bloodline_draw_overlay")
+@c_fn("oxyglobin_draw_overlay")
 pub fn on_draw_overlay(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawOverlay(this)) } }
 }
 
-@c_fn("bloodline_moved")
+@c_fn("oxyglobin_moved")
 pub fn on_moved(this: cast.Id, command: u64, event: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Moved(event)) } }
 }
 
-@c_fn("bloodline_draw_tile")
+@c_fn("oxyglobin_draw_tile")
 pub fn on_draw_tile(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawTile(this)) } }
 }
 
-@c_fn("bloodline_draw_popup")
+@c_fn("oxyglobin_draw_popup")
 pub fn on_draw_popup(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawPopup) } }
 }
 
-@c_fn("bloodline_bar_clicked")
+@c_fn("oxyglobin_bar_clicked")
 pub fn on_bar_clicked(this: cast.Id, command: u64, button: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.BarClicked(button)) } }
 }
 
-@c_fn("bloodline_menu_picked")
+@c_fn("oxyglobin_menu_picked")
 pub fn on_menu_picked(this: cast.Id, command: u64, row: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.MenuPicked(row)) } }
 }
 
 /// The app is not lent out here, so it does its work while the menu is open.
-@c_fn("bloodline_pop_up")
+@c_fn("oxyglobin_pop_up")
 pub fn on_pop_up(this: cast.Id, command: u64, button: cast.Id) { provide { std.Unsafe } { provide { Cocoa } { pop_up(button) } } }
 
 /// No view is under the mouse, so the click goes to the one below.
-@c_fn("bloodline_nothing")
+@c_fn("oxyglobin_nothing")
 pub fn on_nothing(this: cast.Id, command: u64, x: f64, y: f64) -> u64 { 0 }
 
-@c_fn("bloodline_yes")
+@c_fn("oxyglobin_yes")
 pub fn on_yes(this: cast.Id, command: u64) -> bool { true }

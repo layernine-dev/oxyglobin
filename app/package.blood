@@ -1,7 +1,7 @@
 /// The core: a panel, a hotkey and a loader. Everything you can do with it comes from plugins.
 Package {
-    name: "bloodline"
-    entry: "bloodline.main"
+    name: "oxyglobin"
+    entry: "oxyglobin.main"
     deps: [Dep { name: "cast", source: .Path { path: "../kit" }, allow_ffi: true }]
     ffi: Ffi {
         symbols: ["*", "@indirect"]

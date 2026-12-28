@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 test "the darkest spoke of a loader goes around" {
     assert spoke(0, 0) == 0.9 && spoke(1, 0) < spoke(7, 0) && spoke(1, 0) > 0.0

@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 test "long texts are cut between characters" {
     assert parts_of("").is_empty()

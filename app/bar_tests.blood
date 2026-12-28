@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 test "a popup is under its item, but never off the screen" {
     let screen = Rect { x: 0.0, y: 80.0, width: 1000.0, height: 700.0 }

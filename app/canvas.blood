@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// The canvas that is open, and the plugin that draws it.
 pub struct Shown { plugin: str, id: str }

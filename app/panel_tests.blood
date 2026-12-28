@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 test "a bar is never fuller than full, and visible as soon as it starts" {
     assert filled(0.0, 100.0, 6.0) == 0.0

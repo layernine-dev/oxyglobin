@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds "dist/Bloodline Dev.app": the core, and each folder in plugins/ as a library. A plugin folder can also have `files/`,
+# Builds "dist/Oxyglobin Dev.app": the core, and each folder in plugins/ as a library. A plugin folder can also have `files/`,
 # and `helper/build.sh`, which builds programs of its own. The app does the same with the plugins of the user, so nothing
 # here may be only for ours. Those in store/ are built the same way, but go to dist/store as downloads. The app only has
 # the list of them.
-# For macOS, "Bloodline Dev" is an app of its own. So it asks for its own permissions, once, and keeps them from one build to
-# the next, and the installed Bloodline keeps its own. That takes a certificate: ad-hoc signed, each build is a new app.
-# Needs an Apple silicon Mac, the Xcode command line tools, cmake, and mise, which gets Blood and Sparkle.
-#   RELEASE=1              builds dist/Bloodline.app, the app that people install, as the release workflow does
+# For macOS, "Oxyglobin Dev" is an app of its own. So it asks for its own permissions, once, and keeps them from one build to
+# the next, and the installed Oxyglobin keeps its own. That takes a certificate: ad-hoc signed, each build is a new app.
+# Needs an Apple silicon Mac, the Xcode command line tools, and mise, which gets Sparkle. `blood.sh` gets the latest Blood.
+#   RELEASE=1              builds dist/Oxyglobin.app, the app that people install, as the release workflow does
 #   APP_VERSION            default: the one in packaging/Info.plist
 #   BUILD_NUMBER           has to go up with each release, default 1
 #   SIGN_IDENTITY          default: the Apple Development certificate, or ad-hoc if there is none
@@ -16,17 +16,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ "${RELEASE:-}" == 1 ]]; then
-    NAME="Bloodline" ID="com.bloodline.app" EXECUTABLE="Bloodline"
+    NAME="Oxyglobin" ID="dev.layernine.oxyglobin" EXECUTABLE="Oxyglobin"
 else
-    NAME="Bloodline Dev" ID="com.bloodline.app.dev" EXECUTABLE="BloodlineDev"
+    NAME="Oxyglobin Dev" ID="dev.layernine.oxyglobin.dev" EXECUTABLE="OxyglobinDev"
 fi
 APP="dist/$NAME.app"
 RESOURCES="$APP/Contents/Resources"
-FEED="https://github.com/saeedvaziry/bloodline/releases/latest/download/appcast.xml"
+FEED="https://github.com/layernine-dev/oxyglobin/releases/latest/download/appcast.xml"
 export MACOSX_DEPLOYMENT_TARGET=14.0
 
 mise install
-BLOOD="$(mise which blood)"
+BLOOD="$(scripts/blood.sh)"
+export BLOOD_TOOLCHAIN=local
 SPARKLE_DIR="$(mise where github:sparkle-project/Sparkle)"
 
 if [[ -z "${SIGN_IDENTITY:-}" ]]; then
@@ -39,11 +40,14 @@ if [[ "$SIGN_IDENTITY" == "Developer ID"* ]]; then SIGN+=(--timestamp); else SIG
 is_program() { [[ -f "$1" && "$(file -b "$1")" == Mach-O* ]]; }
 
 mkdir -p build/plugins
-"$BLOOD" build bloodline.main -o build/Bloodline
-for folder in plugins/*/ store/*/; do
-    name="$(basename "$folder")"
-    "$BLOOD" build "${folder%/}" --emit cdylib -o "build/plugins/$name.dylib"
-done
+# Two at a time, because the compiler takes a lot of memory. xargs fails if one of them does.
+build_one() {
+    if [[ "$1" == app ]]; then "$BLOOD" build oxyglobin.main -o build/Oxyglobin
+    else "$BLOOD" build "${1%/}" --emit cdylib -o "build/plugins/$(basename "$1").dylib"; fi
+}
+export BLOOD
+export -f build_one
+printf '%s\0' app plugins/*/ store/*/ | xargs -0 -n 1 -P 2 bash -c 'build_one "$1"' build
 
 # What each brings along, gathered as `app/builder.blood` does it.
 for folder in plugins/*/ store/*/; do
@@ -61,7 +65,7 @@ done
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Helpers" \
     "$RESOURCES/plugins" "$RESOURCES/files" "$RESOURCES/kit" "$RESOURCES/agents" "$RESOURCES/licenses"
-cp build/Bloodline "$APP/Contents/MacOS/$EXECUTABLE"
+cp build/Oxyglobin "$APP/Contents/MacOS/$EXECUTABLE"
 PLIST="$APP/Contents/Info.plist"
 cp packaging/Info.plist "$PLIST"
 plutil -replace CFBundleIdentifier -string "$ID" "$PLIST"
@@ -99,7 +103,7 @@ STORE="$PWD/dist/store"
 if [[ -z "${STORE_URL:-}" ]]; then
     STORE_URL="$STORE"
     [[ "${RELEASE:-}" != 1 ]] ||
-        STORE_URL="https://github.com/saeedvaziry/bloodline/releases/download/v$(plutil -extract CFBundleShortVersionString raw "$PLIST")"
+        STORE_URL="https://github.com/layernine-dev/oxyglobin/releases/download/v$(plutil -extract CFBundleShortVersionString raw "$PLIST")"
 fi
 rm -rf "$STORE" build/store
 mkdir -p "$STORE"
@@ -110,7 +114,7 @@ for folder in store/*/; do
     cp "build/plugins/$name.dylib" "$made/plugin.dylib"
     ditto "build/files/$name" "$made/files"
     for file in "$made/files"/*; do
-        ! is_program "$file" || "${SIGN[@]}" --entitlements packaging/helper.entitlements "$file"
+        ! is_program "$file" || "${SIGN[@]}" "$file"
     done
     "${SIGN[@]}" "$made/plugin.dylib"
     zip="$STORE/plugin-$name.zip"
@@ -123,18 +127,19 @@ for file in kit/*.blood; do [[ "$file" == *_tests.blood ]] || cp "$file" "$RESOU
 # comes with this version of Blood.
 SKILLS="$RESOURCES/agents/skills"
 cp -R agents/ "$RESOURCES/agents/"
-mkdir -p "$SKILLS/bloodline-plugin/examples"
+mkdir -p "$SKILLS/oxyglobin-plugin/examples"
 for file in plugins/*/*.blood store/*/*.blood examples/*/*.blood; do
-    [[ "$file" == */package.blood ]] || cp "$file" "$SKILLS/bloodline-plugin/examples/"
+    [[ "$file" == */package.blood ]] || cp "$file" "$SKILLS/oxyglobin-plugin/examples/"
 done
 for folder in plugins/*/helper store/*/helper examples/*/helper; do
-    [[ ! -d "$folder" ]] || cp -R "$folder" "$SKILLS/bloodline-plugin/examples/$(basename "$(dirname "$folder")")-helper"
+    [[ ! -d "$folder" ]] || cp -R "$folder" "$SKILLS/oxyglobin-plugin/examples/$(basename "$(dirname "$folder")")-helper"
 done
-BLOOD="$(dirname "$(readlink -f "$BLOOD")")"
-[[ -f "$BLOOD/share/skill/SKILL.md" ]] || BLOOD="$(dirname "$BLOOD")"
-cp -R "$BLOOD/share/skill" "$SKILLS/blood"
-cp "$BLOOD/LICENSE" "$SKILLS/blood/"
-cp LICENSE "$RESOURCES/licenses/Bloodline.txt"
+BLOOD_HOME="$(dirname "$(readlink -f "$BLOOD")")"
+[[ -f "$BLOOD_HOME/share/skill/SKILL.md" ]] || BLOOD_HOME="$(dirname "$BLOOD_HOME")"
+[[ -f "$BLOOD_HOME/share/skill/SKILL.md" ]] || BLOOD_HOME="$HOME/.blood/default"
+cp -R "$BLOOD_HOME/share/skill" "$SKILLS/blood"
+cp "$BLOOD_HOME/LICENSE" "$SKILLS/blood/"
+cp LICENSE "$RESOURCES/licenses/Oxyglobin.txt"
 cp licenses/* "$RESOURCES/licenses/"
 cp "$SPARKLE_DIR/LICENSE" "$RESOURCES/licenses/Sparkle.txt"
 
@@ -146,7 +151,7 @@ SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 "${SIGN[@]}" "$SPARKLE"
 "${SIGN[@]}" "$RESOURCES"/plugins/*.dylib
 for file in "$APP"/Contents/Helpers/*; do
-    ! is_program "$file" || "${SIGN[@]}" --entitlements packaging/helper.entitlements "$file"
+    ! is_program "$file" || "${SIGN[@]}" "$file"
 done
 "${SIGN[@]}" --entitlements packaging/entitlements.plist "$APP"
 codesign --verify --deep --strict "$APP"

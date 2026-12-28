@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 priv fn row(id: str, score: i64) -> Row { Row { plugin: "p", item: cast.Item { id: id.clone(), title: id.clone(), score } } }
 

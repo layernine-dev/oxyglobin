@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 test "commands are found by title, unless the plugin offers them itself" {
     let commands: Vec<cast.Item> = [

@@ -1,11 +1,11 @@
 ---
-name: bloodline-plugin
-description: Make, change or fix a plugin for Bloodline, the macOS launcher written in Blood. Use when the user wants Bloodline (or "my launcher") to do something new, such as a search, a command, a hotkey, a push-to-talk key, a timer, a menu bar item or a whole menu bar app, an on-screen overlay, a lookup or a theme, and when a task touches `~/.config/bloodline`.
+name: oxyglobin-plugin
+description: Make, change or fix a plugin for Oxyglobin, the macOS launcher written in Blood. Use when the user wants Oxyglobin (or "my launcher") to do something new, such as a search, a command, a hotkey, a push-to-talk key, a timer, a menu bar item or a whole menu bar app, an on-screen overlay, a lookup or a theme, and when a task touches `~/.config/oxyglobin`.
 ---
 
-# Bloodline plugins
+# Oxyglobin plugins
 
-A plugin is a small Blood package in `~/.config/bloodline/plugins/<name>/`. Bloodline compiles it to native code when a file
+A plugin is a small Blood package in `~/.config/oxyglobin/plugins/<name>/`. Oxyglobin compiles it to native code when a file
 is saved and loads it within seconds. It runs inside the app, without a sandbox: it can call any macOS API. It can also bring files and
 programs of its own. The plugins that come with the app are made the same way, so yours can do all that they do.
 
@@ -14,14 +14,14 @@ Blood is new and changes often. Do not write it from memory: read the `blood` sk
 
 ## Steps
 
-1. Read the closest example below, and `~/.config/bloodline/kit/plugin.blood`. It is the whole API. The other files in `kit/` are helpers.
+1. Read the closest example below, and `~/.config/oxyglobin/kit/plugin.blood`. It is the whole API. The other files in `kit/` are helpers.
 2. Write `<name>.blood`, then its tests, and `package.blood` last. Without `package.blood` the app ignores the folder, so it
    does not compile half a plugin.
-3. In `~/.config/bloodline`, run these until all are clean:
+3. In `~/.config/oxyglobin`, run these until all are clean:
    ```sh
    blood check plugins/<name> && blood test plugins/<name> && blood lint plugins/<name>
    ```
-4. If Bloodline is running (`pgrep -x Bloodline`), it has compiled the plugin too. `~/Library/Caches/Bloodline/<name>.log`
+4. If Oxyglobin is running (`pgrep -x Oxyglobin`), it has compiled the plugin too. `~/Library/Caches/Oxyglobin/<name>.log`
    has the compiler's output, and a new `<name>-*.dylib` there means that it worked.
 5. Tell the user what to type or press, and what you could not test.
 
@@ -161,7 +161,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - Use one when the plugin has a list of its own or takes free text.
 
 **After `run` and `act`**
-- The panel hides. Set `out.then` for something else: `.Stay`, `.Search` (stay and refresh the rows), `.Toggle`, `.Reload`, `.Update` (look for a new version of Bloodline), `.Quit`.
+- The panel hides. Set `out.then` for something else: `.Stay`, `.Search` (stay and refresh the rows), `.Toggle`, `.Reload`, `.Update` (look for a new version of Oxyglobin), `.Quit`.
 - `out.query` changes the search text, and `out.items` replaces the rows, for a menu or an "are you sure". Either one keeps the
   panel open, and `out.then` is ignored.
 - Both open a page, and Esc goes back one page at a time: from the rows of `out.items` to the list, and from there to what was typed before.
@@ -189,16 +189,16 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `cast.Hotkey { keys: "alt+shift+v", id: "open" }` calls `run` with that `id`, in any app. Modifiers are `cmd`, `shift`, `alt` and
   `ctrl`, and at least one is needed. Keys are named as on a US keyboard: `space`, `return`, `tab`, `delete`, letters, digits.
 - Give it the `id` of a command, so that the settings can show it. The user can change the keys there.
-- One that another app has taken does nothing, without an error. `alt+space` opens Bloodline.
+- One that another app has taken does nothing, without an error. `alt+space` opens Oxyglobin.
 
 **Held keys** (push-to-talk)
 - `holds` pushes `cast.Hold { keys: "fn", id: "talk" }`. Keys are `fn`, `alt`, `leftalt`, `rightalt`, `rightcmd` and `rightctrl`. For
   keys with a name or with modifiers, use a hotkey.
 - `held` gets `.Down`, then `.Up`. It gets `.Cancel` instead if another key was pressed with it: the user meant a shortcut, so throw away
   what you started.
-- The user has to allow Bloodline under Accessibility. The app asks as soon as `holds` pushes something, so push only once the plugin is
+- The user has to allow Oxyglobin under Accessibility. The app asks as soon as `holds` pushes something, so push only once the plugin is
   set up, and let a setting turn it off.
-- A double tap or a long press is yours to work out, with `std.sys.Clock`. `talk.blood` does.
+- A double tap or a long press is yours to work out, with `std.sys.Clock`.
 
 **Programs that keep running**
 - `out.start.push(cast.Program { id: "tail", path: "/usr/bin/tail", arguments: ["-F", file] })` starts one, `out.send` writes a line to it,
@@ -206,11 +206,11 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - They work from `run`, `act`, `tick`, `fetched`, `input`, `held` and `heard`, not from `search`. Starting one that runs already does
   nothing, so start and send together whenever you need it.
 - Use it for work that goes on, or that would hold up the app. For a command that ends by itself, `cast.shell` is enough.
-- It is stopped when the plugin is reloaded and when Bloodline quits, and its input ends. It should quit then.
+- It is stopped when the plugin is reloaded and when Oxyglobin quits, and its input ends. It should quit then.
 
 **Files and programs of its own**
 - What is in the plugin's `files/` folder, such as sounds or pictures, is in `me.folder` when it runs: `"${me.folder}/done.wav"`.
-- `helper/build.sh` builds programs, in any language: what needs a C or Swift library, or must not hold up the app. Bloodline runs it
+- `helper/build.sh` builds programs, in any language: what needs a C or Swift library, or must not hold up the app. Oxyglobin runs it
   with `bash` each time it builds the plugin. `$1` is the folder to put the programs in, which becomes `me.folder`. `$2` is a folder that
   stays from one build to the next, for downloads and what takes long to compile. Its output is in the plugin's log, and if it fails, so
   does the plugin.
@@ -221,14 +221,14 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - Start one with `cast.Program { id: "tick", path: "${me.folder}/tick" }`, as above.
 - The Mac has the Xcode command line tools: `xcrun clang` and `xcrun swiftc`. For anything else, such as `cmake`, check in the script and
   say how to get it.
-- A program runs as a part of Bloodline, so macOS asks the user to give Bloodline what it needs, such as the microphone.
+- A program runs as a part of Oxyglobin, so macOS asks the user to give Oxyglobin what it needs, such as the microphone.
 - `me.folder` is made again with each build, so write nothing there: `cast.data_folder` is for that. It is empty in tests.
 
 **The overlay**
 - `out.overlay = .Show { id: "o", width: 140.0, height: 32.0 }` shows a small canvas at the bottom of the screen, on top of every app,
   without taking the keyboard. `draw` fills it, on glass. `.Hide` takes it away. There is one for each plugin.
 - Each `.Show` draws it again. With `out.moves` in `draw` it moves by itself.
-- Esc comes to `input` as `.KeyDown("escape")`, if Bloodline is allowed under Accessibility. It takes no clicks.
+- Esc comes to `input` as `.KeyDown("escape")`, if Oxyglobin is allowed under Accessibility. It takes no clicks.
 
 **The menu bar**
 - `bar` pushes `cast.BarItem { id: "tea", icon: "timer", title: "4:59" }` for as long as it should be there. To change or remove it, push
@@ -247,15 +247,14 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 
 **Replacing one of ours**
 - A plugin with the same name as one that comes with the app, or that the user installed with "Get Plugins", replaces it. Start from its
-  source in `examples/`, and delete the folder to go back. For `dictation`, `examples/dictation-helper/` is its `helper/`, and its `files/`
-  are where it is installed, as below.
+  source in `examples/`, and delete the folder to go back.
 - `look` holds the theme.
 
 **Compiled plugins**
 - `cast.installed_folder()` has plugins that need no source and no Blood: `<name>/<version>/plugin.dylib`, and `files/` next to it, which
-  becomes `me.folder`. Bloodline loads one within a second after its folder is there, and drops it when the folder is gone. So a plugin
+  becomes `me.folder`. Oxyglobin loads one within a second after its folder is there, and drops it when the folder is gone. So a plugin
   can install others. `store.blood` does, with a program that downloads, checks and unpacks.
-- To make one, take the newest `~/Library/Caches/Bloodline/<name>-*.dylib`, and the folder of the same name in `files/` there. Move the
+- To make one, take the newest `~/Library/Caches/Oxyglobin/<name>-*.dylib`, and the folder of the same name in `files/` there. Move the
   complete `<version>` folder in place at once, and use another version name for each build.
 - It works only with the `ABI` that it was built for. One that does not load is ignored.
 
@@ -271,13 +270,10 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`clipboard.blood`](examples/clipboard.blood) | A keyword, a hotkey, previews, pins, pictures, pasting into the app in front and watching something in the background |
 | [`history.blood`](examples/history.blood) | The other half of it: a setting, and keeping a list on disk for some days |
 | [`emoji.blood`](examples/emoji.blood) | A long fixed list with a search of its own, in a grid, a dropdown, and typing into the app in front. The list is in `names.blood`: 90 KB, do not read all of it |
-| [`gif.blood`](examples/gif.blood) | A grid of pictures from the web, a dropdown, a key that the user has to get, and problems with a request |
 | [`apps.blood`](examples/apps.blood) | Listing files, with their icons |
 | [`sketch.blood`](examples/sketch.blood) | A canvas that stands still, the mouse, and keeping a value between calls |
-| [`dictation.blood`](examples/dictation.blood) | A key that is held, a program that keeps running, the overlay, and large downloads. `talk.blood` has what the key means and how the overlay looks, `models.blood` the downloads, and `dictation-helper/` the program with its `build.sh` |
 | [`load.blood`](examples/load.blood) | A drawn item in the menu bar, and a chart below it with the mouse and scrolling |
 | [`scratch.blood`](examples/scratch.blood) | A view of AppKit in a popup of the menu bar: a text that can be edited |
-| [`party.blood`](examples/party.blood) | A game on a canvas that moves, with a file for the best results. `game.blood` has its rules, `paint.blood` how it looks, and `run.blood`, `rain.blood`, `ice.blood` and `maps.blood` the levels |
 | [`look.blood`](examples/look.blood) | The theme |
 | [`manage.blood`](examples/manage.blood) | Writing files, a progress bar with an icon that spins, and controlling the app. `store.blood` installs other plugins |
 
@@ -331,7 +327,7 @@ fn fetched(mut me: cast.Memory, id: str, got: cast.Fetched, mut out: cast.Reply)
 - Only `https://`, and only GET. For anything else, use `curl` as under "Slow work".
 - A fetch from `search` starts when the user stops typing, and only the last search counts. Ask in `search` every time until you have it: the
   app does not fetch the same `id` twice at once. From `run`, `act`, `tick` and `fetched` it starts at once.
-- Answers can come late and in any order. Compare `id` with what is wanted now, as `gif.blood` does.
+- Answers can come late and in any order. Compare `id` with what is wanted now.
 - `got.status` is 0 if there was no connection. `got.text()` is `.None` unless the status is 200. It reads a file, so add `std.sys.Fs` to the layer's `needs`. The file `got.file` is gone when
   `fetched` returns, so copy it if you need it.
 - What is typed goes to that site. So fetch only for a keyword, never for every query, and tell the user.
@@ -467,7 +463,7 @@ import SwiftUI
 @main struct Cups: App {
     @State private var cups = 0
     init() {
-        // Bloodline is gone, so nobody writes to us any more.
+        // Oxyglobin is gone, so nobody writes to us any more.
         FileHandle.standardInput.readabilityHandler = { if $0.availableData.isEmpty { exit(0) } }
     }
     var body: some Scene {
@@ -477,7 +473,7 @@ import SwiftUI
 }
 ```
 
-- The line about `standardInput` is needed in every such program, or it stays when Bloodline quits.
+- The line about `standardInput` is needed in every such program, or it stays when Oxyglobin quits.
 - For an app that is a package or needs a bundle, have `helper/build.sh` build in `$2`, copy `My.app` to `$1`, and start
   `"${me.folder}/My.app/Contents/MacOS/My"`. The plugin's folder is copied before it is built, so its source has to be in there too, or in a
   place that the script gets it from.
@@ -570,6 +566,6 @@ Tests must not change the user's Mac: no `cast.shell`, `cast.open` or `cast.copy
   asked for one.
 - **Keep secrets out.** No keys or passwords in the source, in an `id` with `learn` (it is saved to disk) or in a toast. Read them
   from the Keychain: `/usr/bin/security find-generic-password -s <service> -w`. A free key that the user pastes in can also be in a file saved
-  with `cast.write_private`, as in `gif.blood`.
+  with `cast.write_private`.
 - **Never lose data.** If a file exists but cannot be read, say so and do not save over it. Save with `std.sys.Fs.write_atomic`.
 - **Say what failed.** A short toast, such as "Could not save the task".

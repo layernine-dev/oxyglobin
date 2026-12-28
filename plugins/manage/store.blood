@@ -32,16 +32,8 @@ pub fn Store.is_wanted(s: Store, name: str) -> bool needs { std.sys.Fs } { std.s
 
 pub fn Store.is_here(s: Store, o: Offer) -> bool needs { std.sys.Fs } { std.sys.Fs.exists("${s.root}/${o.name}/${o.sha256}") ?? false }
 
-/// Some of these came with the app before 0.6.0. The first time, those that the user has used are wanted.
-pub fn Store.set_up(s: Store) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
-    if std.sys.Fs.exists(s.root)? { return }
-    let home = std.sys.Env.var("HOME") ?? ""
-    let usage = std.sys.Fs.read_text("$home/.config/bloodline/usage") ?? ""
-    let settings = std.sys.Fs.read_text("$home/.config/bloodline/settings.json") ?? ""
-    for o in s.offers {
-        let was_used = usage.contains("\t${o.name}/") || settings.contains("\"${o.name}\"") || std.sys.Fs.exists(cast.data_folder(o.name))?
-        if was_used { std.sys.Fs.make_dir_all("${s.root}/${o.name}")? }
-    }
+/// Makes the folder that everything is in.
+pub fn Store.set_up(s: Store) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(s.root)?
 }
 

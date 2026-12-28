@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// Loads Sparkle, which looks for a new version once a day. `.None` in a build without the key that updates are
 /// signed with, such as your own: it must not be replaced by a release.

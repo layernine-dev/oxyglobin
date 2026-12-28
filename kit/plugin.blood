@@ -29,7 +29,7 @@ pub service Plugin {
     /// `tick`: the canvas stays unless it says otherwise.
     fn input(mut me: Memory, id: str, event: Input, mut out: Reply) {}
     /// Keys that the plugin wants to know about while they are held, in any app: push-to-talk. Asked a few times a second,
-    /// so keep it quick. Push nothing while there is no use for them, because the user has to allow Bloodline under
+    /// so keep it quick. Push nothing while there is no use for them, because the user has to allow Oxyglobin under
     /// Accessibility for this, and is asked as soon as there is one.
     fn holds(mut me: Memory, mut out: Vec<Hold>) {}
     /// Runs when a key of `holds` goes down or up. `out` works as in `tick`.
@@ -145,7 +145,7 @@ pub struct Hold { keys: str, id: str }
 pub enum Press { Down, Up, Cancel }
 
 /// A program that keeps running, and talks in lines of text: what it writes comes to `Plugin.heard`, and `Reply.send`
-/// writes to it. It is stopped when the plugin is reloaded and when Bloodline quits, and its input then ends.
+/// writes to it. It is stopped when the plugin is reloaded and when Oxyglobin quits, and its input then ends.
 @derive(bind.Pack)
 pub struct Program {
     /// Says which one it is, among those of this plugin.
@@ -169,7 +169,7 @@ pub enum Heard {
 
 /// A small canvas near the bottom of the screen, on top of every app. It takes no clicks and no keyboard. `Plugin.draw`
 /// fills it, on glass that is as round as a capsule. While it is there, Esc comes to `Plugin.input` as `.KeyDown("escape")`,
-/// if the user allows Bloodline under Accessibility.
+/// if the user allows Oxyglobin under Accessibility.
 @derive(bind.Pack)
 pub enum Overlay {
     Keep
@@ -328,7 +328,7 @@ pub fn Fetched.text(f: Fetched) -> Option<str> needs { std.sys.Fs } {
 }
 
 /// `Search` asks for the rows again if the panel is open, and keeps the selected one. A canvas is drawn again instead. Use it
-/// when `tick` finds something new to show. `Update` looks for a new version of Bloodline, and offers to install it.
+/// when `tick` finds something new to show. `Update` looks for a new version of Oxyglobin, and offers to install it.
 @derive(Copy, Eq, bind.Pack)
 pub enum Then { Hide, Stay, Search, Toggle, Reload, Update, Quit }
 

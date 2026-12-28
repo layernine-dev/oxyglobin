@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// The small canvas of a plugin near the bottom of the screen. The window is kept while the plugin is loaded.
 pub struct Floating {

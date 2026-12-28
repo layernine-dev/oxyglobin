@@ -1,11 +1,11 @@
-namespace bloodline
+namespace oxyglobin
 
 extern service Mute {
-    @c_symbol("bloodline_mute") fn address() -> std.ffi.CFn<fn(u64, u32, u64, u64, u64, u64) -> u64>;
+    @c_symbol("oxyglobin_mute") fn address() -> std.ffi.CFn<fn(u64, u32, u64, u64, u64, u64) -> u64>;
 }
 
 /// Stands for the exported function of a plugin that answers nothing.
-@c_fn("bloodline_mute")
+@c_fn("oxyglobin_mute")
 pub fn mute(state: u64, op: u32, input: u64, length: u64, out: u64, room: u64) -> u64 { 0 }
 
 /// An app whose window never shows, with a real search field, and plugins with the keywords `cb` and `em`.

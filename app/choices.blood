@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// The core's own rows belong to this "plugin". No real one can have the name.
 pub const CORE: str = "."
@@ -182,7 +182,7 @@ pub struct Shortcut {
 
 /// The row that stands for opening the panel.
 pub fn toggle_row() -> Row {
-    Row { plugin: CORE.clone(), item: cast.Item { id: TOGGLE.clone(), title: "Open Bloodline", subtitle: "Bloodline", icon: "command" } }
+    Row { plugin: CORE.clone(), item: cast.Item { id: TOGGLE.clone(), title: "Open Oxyglobin", subtitle: "Oxyglobin", icon: "command" } }
 }
 
 pub const TOGGLE: str = "toggle"

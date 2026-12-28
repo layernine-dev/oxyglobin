@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 test "only plain folder names are plugins" {
     for name in ["hello", "say_hi", "x2"] { assert is_plugin_name(name) }
@@ -18,7 +18,7 @@ test "a failure is about one version, and goes away with the plugin" {
 
 test "sources are found, and change when a file does" {
     provide { std.sys.Host } {
-        let t = std.r#test.TempDir.with_prefix("bloodline")?
+        let t = std.r#test.TempDir.with_prefix("oxyglobin")?
         defer std.r#test.TempDir.close_quiet(move t)
         let root = t.path().clone()
         let b = Builder { config: root.clone(), cache: root.clone() }
@@ -35,7 +35,7 @@ test "sources are found, and change when a file does" {
 
 test "what a plugin brings along is part of its version" {
     provide { std.sys.Host } {
-        let t = std.r#test.TempDir.with_prefix("bloodline")?
+        let t = std.r#test.TempDir.with_prefix("oxyglobin")?
         defer std.r#test.TempDir.close_quiet(move t)
         let root = t.path().clone()
         let b = Builder { config: root.clone(), cache: root.clone() }
@@ -57,22 +57,22 @@ test "what a plugin brings along is part of its version" {
 test "plugin authors get the kit and the skills, and keep their own notes" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/app/kit")?
-        std.sys.Fs.make_dir_all("/app/agents/skills/bloodline-plugin/examples")?
+        std.sys.Fs.make_dir_all("/app/agents/skills/oxyglobin-plugin/examples")?
         std.sys.write_text("/app/kit/plugin.blood", "kit")?
-        std.sys.write_text("/app/agents/skills/bloodline-plugin/SKILL.md", "new")?
-        std.sys.write_text("/app/agents/skills/bloodline-plugin/examples/a.blood", "a")?
+        std.sys.write_text("/app/agents/skills/oxyglobin-plugin/SKILL.md", "new")?
+        std.sys.write_text("/app/agents/skills/oxyglobin-plugin/examples/a.blood", "a")?
         std.sys.write_text("/app/agents/AGENTS.md", "ours")?
         std.sys.write_text("/app/agents/CLAUDE.md", "@AGENTS.md")?
-        std.sys.Fs.make_dir_all("/c/.claude/skills/bloodline-plugin")?
-        std.sys.write_text("/c/.claude/skills/bloodline-plugin/SKILL.md", "old")?
+        std.sys.Fs.make_dir_all("/c/.claude/skills/oxyglobin-plugin")?
+        std.sys.write_text("/c/.claude/skills/oxyglobin-plugin/SKILL.md", "old")?
         std.sys.write_text("/c/AGENTS.md", "the user's")?
         assert Builder { config: "/c", cache: "/k" }.set_up("/app")
         assert std.sys.Fs.read_text("/c/AGENTS.md")? == "the user's"
         assert std.sys.Fs.read_text("/c/CLAUDE.md")? == "@AGENTS.md"
         assert std.sys.Fs.read_text("/c/kit/plugin.blood")? == "kit"
         for agent in [".claude", ".agents"] {
-            assert std.sys.Fs.read_text("/c/$agent/skills/bloodline-plugin/SKILL.md")? == "new"
-            assert std.sys.Fs.read_text("/c/$agent/skills/bloodline-plugin/examples/a.blood")? == "a"
+            assert std.sys.Fs.read_text("/c/$agent/skills/oxyglobin-plugin/SKILL.md")? == "new"
+            assert std.sys.Fs.read_text("/c/$agent/skills/oxyglobin-plugin/examples/a.blood")? == "a"
         }
     }
 }

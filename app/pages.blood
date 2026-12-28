@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// What the panel shows. All but `Search` and `Answer` are the app's settings.
 pub enum Page {
@@ -32,7 +32,7 @@ pub struct Kept { place: Place, back: Vec<Place>, at: i64 }
 priv const KEEP: i64 = 90
 
 pub fn settings_row() -> Row {
-    Row { plugin: CORE.clone(), item: cast.Item { id: "settings", title: "Bloodline Settings", subtitle: "Shortcuts, aliases and more", icon: "gearshape" } }
+    Row { plugin: CORE.clone(), item: cast.Item { id: "settings", title: "Oxyglobin Settings", subtitle: "Shortcuts, aliases and more", icon: "gearshape" } }
 }
 
 // Going around
@@ -692,7 +692,7 @@ pub fn App.load_choices(mut a: App) needs { Everything } {
 
 priv fn App.save_choices(mut a: App) -> bool needs { Everything } {
     if a.is_choices_broken {
-        a.say("Not saved: fix or delete ~/.config/bloodline/settings.json, then Reload Plugins")
+        a.say("Not saved: fix or delete ~/.config/oxyglobin/settings.json, then Reload Plugins")
         return false
     }
     let is_saved = a.choices.save(a.choices_file)
@@ -793,7 +793,7 @@ priv fn App.record(mut a: App, target: Row, keys: Keys) -> bool needs { Everythi
     if owner is .Some(at) {
         let row = a.shortcuts[at].row.clone()
         if row.key() == toggle_row().key() {
-            a.set_note("$shown opens Bloodline")
+            a.set_note("$shown opens Oxyglobin")
             return true
         }
         if !is_sure {

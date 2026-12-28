@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 test "hotkeys" {
     let space = parse_hotkey("alt+space")?

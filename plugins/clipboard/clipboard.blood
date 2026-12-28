@@ -17,7 +17,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
                     title: "Keep History",
                     icon: "clock.arrow.circlepath",
                     choices: [
-                        cast.DropdownItem { id: UNTIL_QUIT.clone(), title: "Until Bloodline Quits", icon: "power" }
+                        cast.DropdownItem { id: UNTIL_QUIT.clone(), title: "Until Oxyglobin Quits", icon: "power" }
                         cast.DropdownItem { id: "1", title: "1 Day", icon: "calendar" }
                         cast.DropdownItem { id: "3", title: "3 Days", icon: "calendar" }
                         cast.DropdownItem { id: "7", title: "7 Days", icon: "calendar" }

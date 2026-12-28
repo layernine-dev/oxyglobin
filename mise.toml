@@ -1,5 +1,5 @@
+# Blood is not here on purpose: everything is built with its latest release, and `scripts/blood.sh` gets that.
 [tools]
-"github:anomalyco/blood" = "0.0.19"
 "github:sparkle-project/Sparkle" = { version = "2.11.1", asset_pattern = "Sparkle-*.tar.xz" }
 
 [settings]

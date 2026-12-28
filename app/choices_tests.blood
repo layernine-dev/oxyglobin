@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 priv fn choice_row(id: str) -> Row { Row { plugin: "p", item: cast.Item { id: id.clone(), title: "Title $id" } } }
 
@@ -72,7 +72,7 @@ test "the user's shortcuts replace those of plugins, and there is always a way i
     let defaults: Vec<Default> = [Default { row: choice_row("a"), keys: "alt+shift+v" }, Default { row: choice_row("b"), keys: "alt+space" }]
     let c = Choices {}
     let fresh = c.shortcuts(defaults)
-    // Bloodline has alt+space, so the plugin does not get it.
+    // Oxyglobin has alt+space, so the plugin does not get it.
     assert fresh.len() == 2
     assert fresh[0].row.key() == toggle_row().key() && !fresh[0].is_chosen
     assert fresh[1].row.item.id == "a"

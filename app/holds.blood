@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 /// A key that a plugin wants to know about while it is held.
 pub struct Wish { plugin: str, keys: str, id: str }

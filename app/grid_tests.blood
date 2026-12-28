@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 test "cells are a little wider than high, and fill the width" {
     assert grid_lines(724.0, 400.0, 8) == 5

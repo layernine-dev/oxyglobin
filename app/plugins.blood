@@ -1,4 +1,4 @@
-namespace bloodline
+namespace oxyglobin
 
 pub extern service Dl {
     fn dlopen(path: std.ffi.CStr, mode: i32) -> u64 = "dlopen";
