@@ -112,6 +112,7 @@ pub fn Book.read_file(mut b: Book, name: str, text: str) {
     }
     let reader = Reader { of: all.clone(), problems: [] }
     reader.only(["private", "snippet", "app"])
+    for key in ["snippet", "app"] { if reader.has(key) && reader.of.get_array(key).is_none() { reader.problems.push("“$key” has to be [[$key]]") } }
     let is_private = reader.flag("private")
     // Not even the rest of the file: what was meant to be private would be shown.
     if !reader.problems.is_empty() {
@@ -132,7 +133,8 @@ pub fn Book.read_file(mut b: Book, name: str, text: str) {
     for one in all.get_array("app") ?? [] {
         let r = Reader { of: one.clone(), problems: [] }
         r.only(["app", "insert"])
-        b.rules.push(Rule { app: r.text("app"), way: r.way() })
+        let rule = Rule { app: r.text("app"), way: r.way() }
+        if r.problems.is_empty() { b.rules.push(rule) }
         for p in r.problems { problems.push("app: $p") }
     }
     for p in problems { b.problems.push("$name, $p") }
@@ -242,16 +244,30 @@ priv fn Reader.snippet(mut r: Reader, file: str, at: u64, is_private: bool) -> S
 priv fn Reader.command(mut r: Reader) -> Option<Command> {
     if r.has("script") {
         let words = r.texts("script")
-        // There a text from outside would become a part of the program.
-        for i in 0..words.len() {
-            if words[i].contains("{{") && (i == 0 || words[i - 1] == "-c" || words[i - 1] == "-e") {
-                r.problems.push("no {{…}} in the program itself. The command gets each variable as $$name")
-            }
-        }
+        if has_hole_in_program(words) { r.problems.push("no {{…}} in the program itself. The command gets each variable as $$name") }
         return .Some(.Script(words))
     }
     if r.has("shell") { return .Some(.Shell(r.text("shell"))) }
     .None
+}
+
+/// There a text from outside would become a part of the program: in its name, or in what a shell or the like gets after `-c`,
+/// `-lc` or `-e`.
+pub fn has_hole_in_program(words: Vec<str>) -> bool {
+    let is_interpreter = false
+    for i in 0..words.len() {
+        if words[i].contains("{{") && (i == 0 || (is_interpreter && takes_program(words[i - 1]))) { return true }
+        let name = words[i][(words[i].rfind("/") ?? 0)..].clone().replace("/", "")
+        if name.starts_with("python") || INTERPRETERS.any({ n => name == n }) { is_interpreter = true }
+    }
+    false
+}
+
+priv const INTERPRETERS: [str; 10] = ["sh", "bash", "zsh", "dash", "ksh", "fish", "perl", "ruby", "node", "osascript"]
+
+priv fn takes_program(option: str) -> bool {
+    option.starts_with("--") && (option == "--eval" || option == "--command" || option == "--print")
+        || (option.starts_with("-") && !option.starts_with("--") && (option.ends_with("c") || option.ends_with("e") || option.ends_with("p")))
 }
 
 priv fn Reader.var(mut r: Reader) -> Var {

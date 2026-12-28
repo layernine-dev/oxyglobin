@@ -41,7 +41,10 @@ test "only the last 200 characters are kept" {
     assert std.text.grapheme_count(c.text) == 200 && c.text.ends_with("éa")
 }
 
-test "right after a shortcut, only what can be its key is left out" {
-    assert may_be_ours(0x80000, .Text(" ")) && may_be_ours(0, .Text("\n")) && may_be_ours(0, .Elsewhere)
-    assert !may_be_ours(0, .Text("a")) && !may_be_ours(SHIFT_HELD, .Text("A")) && !may_be_ours(0, .Delete)
+test "the key of a shortcut is left out once, and as long as it is held" {
+    let ours = Ours { key: .Some(SPACE), until: 100 }
+    assert !ours.is_it(.Some(TAB), false, 10)
+    assert ours.is_it(.Some(SPACE), false, 10) && ours.is_it(.Some(SPACE), true, 500)
+    assert !ours.is_it(.Some(SPACE), false, 20)
+    assert !ours.is_it(.None, false, 10)
 }

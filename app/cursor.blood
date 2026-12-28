@@ -72,15 +72,6 @@ pub fn Cursor.look_at(mut c: Cursor, app: i32) {
     let _ = c.take(.Elsewhere)
 }
 
-/// Whether a key that arrives right after the panel was closed or a shortcut was pressed can be that very key.
-pub fn may_be_ours(flags: u64, stroke: Stroke) -> bool {
-    modifiers_of(flags) & (std.u32.MAX - SHIFT) != 0 || (match stroke {
-        .Elsewhere => true
-        .Text(text) => text == "\n" || text == "\t"
-        _ => false
-    })
-}
-
 /// The app that has the keyboard, also while the panel is open.
 pub fn front_app() -> Option<cast.Id> needs { Cocoa, cast.Mac } { Cocoa.menu_bar_owner(cast.Mac.shared_workspace(cast.Mac.ns_workspace())) }
 
@@ -98,8 +89,47 @@ priv fn App.move_cursor(mut a: App, stroke: Stroke) -> bool {
     a.cursor.take(stroke)
 }
 
-/// The panel was closed or a shortcut was pressed. The tap may tell about that key only later, and it was not for the app in front.
-pub fn App.skip_last_key(mut a: App) needs { std.sys.Clock } { a.quiet_until = std.sys.Clock.now() + 60_000_000 }
+/// What closed the panel or was a shortcut. The tap may tell about it only later, and it was not for the app in front.
+@derive(Copy)
+pub struct Ours {
+    /// `.None` is a click.
+    key: Option<u32>
+    until: u64
+}
+
+pub fn App.skip_key(mut a: App, key: u32) needs { std.sys.Clock } { a.ours = .Some(Ours { key: .Some(key), until: std.sys.Clock.now() + LATE }) }
+
+/// The panel is closed by what AppKit is busy with now, if that comes from the user.
+pub fn App.skip_this(mut a: App) needs { Cocoa, std.sys.Clock } {
+    let event = Cocoa.current_event(Cocoa.shared_application(Cocoa.ns_application())) ?? return
+    match Cocoa.kind(event) {
+        10 => a.skip_key(Cocoa.key_code(event).to_u32())
+        1 | 2 | 3 | 4 => a.ours = .Some(Ours { key: .None, until: std.sys.Clock.now() + LATE })
+        _ => {}
+    }
+}
+
+/// Nanoseconds that the tap may be late.
+priv const LATE: u64 = 60_000_000
+
+/// Whether this is the one that was meant. That happens once, but a key that is held repeats until another one is pressed.
+pub fn Ours.is_it(mut o: Ours, key: Option<u32>, repeats: bool, now: u64) -> bool {
+    if o.key != key { return false }
+    if repeats { return true }
+    let is_it = now < o.until
+    o.until = 0
+    is_it
+}
+
+priv fn App.is_ours(mut a: App, key: Option<u32>, repeats: bool) -> bool needs { std.sys.Clock } {
+    let .Some(ours) = a.ours else { return false }
+    let is_it = ours.is_it(key, repeats, std.sys.Clock.now())
+    a.ours = if is_it { .Some(ours) } else { .None }
+    is_it
+}
+
+/// The mouse was clicked in any app.
+pub fn App.note_click(mut a: App) needs { Cocoa, std.sys.Clock } { if !a.panel.is_visible() && !a.is_ours(.None, false) { a.lose_cursor() } }
 
 /// A key was pressed in any app.
 pub fn App.note_key(mut a: App, event: cast.Id) needs { Everything } {
@@ -109,11 +139,10 @@ pub fn App.note_key(mut a: App, event: cast.Id) needs { Everything } {
         return
     }
     let text = if Cocoa.event_from(Cocoa.ns_event(), event) is .Some(key) && Cocoa.typed(key) is .Some(typed) { cast.text_of(typed) } else { "" }
-    let flags = Cocoa.event_flags(event)
-    let stroke = stroke_of(Cocoa.event_field(event, 9).to_u32(), flags, text)
-    if std.sys.Clock.now() < a.quiet_until && may_be_ours(flags, stroke) { return }
+    let key = Cocoa.event_field(event, 9).to_u32()
+    if a.is_ours(.Some(key), Cocoa.event_field(event, 8) != 0) { return } // 8 is whether it repeats.
     a.look_at_front()
-    let is_text = a.move_cursor(stroke)
+    let is_text = a.move_cursor(stroke_of(key, Cocoa.event_flags(event), text))
     if !is_text || a.listeners.is_empty() { return }
     let what = cast.packed(cast.Typing { text: a.cursor.text.clone(), app: cast.front_app() })
     for plugin in a.listeners.clone() { a.obey_unasked(plugin, a.ask(plugin, cast.TYPED, what)) }
@@ -122,6 +151,7 @@ pub fn App.note_key(mut a: App, event: cast.Id) needs { Everything } {
 /// From now on, all that the user does is noticed.
 pub fn App.mark(mut a: App, plugin: str, name: str) needs { Everything } {
     a.listen(true)
+    if !a.holding.is_listening && may_type(false) { return } // Nobody would know that it is no longer good.
     a.look_at_front()
     a.marks.retain { m => m.plugin != plugin || m.name != name }
     if a.marks.len() >= MOST_MARKS { a.marks = a.marks[1..].to_vec() }

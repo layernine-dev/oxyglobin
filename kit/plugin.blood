@@ -287,7 +287,8 @@ pub struct BarItem {
     id: str
     /// Next to the icon. If `width` is set, only VoiceOver says it. Without one, that says the name of the plugin.
     title: str = ""
-    /// As in `Item`, but not from the web. Empty for only a title.
+    /// As in `Item`, but not from the web. Empty for only a title. Of a file whose name ends with `Template.png`, only the shape counts:
+    /// macOS gives it the color that fits the menu bar.
     icon: str = "sparkle"
     /// For more than an icon and a title: `Plugin.draw` fills a canvas that is this wide, with the `id` of the item. 0 is not.
     width: f64 = 0.0

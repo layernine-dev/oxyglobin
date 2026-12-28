@@ -23,7 +23,7 @@ fi
 APP="dist/$NAME.app"
 RESOURCES="$APP/Contents/Resources"
 FEED="https://github.com/layernine-dev/oxyglobin/releases/latest/download/appcast.xml"
-export MACOSX_DEPLOYMENT_TARGET=14.0
+export MACOSX_DEPLOYMENT_TARGET=15.0
 
 mise install
 BLOOD="$(scripts/blood.sh)"
@@ -82,7 +82,7 @@ fi
 ditto "$SPARKLE_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 # Compiled from packaging/AppIcon.icon, which takes the full Xcode. After changing it, run:
 #   xcrun actool packaging/AppIcon.icon --compile packaging --app-icon AppIcon --platform macosx \
-#     --minimum-deployment-target 14.0 --output-partial-info-plist /dev/null
+#     --minimum-deployment-target 15.0 --output-partial-info-plist /dev/null
 cp packaging/AppIcon.icns packaging/Assets.car "$RESOURCES/"
 for folder in plugins/*/; do cp "build/plugins/$(basename "$folder").dylib" "$RESOURCES/plugins/"; done
 # Apple wants programs in Helpers, so each leaves a link in its plugin's folder.
@@ -156,4 +156,10 @@ for file in "$APP"/Contents/Helpers/*; do
 done
 "${SIGN[@]}" --entitlements packaging/entitlements.plist "$APP"
 codesign --verify --deep --strict "$APP"
+# The app must not say that it runs on a macOS for which the compiler did not make it.
+for file in "$APP/Contents/MacOS/$EXECUTABLE" "$RESOURCES"/plugins/*.dylib; do
+    needs="$(otool -l "$file" | awk '$1 == "minos" { print $2; exit }')"
+    [[ "$(printf '%s\n' "$needs" "$MACOSX_DEPLOYMENT_TARGET" | sort -V | tail -1)" == "$MACOSX_DEPLOYMENT_TARGET" ]] ||
+        { echo "$file needs macOS $needs" >&2; exit 1; }
+done
 echo "Built $APP"

@@ -280,6 +280,7 @@ pub extern service Cocoa {
     @objc("setTitle:") fn set_title(button: cast.Id, title: cast.Id);
     @objc("setImage:") fn set_image(control: cast.Id, image: Option<cast.Id>);
     @objc("setImagePosition:") fn set_image_position(button: cast.Id, position: u64);
+    @objc("setTemplate:") fn set_template(image: cast.Id, on: bool);
     @objc("setSize:") fn set_image_size(image: cast.Id, move size: Size);
     @objc("setAccessibilityLabel:") fn set_label(button: cast.Id, label: cast.Id);
     @objc("highlight:") fn highlight(button: cast.Id, on: bool);

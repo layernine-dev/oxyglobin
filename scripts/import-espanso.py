@@ -28,6 +28,8 @@ import yaml
 HOLE = re.compile(r"\{\{\s*([\w.\-]+)\s*\}\}")
 KNOWN = {"trigger", "triggers", "regex", "replace", "image_path", "form", "form_fields", "vars", "word", "left_word", "right_word",
          "propagate_case", "label", "force_mode", "force_clipboard", "search_terms", "comment", "paragraph"}
+# What else a match can have there. Other names may be a text in the wrong place, so they are not shown.
+ESPANSO = {"html", "markdown", "passive_only", "uppercase_style", "apply_to", "force_clipboard", "depends_on", "inject_vars"}
 SHELLS = {"bash": "/bin/bash", "zsh": "/bin/zsh", "sh": "/bin/sh"}
 
 
@@ -63,6 +65,10 @@ def shell_line(line, names):
             out.append({"": f'"${{{name}}}"', '"': f"${{{name}}}", "'": f"'\"${{{name}}}\"'"}[quote])
             at = hole.end()
             continue
+        if line[at] == "#" and not quote and (at == 0 or line[at - 1] in " \t\n;(&|"):
+            end = line.find("\n", at)
+            at = len(line) if end < 0 else end  # A comment is not needed, and its quotes mean nothing.
+            continue
         if quote != "'" and line.startswith("$(", at):
             quotes.append("")
             out.append("$(")
@@ -86,11 +92,14 @@ def shell_line(line, names):
 
 def script_words(words, names):
     """A value may be an argument, but never a part of the program itself."""
-    out = []
+    out, interpreter = [], ""
     for at, word in enumerate(words):
-        before = words[at - 1] if at else ""
-        if HOLE.search(word) and (not at or before in ("-c", "-e")):
-            if before != "-c" or Path(words[0]).name not in SHELLS:
+        is_program = interpreter and re.fullmatch(r"-\w*[cep]|--(eval|command|print)", words[at - 1])
+        name = Path(word).name
+        if re.fullmatch(r"sh|bash|zsh|dash|ksh|fish|python[\d.]*|perl|ruby|node|osascript", name):
+            interpreter = name
+        if HOLE.search(word) and (not at or is_program):
+            if not at or interpreter not in SHELLS or not words[at - 1].endswith("c"):
                 raise Unsupported("script with a variable in the program itself")
             out.append(shell_line(word, names))
         else:
@@ -131,7 +140,7 @@ def variables(all_vars, names, taken):
                 raise Unsupported("date with a locale")
             unknown = set(re.findall(r"%(.)", how.get("format", ""))) - set("YymdeHMSNaAbBFTVGj%")
             if unknown:
-                raise Unsupported("date with " + ", ".join("%" + u for u in sorted(unknown)))
+                raise Unsupported("date with " + ", ".join("%" + u for u in sorted(unknown) if u.isalpha()))
             one = {"date": how.get("format", "")}
             if how.get("offset"):
                 one["offset"] = int(how["offset"])
@@ -146,12 +155,12 @@ def variables(all_vars, names, taken):
             line = shell_line(how.get("cmd", ""), names)
             shell = how.get("shell")
             if shell and shell not in SHELLS:
-                raise Unsupported(f"shell {shell}")
+                raise Unsupported("another shell than bash, zsh or sh")
             one = {"script": [SHELLS[shell], "-c", line]} if shell and shell != "sh" else {"shell": line}
         elif kind == "script":
             one = {"script": script_words([str(a) for a in how.get("args", [])], names)}
         else:
-            raise Unsupported(f"variable of the type {kind}")
+            raise Unsupported(f"variable of the type {kind}" if kind in ("random", "echo", "match", "global") else "variable of an unknown type")
         taken.add(name)
         names[var["name"]] = name
         made.append({"name": name, **one})
@@ -168,7 +177,7 @@ def looks_secret(text):
 def snippet(match, global_vars):
     unknown = set(match) - KNOWN
     if unknown:
-        raise Unsupported(", ".join(sorted(unknown)))
+        raise Unsupported(", ".join(sorted(k for k in map(str, unknown) if k in ESPANSO)) or "a field that Espanso does not know")
     out, names, taken = {}, {}, set()
     if "regex" in match:
         out["regex"] = re.sub(r"\(\?P<([^>]+)>", lambda m: f"(?P<{plain(m[1])}>", match["regex"])

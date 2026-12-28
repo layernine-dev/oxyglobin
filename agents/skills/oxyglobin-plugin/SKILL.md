@@ -261,7 +261,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - Esc comes to `input` as `.KeyDown("escape")`, if Oxyglobin is allowed under Accessibility. It takes no clicks.
 
 **The menu bar**
-- `bar` pushes `cast.BarItem { id: "tea", icon: "timer", title: "4:59" }` for as long as it should be there. To change or remove it, push
+- `bar` pushes `cast.BarItem { id: "tea", icon: "timer", title: "4:59" }` for as long as it should be there. A picture of your own from
+  `files/` whose name ends with `Template.png` gets the color of the menu bar. To change or remove it, push
   something else the next time. With `width: 40.0`, `draw` fills it instead, with the `id` of the item: a chart, two lines, an animation.
 - A click calls `run` with its `id`, and a right click shows its `actions` as a menu, which end in `act`. Give a command the same `id`, and
   its shortcut does the same as a click.

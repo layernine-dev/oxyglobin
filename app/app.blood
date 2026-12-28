@@ -57,8 +57,8 @@ pub struct App {
     /// The plugin crashed while it drew. The page cannot change in the middle of that.
     is_canvas_broken: bool = false
     /// What to type into the app in front, whether to paste there, and when.
-    unsent: str = ""
-    has_to_paste: bool = false
+    /// Where the clipboard is to be pasted then.
+    paste_at: Option<Queued> = .None
     send_at: u64 = 0
     /// The user was asked to allow typing. Once is enough.
     has_asked_to_type: bool = false
@@ -72,7 +72,7 @@ pub struct App {
     /// The plugins that want to know what is typed.
     listeners: Vec<str> = []
     /// Until then, keys that are heard of were not for the app in front.
-    quiet_until: u64 = 0
+    ours: Option<Ours> = .None
     placer: Placer = Placer {}
     /// The function that the event tap calls.
     tap_callback: u64 = 0
@@ -401,10 +401,7 @@ priv fn App.tick(mut a: App) needs { Everything } {
     a.toast.tick(now)
     if a.send_at != 0 && now >= a.send_at {
         a.send_at = 0
-        type_text(std.mem.take(mut a.unsent))
-        if a.has_to_paste { press_paste() }
-        a.has_to_paste = false
-        a.lose_cursor() // It is after that now.
+        a.paste_there()
     }
     a.go_on_placing(now)
     a.check_jobs(now)
@@ -526,7 +523,7 @@ priv fn App.open(mut a: App) needs { Everything } {
 
 /// Closes the panel because the user is done with it. The next time it starts with an empty search.
 pub fn App.hide(mut a: App) needs { Everything } {
-    if a.panel.is_visible() { a.skip_last_key() }
+    if a.panel.is_visible() { a.skip_this() }
     a.panel.hide()
     a.panel.forget_pictures() // They take a lot of memory.
     a.web.cancel_pictures()
@@ -801,7 +798,7 @@ priv fn App.press_hotkey(mut a: App, id: u32) needs { Everything } {
     let at = id.to_u64()
     if at >= a.shortcuts.len() { return }
     let row = a.shortcuts[at].row.clone()
-    a.skip_last_key()
+    a.skip_key(a.shortcuts[at].keys.key)
     a.run(row.plugin, row.item.id)
 }
 
@@ -872,9 +869,9 @@ priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply, is_asked: bool) n
     } else if reply.ask is .Some(form) {
         a.ask_user(plugin, form)
     } else if !reply.insert.is_empty() {
-        a.insert(reply.insert)
+        a.place_at_cursor(plugin, cast.Placing { content: .Text(reply.insert.clone()), way: .Keys }, is_asked)
     } else if reply.paste {
-        a.paste()
+        a.paste(is_asked)
     } else if reply.query is .Some(query) {
         if !a.panel.is_visible() { a.show_search() }
         a.show_query(query)
@@ -909,19 +906,24 @@ priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply, is_asked: bool) n
     a.update_bar(plugin)
 }
 
-/// Closes the panel and types `text` into the app in front, or copies it if macOS does not let us type.
-priv fn App.insert(mut a: App, text: str) needs { Everything } {
-    if a.reach_front() {
-        a.unsent.push(text)
-    } else {
-        cast.copy(text)
-        a.say("Copied. To have it typed for you, allow Oxyglobin under Accessibility")
+/// Closes the panel and pastes what is on the clipboard into the app in front, if macOS lets us.
+priv fn App.paste(mut a: App, is_asked: bool) needs { Everything } {
+    if !a.reach_front() {
+        a.say("Copied. To have it pasted for you, allow Oxyglobin under Accessibility")
+        return
     }
+    a.listen(true)
+    a.paste_at = .Some(a.queued(cast.Placing { content: .Text("") }, is_asked))
 }
 
-/// Closes the panel and pastes what is on the clipboard into the app in front, if macOS lets us.
-priv fn App.paste(mut a: App) needs { Everything } {
-    if a.reach_front() { a.has_to_paste = true } else { a.say("Copied. To have it pasted for you, allow Oxyglobin under Accessibility") }
+priv fn App.paste_there(mut a: App) needs { Everything } {
+    let .Some(q) = std.mem.take(mut a.paste_at) else { return }
+    if !a.is_still_there(q) {
+        a.say(WENT_ON)
+        return
+    }
+    press_paste()
+    a.lose_cursor() // It is after that now.
 }
 
 /// Closes the panel, and has `tick` send keys to the app in front in a moment. False if macOS does not allow that.
@@ -941,6 +943,8 @@ priv fn App.reach_front(mut a: App) -> bool needs { Everything } {
 /// The app is about to end: nothing of it may stay on the clipboard or go on running.
 priv fn App.clean_up(mut a: App) needs { Everything } {
     a.stop_jobs({ _ => true })
+    for i in 0..a.programs.len() { a.programs[i].stop(a.delegate) }
+    a.programs = []
     a.stop_placing()
 }
 
@@ -1062,7 +1066,7 @@ priv fn App.tapped(mut a: App, kind: u32, event: cast.Id) needs { Everything } {
             if Cocoa.event_field(event, 9) == ESCAPE.to_i64() { a.dismiss() } // 9 is the key code.
             a.note_key(event)
         }
-        1 | 3 | 25 => { if !a.panel.is_visible() && std.sys.Clock.now() >= a.quiet_until { a.lose_cursor() } } // Not the click that closed it.
+        1 | 3 | 25 => a.note_click()
         12 => changes = a.holding.modifiers(Cocoa.event_flags(event))
         // macOS turns a tap off that was slow to answer.
         0xFFFF_FFFE | 0xFFFF_FFFF => {

@@ -73,21 +73,28 @@ pub fn App.place_at_cursor(mut a: App, plugin: str, p: cast.Placing, is_asked: b
     if !may_type(!a.has_asked_to_type) {
         a.has_asked_to_type = true
         if p.content is .Text(text) && text.is_empty() { return }
-        a.say(if put_on_clipboard(p, false, "") { "Copied. To have it inserted for you, allow Oxyglobin under Accessibility" } else { GONE })
+        a.say(if put_on_clipboard(p) { "Copied. To have it inserted for you, allow Oxyglobin under Accessibility" } else { GONE })
         return
     }
     a.listen(true)
-    a.look_at_front()
-    a.placer.waiting.push(Queued { what: p.clone(), app: a.cursor.app, moment: a.cursor.moment, is_asked })
+    a.placer.waiting.push(a.queued(p, is_asked))
     if a.placer.step == .Idle || a.placer.step == .Restore { a.next_step(.Begin, wait) }
 }
 
 priv const GONE: str = "This file is gone"
-priv const WENT_ON: str = "Not inserted, because you went on"
+pub const WENT_ON: str = "Not inserted, because you went on"
 priv const SECRET: str = "Not inserted, because this is a password field"
 
+/// For where the cursor is now.
+pub fn App.queued(mut a: App, what: cast.Placing, is_asked: bool) -> Queued needs { Cocoa, cast.Mac } {
+    a.look_at_front()
+    Queued { what: what.clone(), app: a.cursor.app, moment: a.cursor.moment, is_asked }
+}
+
 /// Whether the user has done nothing since it was queued. Asked before each step, because the keys go to whatever has the keyboard.
-priv fn App.is_still_there(mut a: App, q: Queued) -> bool needs { Cocoa, cast.Mac } {
+pub fn App.is_still_there(mut a: App, q: Queued) -> bool needs { Cocoa, cast.Mac } {
+    // Our own windows take the keyboard without being the app in front.
+    if a.panel.is_visible() || (a.popup is .Some(p) && p.is_open) { return false }
     a.look_at_front()
     q.app == a.cursor.app && q.moment == a.cursor.moment && (q.is_asked || !Cocoa.is_secure_input())
 }
@@ -142,6 +149,12 @@ priv fn App.begin_placing(mut a: App) needs { Everything } {
         a.end_placing()
         return
     }
+    // All that takes time comes before the look at the clipboard, so that nothing new gets lost.
+    let .Some(item) = clipboard_item(p, true, cast.front_app()) else {
+        a.say(GONE)
+        a.end_placing()
+        return
+    }
     // The user may have copied something since the last one.
     if a.placer.saved is .Some(old) && cast.clipboard_count() != a.placer.count {
         cast.Mac.release(old)
@@ -159,12 +172,7 @@ priv fn App.begin_placing(mut a: App) needs { Everything } {
         }
         a.placer.saved = .Some(saved)
     }
-    if !put_on_clipboard(p, true, cast.front_app()) {
-        a.placer.count = cast.clipboard_count()
-        a.say(GONE)
-        a.end_placing()
-        return
-    }
+    let _ = write_item(item)
     a.placer.count = cast.clipboard_count()
     a.placer.current = .Some(q)
     a.next_step(.Press, BEFORE_PASTE)
@@ -238,9 +246,12 @@ pub fn restore_clipboard(items: cast.Id) needs { Cocoa, cast.Mac } {
     let _ = cast.Mac.put_objects(board, items)
 }
 
-/// What a `Placing` is on the clipboard, for the app `target`. False if its file is gone. With `for_a_moment`, clipboard
+/// Copies it for the user. False if its file is gone.
+priv fn put_on_clipboard(p: cast.Placing) -> bool needs { cast.Mac } { write_item(clipboard_item(p, false, "") ?? return false) }
+
+/// What a `Placing` is on the clipboard, for the app `target`. `.None` if its file is gone. With `for_a_moment`, clipboard
 /// histories leave it alone.
-pub fn put_on_clipboard(p: cast.Placing, for_a_moment: bool, target: str) -> bool needs { cast.Mac } {
+priv fn clipboard_item(p: cast.Placing, for_a_moment: bool, target: str) -> Option<cast.Id> needs { cast.Mac } {
     let item = match p.content {
         .Text(text) => {
             let made = cast.Mac.autorelease(cast.Mac.init(cast.Mac.alloc(cast.Mac.ns_pasteboard_item())))
@@ -248,18 +259,22 @@ pub fn put_on_clipboard(p: cast.Placing, for_a_moment: bool, target: str) -> boo
             made
         }
         .Picture(path) => if target == "com.apple.MobileSMS" {
-            cast.file_item(path, false) ?? return false // It takes no pictures without a file.
+            cast.file_item(path, false) ?? return .None // It takes no pictures without a file.
         } else {
-            let png = cast.Mac.file_data(cast.Mac.ns_data(), cast.ns(path)) ?? return false
+            let png = cast.Mac.file_data(cast.Mac.ns_data(), cast.ns(path)) ?? return .None
             let made = cast.Mac.autorelease(cast.Mac.init(cast.Mac.alloc(cast.Mac.ns_pasteboard_item())))
             let _ = cast.Mac.put_data(made, png, cast.ns("public.png"))
             made
         }
-        .File(path) => cast.file_item(path, true) ?? return false
+        .File(path) => cast.file_item(path, true) ?? return .None
     }
     // http://nspasteboard.org
     if for_a_moment { let _ = cast.Mac.put_string(item, cast.ns(""), cast.ns("org.nspasteboard.TransientType")) }
     if p.is_private { let _ = cast.Mac.put_string(item, cast.ns(""), cast.ns("org.nspasteboard.ConcealedType")) }
+    .Some(item)
+}
+
+priv fn write_item(item: cast.Id) -> bool needs { cast.Mac } {
     let all = cast.Mac.array(cast.Mac.ns_array())
     cast.Mac.add_object(all, item)
     let board = cast.Mac.general_pasteboard(cast.Mac.ns_pasteboard())

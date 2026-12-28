@@ -3,7 +3,7 @@
 <p align="center">A fast macOS launcher, paste history and text expander where everything is a plugin, written in
 <a href="https://github.com/anomalyco/blood">Blood</a>.</p>
 
-It needs an Apple silicon Mac with macOS 14 or newer. Press `⌥Space` to open it: it finds apps, calculates, searches the web and
+It needs an Apple silicon Mac with macOS 15 or newer. Press `⌥Space` to open it: it finds apps, calculates, searches the web and
 keeps what you copied. To add something else, describe it to your AI agent:
 
 ```sh

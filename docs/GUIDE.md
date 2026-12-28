@@ -2,7 +2,7 @@
 
 ## Install
 
-Needs an Apple silicon Mac with macOS 14 or newer.
+Needs an Apple silicon Mac with macOS 15 or newer.
 
 ```sh
 brew install --cask layernine-dev/tap/oxyglobin
@@ -13,7 +13,7 @@ It looks for a new version once a day and asks before it installs one. "Check fo
 
 Plugins of your own are compiled on your Mac, which needs the latest [Blood](https://github.com/anomalyco/blood) and the Xcode command line tools.
 
-It has no Dock icon, and in the menu bar is only what plugins put there. To start it with your Mac, add it in System Settings > General > Login Items.
+It has no Dock icon. The goblin in the menu bar opens the panel, and plugins can put more there. To start it with your Mac, add it in System Settings > General > Login Items.
 
 ## Use
 
