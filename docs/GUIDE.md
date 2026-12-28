@@ -134,15 +134,16 @@ script = ["~/bin/volume", "up"]
 | And it can have | |
 |---|---|
 | `vars` | Values for the text, by name: `date` (`%Y-%m-%d`, `%H:%M`, `%V` for the week, …) with an `offset` in seconds, `clipboard = true`, `ask` with `normal` or `choices`, `shell` and `script`. Later ones can use the ones before |
-| `apps`, `not_apps` | Where it works, by bundle identifier. `com.apple.*` is all that start like this |
+| `apps`, `not_apps` | Where it works, by bundle identifier. `com.apple.*` is all that start like this. Elsewhere the search does not show it either |
 | `insert` | `"keys"` or `"paste"`. Normally short lines are typed, and the rest is pasted |
 | `private` | `true` for passwords. The list does not show the text, and clipboard histories do not keep it. At the top of a file it counts for all of it. Such a file should be readable only by you: `chmod 600` |
 | `timeout` | Seconds for each command, normally 10 |
 
-In a `shell` line, a variable is `"$name"`, in quotes. In the arguments of a `script` it is `{{name}}`.
+In a `shell` line, a variable is `"$name"`, in quotes. In the arguments of a `script` it is `{{name}}`, but not in one that is itself a
+program, such as the one after `-c`: there it is `"$name"` too.
 
 While a command runs, a wheel turns at the bottom of the screen, and `Esc` stops it. If you type, click or change the app before it is done,
-nothing is inserted. After a snippet the clipboard has again what it had before.
+or are in a password field by then, nothing is inserted. After a snippet the clipboard has again what it had before.
 
 For an app that loses typed keys, such as the window of another computer, a rule makes all snippets paste:
 

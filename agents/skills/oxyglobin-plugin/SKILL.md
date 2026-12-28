@@ -192,7 +192,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `erase` deletes that many characters before the cursor first, `back` moves the cursor back after it, and `is_private` is for passwords.
   `way: .Paste` is for apps that lose typed keys, such as the window of another computer. `cast.front_app()` says which app it is.
 - If it comes later than what the user did, such as after a job, set `out.mark = "a"` right away and `at: "a"` in the `Placing`. If the
-  user has typed, clicked or changed the app since then, the app inserts nothing and says so. Without a mark it could end up anywhere.
+  user has typed, clicked or changed the app since then, or is in a password field now, the app inserts nothing and says so. Without a mark it could end up anywhere.
 - `out.insert` is for a plain short text, and `out.paste` for what should stay on the clipboard.
 
 **What is typed in other apps**

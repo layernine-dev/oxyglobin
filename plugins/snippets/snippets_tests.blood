@@ -171,3 +171,51 @@ test "mistakes are named, and leave the other snippets alone" {
         assert !is_name("PATH") && !is_name("1") && is_name("day_2")
     }
 }
+
+test "a file with a mistake of its own is left out, because it may be private" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", "private = \"true\"\n[[snippet]]\ntrigger = \":a\"\ntext = \"secret\"\n")
+        assert book_of(me).snippets.is_empty() && book_of(me).problems == ["a.toml is left out: “private” has to be true or false"]
+    }
+}
+
+test "what was typed is never a part of a program" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", "[[snippet]]\nregex = \":a(?P<x>.)\"\nlabel = \"A\"\nscript = [\"/bin/sh\", \"-c\", \"echo {{x}}\"]\n")
+        assert book_of(me).snippets.is_empty() && book_of(me).problems.len() == 1
+    }
+}
+
+test "the key after a word stays, also for a regex and without an output" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", "[[snippet]]\nregex = \":n(?P<x>[0-9]+)\"\nword = \"both\"\ntext = \"<{{x}}>\"\n[[snippet]]\ntrigger = \"go\"\nword = \"both\"\nshell = \"true\"\n")
+        assert typed(mut me, ":n1", "app").place.is_none()
+        assert placed(typed(mut me, ":n12.", "app")) == ("<12>.", 5, 0)
+        let reply = typed(mut me, "go.", "app")
+        let done = cast.Reply { then: .Stay }
+        cast.Plugin.finished(mut me, reply.jobs[0].id, cast.Finished { ending: .Exit(0) }, mut done)
+        assert placed(done) == (".", 3, 0)
+    }
+}
+
+test "output ends without its new lines, whatever comes before them" {
+    assert without_end("café\r\n\n") == "café" && without_end("\n") == "" && without_end("日本") == "日本"
+}
+
+test "a file stays a file, and only a picture is one" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", "[[snippet]]\ntrigger = \":f\"\nfile = \"/x.png\"\n[[snippet]]\ntrigger = \":i\"\nimage = \"/x.png\"\n")
+        assert typed(mut me, ":f", "app").place is .Some(f) && f.content is .File(_)
+        assert typed(mut me, ":i", "app").place is .Some(i) && i.content is .Picture(_)
+    }
+}
+
+test "a form that nobody answers is forgotten" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", ALL)
+        for _ in 0..3 { let _ = typed(mut me, ":who", "com.apple.TextEdit") }
+        assert runs_of(me).len() == 1
+        drop_unanswered(mut me, runs_of(me)[0].asked + 600_000_000_000)
+        assert runs_of(me).is_empty()
+    }
+}

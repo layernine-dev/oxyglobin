@@ -231,7 +231,7 @@ pub struct Job {
     arguments: Vec<str> = []
     /// For its environment. The safe way to give a shell command what the user typed: it reads `"$name"`.
     variables: Vec<Variable> = []
-    /// It is stopped after this many seconds, with everything it started.
+    /// It is stopped after this many seconds, with everything it started. What it leaves in the background when it ends in time goes on.
     seconds: f64 = 10.0
 }
 

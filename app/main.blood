@@ -3,6 +3,7 @@ namespace oxyglobin
 /// The addresses of the functions below that macOS calls.
 pub extern service Callbacks {
     @c_symbol("oxyglobin_launched") fn launched() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
+    @c_symbol("oxyglobin_ending") fn ending() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
     @c_symbol("oxyglobin_reopened") fn reopened() -> std.ffi.CFn<fn(cast.Id, u64, u64, bool) -> bool>;
     @c_symbol("oxyglobin_tick") fn tick() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
     @c_symbol("oxyglobin_typed") fn typed() -> std.ffi.CFn<fn(cast.Id, u64, u64) -> ()>;
@@ -121,6 +122,7 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     let delegate = Cocoa.new_class(Cocoa.ns_object(), c"OxyglobinDelegate", 0)
     let _ = Cocoa.add_ivar(delegate, c"state", 8, 3, c"^v")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"applicationDidFinishLaunching:"), Callbacks.launched().raw(), c"v@:@")
+    let _ = Cocoa.add_method(delegate, Cocoa.sel(c"applicationWillTerminate:"), Callbacks.ending().raw(), c"v@:@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"applicationShouldHandleReopen:hasVisibleWindows:"), Callbacks.reopened().raw(), c"B@:@B")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"tick:"), Callbacks.tick().raw(), c"v@:@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"heard:"), Callbacks.heard().raw(), c"v@:@")
@@ -204,6 +206,11 @@ priv fn send(event: Event) -> bool needs { Everything, std.Unsafe } {
 @c_fn("oxyglobin_launched")
 pub fn on_launched(this: cast.Id, command: u64, notification: u64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Launched) } }
+}
+
+@c_fn("oxyglobin_ending")
+pub fn on_ending(this: cast.Id, command: u64, notification: u64) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.Ending) } }
 }
 
 @c_fn("oxyglobin_reopened")

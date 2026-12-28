@@ -14,17 +14,23 @@ pub enum Step {
     Restore
 }
 
+/// A `cast.Placing` that waits for its turn, and where the cursor has to be then.
+pub struct Queued { what: cast.Placing, app: i32, moment: u64, is_asked: bool }
+
 /// Puts one thing after the other where the cursor is.
 pub struct Placer {
-    waiting: Vec<cast.Placing> = []
+    waiting: Vec<Queued> = []
+    /// The one that is pasted now.
+    current: Option<Queued> = .None
     step: Step = .Idle
     due: u64 = 0
-    back: u64 = 0
     /// What was on the clipboard before: an array of items, which we own.
     saved: Option<cast.Id> = .None
     /// `cast.clipboard_count` after we put something there. If it is another one now, the user has copied something.
     count: i64 = 0
 }
+
+pub fn Placer.is_busy(p: Placer) -> bool { p.step != .Idle && p.step != .Restore }
 
 /// Longer texts are pasted, because some apps lose keys that come too fast.
 priv const MOST_KEYS: u64 = 80
@@ -50,7 +56,12 @@ pub fn is_typed(p: cast.Placing) -> bool {
 pub fn App.place_at_cursor(mut a: App, plugin: str, p: cast.Placing, is_asked: bool) needs { Everything } {
     let is_here = p.at.is_empty() || a.is_at_mark(plugin, p.at)
     if !is_here || (!is_asked && a.panel.is_visible()) {
-        a.say("Not inserted, because you went on")
+        a.say(WENT_ON)
+        return
+    }
+    // Only what the user picked in this moment may go into a password field.
+    if !is_asked && Cocoa.is_secure_input() {
+        a.say(SECRET)
         return
     }
     let wait: u64 = 20_000_000
@@ -65,12 +76,29 @@ pub fn App.place_at_cursor(mut a: App, plugin: str, p: cast.Placing, is_asked: b
         a.say(if put_on_clipboard(p, false, "") { "Copied. To have it inserted for you, allow Oxyglobin under Accessibility" } else { GONE })
         return
     }
-    // What we do now does not count as the user going on.
-    a.placer.waiting.push(p.clone())
+    a.listen(true)
+    a.look_at_front()
+    a.placer.waiting.push(Queued { what: p.clone(), app: a.cursor.app, moment: a.cursor.moment, is_asked })
     if a.placer.step == .Idle || a.placer.step == .Restore { a.next_step(.Begin, wait) }
 }
 
 priv const GONE: str = "This file is gone"
+priv const WENT_ON: str = "Not inserted, because you went on"
+priv const SECRET: str = "Not inserted, because this is a password field"
+
+/// Whether the user has done nothing since it was queued. Asked before each step, because the keys go to whatever has the keyboard.
+priv fn App.is_still_there(mut a: App, q: Queued) -> bool needs { Cocoa, cast.Mac } {
+    a.look_at_front()
+    q.app == a.cursor.app && q.moment == a.cursor.moment && (q.is_asked || !Cocoa.is_secure_input())
+}
+
+/// We have changed the text before the cursor. What waits with a trigger to take away would take away something else now.
+priv fn App.has_placed(mut a: App) {
+    let before = a.cursor.moment
+    a.lose_cursor()
+    for q in mut a.placer.waiting { if q.moment == before && q.what.erase == 0 { q.moment = a.cursor.moment } }
+    if a.placer.current.clone() is .Some(q) { a.placer.current = .Some(Queued { moment: a.cursor.moment, ..q }) }
+}
 
 priv fn App.next_step(mut a: App, step: Step, wait: u64) needs { Cocoa, std.sys.Clock } {
     a.placer.step = step
@@ -83,12 +111,9 @@ pub fn App.go_on_placing(mut a: App, now: u64) needs { Everything } {
     if a.placer.step == .Idle || now < a.placer.due { return }
     match a.placer.step {
         .Begin => a.begin_placing()
-        .Press => {
-            press_paste()
-            a.next_step(.Back, AFTER_PASTE)
-        }
+        .Press => a.paste_current()
         .Back => {
-            press_key(LEFT_KEY, a.placer.back)
+            if a.placer.current.clone() is .Some(q) && a.is_still_there(q) { press_key(LEFT_KEY, q.what.back) }
             a.end_placing()
         }
         .Restore => a.give_back_clipboard()
@@ -97,16 +122,23 @@ pub fn App.go_on_placing(mut a: App, now: u64) needs { Everything } {
 }
 
 priv fn App.begin_placing(mut a: App) needs { Everything } {
-    let p = a.placer.waiting.remove(0) catch {
+    let q = a.placer.waiting.remove(0) catch {
         std.NotFound { .. } => {
             a.end_placing()
             return
         }
     }
+    if !a.is_still_there(q) {
+        a.say(WENT_ON)
+        a.end_placing()
+        return
+    }
+    let p = q.what.clone()
     if is_typed(p) {
         press_key(DELETE_KEY, p.erase)
         if p.content is .Text(text) { type_text(text) }
         press_key(LEFT_KEY, p.back)
+        a.has_placed()
         a.end_placing()
         return
     }
@@ -115,7 +147,18 @@ priv fn App.begin_placing(mut a: App) needs { Everything } {
         cast.Mac.release(old)
         a.placer.saved = .None
     }
-    if a.placer.saved.is_none() { a.placer.saved = .Some(clipboard_now()) }
+    if a.placer.saved.is_none() {
+        let count = cast.clipboard_count()
+        let saved = clipboard_now()
+        // Another app may take its time to hand over what it copied, and the user may copy something else meanwhile.
+        if cast.clipboard_count() != count {
+            cast.Mac.release(saved)
+            a.say(COPIED)
+            a.end_placing()
+            return
+        }
+        a.placer.saved = .Some(saved)
+    }
     if !put_on_clipboard(p, true, cast.front_app()) {
         a.placer.count = cast.clipboard_count()
         a.say(GONE)
@@ -123,12 +166,28 @@ priv fn App.begin_placing(mut a: App) needs { Everything } {
         return
     }
     a.placer.count = cast.clipboard_count()
-    a.placer.back = p.back
-    press_key(DELETE_KEY, p.erase)
+    a.placer.current = .Some(q)
     a.next_step(.Press, BEFORE_PASTE)
 }
 
+priv const COPIED: str = "Not inserted, because something was copied"
+
+priv fn App.paste_current(mut a: App) needs { Everything } {
+    let .Some(q) = a.placer.current.clone() else { return }
+    let is_ours = cast.clipboard_count() == a.placer.count
+    if !is_ours || !a.is_still_there(q) {
+        a.say(if is_ours { WENT_ON } else { COPIED })
+        a.end_placing()
+        return
+    }
+    press_key(DELETE_KEY, q.what.erase)
+    press_paste()
+    a.has_placed()
+    a.next_step(.Back, AFTER_PASTE)
+}
+
 priv fn App.end_placing(mut a: App) needs { Everything } {
+    a.placer.current = .None
     if !a.placer.waiting.is_empty() {
         a.next_step(.Begin, AFTER_PASTE)
     } else if a.placer.saved.is_some() {
@@ -136,6 +195,13 @@ priv fn App.end_placing(mut a: App) needs { Everything } {
     } else {
         a.placer.step = .Idle
     }
+}
+
+/// Forgets what waits, and gives the clipboard back at once.
+pub fn App.stop_placing(mut a: App) needs { Cocoa, cast.Mac } {
+    a.placer.waiting = []
+    a.placer.current = .None
+    a.give_back_clipboard()
 }
 
 priv fn App.give_back_clipboard(mut a: App) needs { Cocoa, cast.Mac } {

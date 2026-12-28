@@ -49,8 +49,12 @@ def shell_line(line, names):
     """Espanso pastes values into the command. Here they are variables of the environment, which cannot break out of it."""
     if "ESPANSO_" in line:
         raise Unsupported("shell command with ESPANSO_ variables")
-    out, quote, at = [], "", 0
+    if HOLE.search(line) and ("`" in line or "<<" in line):
+        raise Unsupported("shell command with a variable, and with backquotes or <<")
+    # `$(…)` starts over with its own quotes, also inside of double ones. So there is a quote for each level.
+    out, quotes, at = [], [""], 0
     while at < len(line):
+        quote = quotes[-1]
         hole = HOLE.match(line, at)
         if hole:
             name = names.get(hole[1])
@@ -59,16 +63,39 @@ def shell_line(line, names):
             out.append({"": f'"${{{name}}}"', '"': f"${{{name}}}", "'": f"'\"${{{name}}}\"'"}[quote])
             at = hole.end()
             continue
+        if quote != "'" and line.startswith("$(", at):
+            quotes.append("")
+            out.append("$(")
+            at += 2
+            continue
         char = line[at]
         if char == "\\" and quote != "'" and at + 1 < len(line):
             out.append(line[at:at + 2])
             at += 2
             continue
         if char in "'\"" and quote in ("", char):
-            quote = "" if quote else char
+            quotes[-1] = "" if quote else char
+        elif char == "(" and not quote:
+            quotes.append("")
+        elif char == ")" and not quote and len(quotes) > 1:
+            quotes.pop()
         out.append(char)
         at += 1
     return "".join(out)
+
+
+def script_words(words, names):
+    """A value may be an argument, but never a part of the program itself."""
+    out = []
+    for at, word in enumerate(words):
+        before = words[at - 1] if at else ""
+        if HOLE.search(word) and (not at or before in ("-c", "-e")):
+            if before != "-c" or Path(words[0]).name not in SHELLS:
+                raise Unsupported("script with a variable in the program itself")
+            out.append(shell_line(word, names))
+        else:
+            out.append(renamed(word, names).replace("%HOME%", "~"))
+    return out
 
 
 def questions(layout, fields, form, names, taken):
@@ -122,7 +149,7 @@ def variables(all_vars, names, taken):
                 raise Unsupported(f"shell {shell}")
             one = {"script": [SHELLS[shell], "-c", line]} if shell and shell != "sh" else {"shell": line}
         elif kind == "script":
-            one = {"script": [renamed(str(a), names).replace("%HOME%", "~") for a in how.get("args", [])]}
+            one = {"script": script_words([str(a) for a in how.get("args", [])], names)}
         else:
             raise Unsupported(f"variable of the type {kind}")
         taken.add(name)
@@ -234,6 +261,8 @@ def load(path):
     except yaml.YAMLError as error:
         mark = getattr(error, "problem_mark", None)
         raise SystemExit(f"{path.name} is not valid YAML" + (f", line {mark.line + 1}" if mark else "")) from None
+    except Exception as error:  # Its message may have a text in it.
+        raise SystemExit(f"{path.name} cannot be read ({type(error).__name__})") from None
 
 
 def app_rules(folder, notes):
@@ -251,6 +280,15 @@ def app_rules(folder, notes):
         else:
             notes.append(f"config/{path.name}: this rule for an app is not taken over")
     return rules
+
+
+def free_path(folder, title, results):
+    """Two match files can have names that become the same."""
+    name = plain(title).replace("_", "-")
+    taken, path, number = {p for p, _ in results}, folder / f"{name}.toml", 2
+    while path in taken:
+        path, number = folder / f"{name}-{number}.toml", number + 1
+    return path
 
 
 def write(path, text):
@@ -292,6 +330,9 @@ def main():
             except Unsupported as error:
                 failed.append(f"{shown}: {error}")
                 continue
+            except Exception as error:  # Its message may have a text in it.
+                failed.append(f"{shown}: something in it is not as expected ({type(error).__name__})")
+                continue
             if not is_private and looks_secret(one.get("text", "")):
                 one["private"] = True
                 flagged.append(shown)
@@ -309,10 +350,10 @@ def main():
         for line in failed:
             print(f"  NOT taken over: {line}")
         if made:
-            results.append((args.to / f"{plain(title).replace('_', '-')}.toml", toml(made, [], is_private)))
+            results.append((free_path(args.to, title, results), toml(made, [], is_private)))
     rules = app_rules(folder, notes)
     if rules:
-        results.append((args.to / "apps.toml", toml([], rules, False)))
+        results.append((free_path(args.to, "apps", results), toml([], rules, False)))
         print(f"apps: {len(rules)} rules")
     for note in notes:
         print(f"Note: {note}")
@@ -329,4 +370,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except Exception as error:  # Without its message and the values around it, which may have a text in them.
+        sys.exit(f"The import failed ({type(error).__name__}, line {error.__traceback__.tb_next.tb_lineno}).")

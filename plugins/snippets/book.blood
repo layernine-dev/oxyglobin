@@ -113,7 +113,12 @@ pub fn Book.read_file(mut b: Book, name: str, text: str) {
     let reader = Reader { of: all.clone(), problems: [] }
     reader.only(["private", "snippet", "app"])
     let is_private = reader.flag("private")
-    let problems = reader.problems.clone()
+    // Not even the rest of the file: what was meant to be private would be shown.
+    if !reader.problems.is_empty() {
+        for p in reader.problems { b.problems.push("$name is left out: $p") }
+        return
+    }
+    let problems: Vec<str> = []
     let at: u64 = 0
     for one in all.get_array("snippet") ?? [] {
         at += 1
@@ -235,7 +240,16 @@ priv fn Reader.snippet(mut r: Reader, file: str, at: u64, is_private: bool) -> S
 }
 
 priv fn Reader.command(mut r: Reader) -> Option<Command> {
-    if r.has("script") { return .Some(.Script(r.texts("script"))) }
+    if r.has("script") {
+        let words = r.texts("script")
+        // There a text from outside would become a part of the program.
+        for i in 0..words.len() {
+            if words[i].contains("{{") && (i == 0 || words[i - 1] == "-c" || words[i - 1] == "-e") {
+                r.problems.push("no {{…}} in the program itself. The command gets each variable as $$name")
+            }
+        }
+        return .Some(.Script(words))
+    }
     if r.has("shell") { return .Some(.Shell(r.text("shell"))) }
     .None
 }

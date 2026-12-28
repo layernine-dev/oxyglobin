@@ -24,6 +24,7 @@ layer Snippets: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.C
             if !problems.is_empty() { out.toast = "Snippets: ${problems[0]}" }
         }
         let now = std.sys.Clock.now()
+        drop_unanswered(mut me, now)
         for run in runs_of(me) {
             if run.since == 0 || now < run.since + (PATIENCE * 1_000_000_000.0).to_u64() { continue }
             if me.vars.lookup(WAITING) is .Some(_) { return }
@@ -53,7 +54,9 @@ layer Snippets: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.C
         for problem in book.problems {
             if wanted.is_empty() { out.items.push(cast.Item { id: "folder", title: problem.clone(), subtitle: "Open Snippets Folder", icon: "exclamationmark.triangle", score: 9_000 }) }
         }
+        let app = cast.front_app()
         for s in book.snippets {
+            if !s.is_for(app) { continue }
             let more = "${std.text.join(s.triggers, " ")} ${s.shown()}"
             let points = cast.score_words(wanted, s.title(), more) ?? continue
             out.items.push(cast.Item {
@@ -69,7 +72,8 @@ layer Snippets: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.C
         } else if id == "folder" {
             if !make_folder() || !cast.open(folder()) { out.toast = "Could not open ${folder()}" }
         } else if snippet_of(me, id) is .Some(s) {
-            begin(mut me, book_of(me).for_app(s, cast.front_app()), .None, mut out)
+            let app = cast.front_app()
+            if s.is_for(app) { begin(mut me, book_of(me).for_app(s, app), .None, mut out) } else { out.toast = "${s.title()} is not for this app" }
         } else {
             out.toast = "This snippet is gone"
         }

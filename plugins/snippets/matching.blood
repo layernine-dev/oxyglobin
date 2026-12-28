@@ -68,18 +68,25 @@ pub fn is_app(pattern: str, app: str) -> bool {
     if pattern.ends_with("*") { app.starts_with(pattern[..pattern.len() - 1]) } else { pattern == app }
 }
 
-priv fn Trigger.is_for(t: Trigger, app: str) -> bool {
-    (t.apps.is_empty() || t.apps.any({ a => is_app(a, app) })) && !t.not_apps.any({ a => is_app(a, app) })
+/// Whether something that has these lists works in `app`.
+priv fn works_in(app: str, apps: Vec<str>, not_apps: Vec<str>) -> bool {
+    (apps.is_empty() || apps.any({ a => is_app(a, app) })) && !not_apps.any({ a => is_app(a, app) })
+}
+
+priv fn Trigger.is_for(t: Trigger, app: str) -> bool { works_in(app, t.apps, t.not_apps) }
+pub fn Snippet.is_for(s: Snippet, app: str) -> bool { works_in(app, s.apps, s.not_apps) }
+
+/// Where the trigger has to end: before the key that ends the word, if it has to be one. `.None` if the word goes on.
+priv fn Trigger.end_in(t: Trigger, text: str) -> Option<u64> {
+    if !t.word.right { return .Some(text.len()) }
+    // Enter and Tab do not count, because they may have sent the text.
+    if text.is_empty() { return .None }
+    let end = std.text.prev_grapheme(text, text.len())
+    if is_in_word(text[end..]) || text[end..] == "\n" || text[end..] == "\t" { .None } else { .Some(end) }
 }
 
 priv fn Trigger.look(t: Trigger, text: str) -> Option<Found> {
-    let end = text.len()
-    if t.word.right {
-        // The word is over with the key after it. Enter and Tab are no such keys, because they may have sent the text.
-        if text.is_empty() { return .None }
-        end = std.text.prev_grapheme(text, end)
-        if is_in_word(text[end..]) || text[end..] == "\n" || text[end..] == "\t" { return .None }
-    }
+    let end = t.end_in(text) ?? return .None
     if end < t.text.len() || !text.is_char_boundary(end - t.text.len()) { return .None }
     let start = end - t.text.len()
     let typed = text[start..end]
@@ -135,7 +142,9 @@ pub fn compiled(pattern: str) -> Option<regex.Matcher> {
     try { .Some(regex.Matcher.compile("(?:$pattern)$$", regex.CompileOptions {})?) } catch { regex.Refused { .. } => .None }
 }
 
-priv fn Trigger.look_by_regex(t: Trigger, text: str) -> Option<Found> {
+priv fn Trigger.look_by_regex(t: Trigger, whole: str) -> Option<Found> {
+    let end = t.end_in(whole) ?? return .None
+    let text = whole[..end].clone()
     let matcher = compiled(t.regex) ?? return .None
     let found = matcher.captures(text) ?? return .None
     let all = found.get(0) ?? return .None
@@ -145,5 +154,5 @@ priv fn Trigger.look_by_regex(t: Trigger, text: str) -> Option<Found> {
     let names = matcher.capture_names()
     for i in 1..found.len() { values.push(Value { name: "$i", text: found.text(text, i) ?? "" }) }
     for name in names { if found.name(name) is .Some(at) { values.push(Value { name: name.clone(), text: text[at.lo..at.hi].clone() }) } }
-    .Some(Found { snippet: t.snippet.clone(), typed: text[all.lo..all.hi].clone(), values })
+    .Some(Found { snippet: t.snippet.clone(), typed: whole[all.lo..].clone(), suffix: whole[end..].clone(), values })
 }

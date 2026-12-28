@@ -13,6 +13,8 @@ pub struct Run {
     values: Vec<Value> = []
     /// Since when it waits for a command, in nanoseconds. 0 is not.
     since: u64 = 0
+    /// The same for the answers of the user, who may never give them.
+    asked: u64 = 0
 }
 
 /// Under this name a run has its own output.
@@ -36,6 +38,14 @@ pub fn drop_run(mut me: cast.Memory, number: u64) {
     me.keep("runs", runs)
 }
 
+/// Forgets what the user was asked and did not answer, if that is long ago.
+pub fn drop_unanswered(mut me: cast.Memory, now: u64) {
+    let runs = runs_of(me)
+    let before = runs.len()
+    runs.retain { r => r.asked == 0 || now < r.asked + 600_000_000_000 }
+    if runs.len() != before { me.keep("runs", runs) }
+}
+
 /// Starts a snippet where the cursor is now.
 pub fn begin(mut me: cast.Memory, snippet: Snippet, found: Option<Found>, mut out: cast.Reply) needs { cast.Mac, std.sys.Clock, std.sys.Env } {
     let number = (me.kept<u64>("number") ?? 0) + 1
@@ -54,10 +64,16 @@ pub fn begin(mut me: cast.Memory, snippet: Snippet, found: Option<Found>, mut ou
 /// Does what can be done now. What has to wait is kept until the answer is here.
 pub fn go_on(mut me: cast.Memory, move run: Run, mut out: cast.Reply) needs { cast.Mac, std.sys.Clock, std.sys.Env } {
     run.since = 0
+    run.asked = 0
     // First what the user is asked, so that nobody waits for a command before that.
     let fields: Vec<cast.Field> = [f.clone() for (_, f) in run.questions()]
     if !fields.is_empty() {
         out.ask = .Some(cast.Form { id: "${run.number}", title: run.snippet.title(), fields })
+        // There is only one form, so what another one was for is over.
+        let runs = runs_of(me)
+        runs.retain { r => r.asked == 0 }
+        me.keep("runs", runs)
+        run.asked = std.sys.Clock.now()
         save_run(mut me, run)
         return
     }
@@ -75,8 +91,8 @@ pub fn go_on(mut me: cast.Memory, move run: Run, mut out: cast.Reply) needs { ca
     }
     match run.snippet.body.clone() {
         .Text(text) => run.put(mut me, text, mut out)
-        .Image(path) => run.put_file(mut me, cast.full_path(run.fill(path)), mut out)
-        .File(path) => run.put_file(mut me, cast.full_path(run.fill(path)), mut out)
+        .Image(path) => run.place(mut me, .Picture(cast.full_path(run.fill(path))), 0, mut out)
+        .File(path) => run.place(mut me, .File(cast.full_path(run.fill(path))), 0, mut out)
         .Command(command) => {
             if !run.has(BODY) {
                 run.wait_for(mut me, BODY, command, mut out)
@@ -110,7 +126,8 @@ priv fn Run.wait_for(move r: Run, mut me: cast.Memory, name: str, command: Comma
         .Shell(line) => ("/bin/sh", ["-c", line.clone()])
         .Script(words) => {
             let filled: Vec<str> = [cast.full_path(r.fill(w)) for w in words]
-            (filled[0].clone(), filled[1..].to_vec())
+            // `env` finds a program that is only a name.
+            if filled[0].contains("/") { (filled[0].clone(), filled[1..].to_vec()) } else { ("/usr/bin/env", filled) }
         }
     }
     let variables: Vec<cast.Variable> = [cast.Variable { name: v.name.clone(), value: v.text.clone() } for v in r.values if is_name(v.name)]
@@ -155,7 +172,7 @@ priv fn failure(s: Snippet, got: cast.Finished) -> str {
 /// Without the new lines that programs write at the end.
 pub fn without_end(text: str) -> str {
     let end = text.len()
-    while end > 0 && (text[end - 1..end] == "\n" || text[end - 1..end] == "\r") { end -= 1 }
+    while end > 0 && (text.byte(end - 1) == '\n' || text.byte(end - 1) == '\r') { end -= 1 }
     text[..end].clone()
 }
 
@@ -205,9 +222,10 @@ priv fn Run.put_output(r: Run, mut me: cast.Memory, said: str, mut out: cast.Rep
         drop_run(mut me, r.number) // It did something, and has nothing to say.
         return
     }
-    r.place(mut me, .Text(if said.is_empty() { "" } else { "$said${r.suffix}" }), 0, mut out)
+    r.place(mut me, .Text("$said${r.suffix}"), 0, mut out)
 }
 
+/// What a command said, if that is a file.
 priv fn Run.put_file(r: Run, mut me: cast.Memory, path: str, mut out: cast.Reply) {
     r.place(mut me, if path.lower().ends_with(".png") { .Picture(path.clone()) } else { .File(path.clone()) }, 0, mut out)
 }
