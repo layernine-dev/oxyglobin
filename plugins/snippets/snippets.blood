@@ -1,0 +1,218 @@
+namespace snippets
+
+/// Puts texts, files and what scripts say in place of short words that you type in any app. The snippets are in
+/// `~/.config/oxyglobin/snippets/*.toml`. `book.blood` reads them, `matching.blood` finds them, and `running.blood` does the rest.
+layer Snippets: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Snippets",
+            commands: [
+                cast.Item { id: "open", title: "Search Snippets", subtitle: "sn", icon: ICON, inside: KEYWORD.clone() }
+                cast.Item { id: "folder", title: "Open Snippets Folder", subtitle: "Snippets", icon: "folder" }
+            ],
+            keyword: "sn",
+            hotkeys: [cast.Hotkey { keys: "alt+shift+space", id: "open" }],
+            every: 1.0,
+        }
+    }
+
+    fn start(mut me: cast.Memory) { let _ = read_again(mut me) }
+
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) {
+        if read_again(mut me) {
+            let problems = book_of(me).problems
+            if !problems.is_empty() { out.toast = "Snippets: ${problems[0]}" }
+        }
+        let now = std.sys.Clock.now()
+        for run in runs_of(me) {
+            if run.since == 0 || now < run.since + (PATIENCE * 1_000_000_000.0).to_u64() { continue }
+            if me.vars.lookup(WAITING) is .Some(_) { return }
+            me.vars.insert(WAITING.clone(), run.snippet.title())
+            me.keep<f64>("turned", 0.0)
+            out.overlay = .Show { id: "wheel", width: cast.wheel_width(run.snippet.title()), height: 48.0 }
+            return
+        }
+    }
+
+    fn listens(mut me: cast.Memory) -> bool { me.vars.contains(LISTENS) }
+
+    fn typed(mut me: cast.Memory, what: cast.Typing, mut out: cast.Reply) {
+        let found = find(me.kept<Vec<Trigger>>("triggers") ?? [], what.text, what.app) ?? return
+        let book = book_of(me)
+        for s in book.snippets {
+            if s.id != found.snippet { continue }
+            begin(mut me, book.for_app(s, what.app), .Some(found), mut out)
+            return
+        }
+    }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        if !query.starts_with(KEYWORD) { return }
+        let wanted = query[KEYWORD.len()..].trim()
+        let book = book_of(me)
+        for problem in book.problems {
+            if wanted.is_empty() { out.items.push(cast.Item { id: "folder", title: problem.clone(), subtitle: "Open Snippets Folder", icon: "exclamationmark.triangle", score: 9_000 }) }
+        }
+        for s in book.snippets {
+            let more = "${std.text.join(s.triggers, " ")} ${s.shown()}"
+            let points = cast.score_words(wanted, s.title(), more) ?? continue
+            out.items.push(cast.Item {
+                id: "$ONE${s.id}", title: s.title(), subtitle: if s.label.is_empty() { s.shown() } else { std.text.join(s.triggers, "  ") },
+                icon: s.icon(), score: points, learn: true, preview: true,
+            })
+        }
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id == "open" {
+            out.query = .Some(KEYWORD.clone())
+        } else if id == "folder" {
+            if !make_folder() || !cast.open(folder()) { out.toast = "Could not open ${folder()}" }
+        } else if snippet_of(me, id) is .Some(s) {
+            begin(mut me, book_of(me).for_app(s, cast.front_app()), .None, mut out)
+        } else {
+            out.toast = "This snippet is gone"
+        }
+    }
+
+    fn preview(mut me: cast.Memory, id: str, mut out: cast.Preview) {
+        let s = snippet_of(me, id) ?? return
+        if s.body is .Image(path) && !s.is_private { out.image = cast.full_path(path) } else { out.text = s.content() }
+        if !s.triggers.is_empty() { out.details.push(cast.Detail { label: "Type", value: std.text.join(s.triggers, "  ") }) }
+        out.details.push(cast.Detail { label: "File", value: s.file.clone() })
+    }
+
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if snippet_of(me, id).is_some() { out.push(cast.Action { id: "edit", title: "Edit File", icon: "pencil" }) }
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
+        let s = snippet_of(me, id) ?? return
+        if !cast.open("${folder()}/${s.file}") { out.toast = "No app opens ${s.file}" }
+    }
+
+    fn answered(mut me: cast.Memory, id: str, answers: Vec<str>, mut out: cast.Reply) {
+        for run in runs_of(me) {
+            if "${run.number}" != id { continue }
+            let questions = run.questions()
+            if questions.len() != answers.len() { return }
+            let next = run.clone()
+            for i in 0..answers.len() { next.values.push(Value { name: questions[i].0.clone(), text: answers[i].clone() }) }
+            go_on(mut me, move next, mut out)
+        }
+    }
+
+    fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) {
+        finished(mut me, id, got, mut out)
+        if out.overlay is .Hide { let _ = me.vars.remove(WAITING) }
+    }
+
+    fn draw(mut me: cast.Memory, id: str, mut out: cast.Canvas) {
+        let turned = (me.kept<f64>("turned") ?? 0.0) + out.passed
+        me.keep("turned", turned)
+        out.wheel(me.vars.lookup(WAITING) ?? "", turned)
+    }
+
+    /// Esc while the wheel turns stops all that is slow.
+    fn input(mut me: cast.Memory, id: str, event: cast.Input, mut out: cast.Reply) {
+        if !(event is .KeyDown(key) && key == "escape") { return }
+        for run in runs_of(me) {
+            if run.since == 0 { continue }
+            out.stop.push("${run.number} ${run.waits_for()}")
+            drop_run(mut me, run.number)
+        }
+        let _ = me.vars.remove(WAITING)
+        out.overlay = .Hide
+    }
+}
+
+priv const KEYWORD: str = "sn "
+priv const ICON: str = "text.badge.plus"
+/// What the ids of the rows for snippets start with.
+priv const ONE: str = "snippet "
+priv const WAITING: str = "waiting"
+priv const LISTENS: str = "listens"
+
+pub fn book_of(me: cast.Memory) -> Book { me.kept<Book>("book") ?? Book {} }
+
+/// Reads the files if one has changed. True if it did.
+pub fn read_again(mut me: cast.Memory) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let now = stamp()
+    if me.vars.lookup("stamp") is .Some(before) && before == now { return false }
+    me.vars.insert("stamp", now)
+    let book = read_book()
+    let triggers = book.triggers()
+    if triggers.is_empty() { let _ = me.vars.remove(LISTENS) } else { me.vars.insert(LISTENS.clone(), "") }
+    me.keep("triggers", triggers)
+    me.keep("book", book)
+    true
+}
+
+priv fn snippet_of(me: cast.Memory, id: str) -> Option<Snippet> {
+    if !id.starts_with(ONE) { return .None }
+    for s in book_of(me).snippets { if s.id == id[ONE.len()..] { return .Some(s.clone()) } }
+    .None
+}
+
+/// The snippet as this app needs it.
+pub fn Book.for_app(b: Book, s: Snippet, app: str) -> Snippet {
+    let out = s.clone()
+    if out.way != .Best { return out }
+    for rule in b.rules { if is_app(rule.app, app) { out.way = rule.way } }
+    out
+}
+
+/// What it inserts, as far as others may see it.
+pub fn Snippet.content(s: Snippet) -> str {
+    if s.is_private { return "Private" }
+    match s.body {
+        .Text(text) => text.clone()
+        .Image(path) => path.clone()
+        .File(path) => path.clone()
+        .Command(.Shell(line)) => line.clone()
+        .Command(.Script(words)) => std.text.join(words, " ")
+    }
+}
+
+/// The same in one short line.
+priv fn Snippet.shown(s: Snippet) -> str {
+    let line = std.text.join([l.trim().clone() for l in s.content().lines()], " ")
+    line[..line.floor_char_boundary(std.num.min(line.len(), 100))].clone()
+}
+
+priv fn Snippet.icon(s: Snippet) -> str {
+    if s.is_private { return "lock" }
+    match s.body {
+        .Text(_) => ICON.clone()
+        .Image(_) => "photo"
+        .File(_) => "doc"
+        .Command(_) => "terminal"
+    }
+}
+
+/// With something to start from, if there is none yet.
+priv fn make_folder() -> bool needs { std.sys.Fs, std.sys.Env } {
+    try {
+        if std.sys.Fs.exists(folder())? { return true }
+        std.sys.Fs.make_dir_all(folder())?
+        std.sys.write_text("${folder()}/snippets.toml", EXAMPLE)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+priv const EXAMPLE: str = r#"# Type a trigger in any app, and the text takes its place. Saved changes count at once.
+
+[[snippet]]
+trigger = ":shrug"
+text = '¯\_(ツ)_/¯'
+
+[[snippet]]
+trigger = ":today"
+text = "{{today}}"
+vars = [{ name = "today", date = "%Y-%m-%d" }]
+"#
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Snippets } { cast.serve(state, op, input, mut out) }
+}

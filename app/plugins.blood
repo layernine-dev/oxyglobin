@@ -123,6 +123,11 @@ pub fn Plugin.holds(mut p: Plugin) -> Vec<cast.Hold> needs { Call } {
     cast.unpacked<Vec<cast.Hold>>(p.answer(cast.HOLDS, "") ?? return []) ?? []
 }
 
+/// Whether it wants to know what the user types.
+pub fn Plugin.listens(mut p: Plugin) -> bool needs { Call } {
+    cast.unpacked<bool>(p.answer(cast.LISTENS, "") ?? return false) ?? false
+}
+
 /// What the plugin has in the menu bar. `.None` if it crashed.
 pub fn Plugin.bar(mut p: Plugin) -> Option<Vec<cast.BarItem>> needs { Call } {
     cast.unpacked<Vec<cast.BarItem>>(p.answer(cast.BAR, "") ?? return .None)

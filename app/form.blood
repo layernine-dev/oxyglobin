@@ -1,0 +1,68 @@
+namespace oxyglobin
+
+/// A form that the user fills in, one field after the other.
+pub struct Asking {
+    plugin: str
+    form: cast.Form
+    answers: Vec<str> = []
+    /// The panel was closed before, so Esc closes it again.
+    was_closed: bool
+}
+
+/// The field that is asked for now.
+pub fn Asking.field(q: Asking) -> cast.Field { q.form.fields[q.answers.len()].clone() }
+
+pub fn App.ask_user(mut a: App, plugin: str, form: cast.Form) needs { Everything } {
+    if form.fields.is_empty() { return }
+    let was_closed = !a.panel.is_visible()
+    if was_closed { a.show_search() }
+    if !(a.page is .Form(_)) { a.remember_page() }
+    a.open_field(Asking { plugin: plugin.clone(), form: form.clone(), was_closed })
+    a.panel.show()
+    // What is there already is easy to keep and easy to replace.
+    a.panel.select_query()
+}
+
+priv fn App.open_field(mut a: App, move asking: Asking) needs { Everything } {
+    let field = asking.field()
+    a.enter(.Form(asking))
+    if field.choices.is_empty() {
+        a.set_query(field.normal)
+        a.panel.select_query()
+    } else {
+        a.set_query("")
+        a.select("/${field.normal}")
+    }
+}
+
+/// The choices that match, or what is typed.
+pub fn field_rows(asking: Asking, query: str) -> Vec<Row> {
+    let field = asking.field()
+    if field.choices.is_empty() {
+        return [Row { plugin: "", item: cast.Item { id: "answer", title: field.title.clone(), subtitle: asking.form.title.clone(), icon: "character.cursor.ibeam" } }]
+    }
+    let rows: Vec<Row> = []
+    for choice in field.choices {
+        let points = cast.score(query, choice) ?? continue
+        rows.push(Row { plugin: "", item: cast.Item { id: choice.clone(), title: choice.clone(), icon: "circle", score: points } })
+    }
+    rows
+}
+
+/// Enter: on to the next field, or to the plugin.
+pub fn App.answer(mut a: App, asking: Asking) needs { Everything } {
+    let answer = a.panel.query()
+    if !asking.field().choices.is_empty() {
+        if a.list.selected >= a.list.rows.len() { return }
+        answer = a.list.rows[a.list.selected].item.id.clone()
+    }
+    let next = asking.clone()
+    next.answers.push(answer)
+    if next.answers.len() < next.form.fields.len() {
+        a.open_field(move next)
+        return
+    }
+    a.hide()
+    let answers = cast.Answers { id: next.form.id.clone(), answers: next.answers.clone() }
+    a.obey(next.plugin, a.ask(next.plugin, cast.ANSWERED, cast.packed(answers)))
+}

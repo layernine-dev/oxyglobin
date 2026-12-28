@@ -75,5 +75,33 @@ pub fn Canvas.text(mut c: Canvas, text: str, at: Spot, size: f64, align: Align, 
 /// An SF Symbol, an emoji or the path of a file, in the middle of `area`. A picture fills it. As `Item.icon`, but not from the web.
 pub fn Canvas.icon(mut c: Canvas, icon: str, area: Area, color: str) { c.shapes.push(.Icon { icon: icon.clone(), area, color: color.clone() }) }
 
+/// A turning wheel with `label` next to it, for an overlay while something takes its time. `turned` is for how many seconds
+/// it has been turning: add up `passed`.
+pub fn Canvas.wheel(mut c: Canvas, label: str, turned: f64) {
+    c.moves = true
+    let middle = Spot { x: c.height / 2.0 + 4.0, y: c.height / 2.0 }
+    let step = (turned * 12.0).to_i64()
+    for i in 0..12 {
+        let angle = i.to_f64() * std.f64.PI / 6.0
+        let (x, y) = (std.f64.sin(angle), -std.f64.cos(angle))
+        // The brightest one goes around, and the ones behind it fade.
+        let age = (step - i.to_i64()) % 12
+        let alpha = 100 - (if age < 0 { age + 12 } else { age }) * 7
+        let ends: Vec<Spot> = [Spot { x: middle.x + x * 5.0, y: middle.y + y * 5.0 }, Spot { x: middle.x + x * 9.0, y: middle.y + y * 9.0 }]
+        c.line(ends, 2.0, "#8E8E93${two_digits(alpha * 255 / 100)}")
+    }
+    c.text(label, Spot { x: c.height + 4.0, y: c.height / 2.0 - 10.0 }, 15.0, .Left, "")
+}
+
+/// How wide an overlay has to be for a `wheel` with this label.
+pub fn wheel_width(label: str) -> f64 { 76.0 + std.text.grapheme_count(label).to_f64() * 8.0 }
+
+/// In hexadecimal.
+priv fn two_digits(value: i64) -> str {
+    let digits = "0123456789ABCDEF"
+    let (high, low) = ((value / 16).to_u64(), (value % 16).to_u64())
+    "${digits[high..high + 1]}${digits[low..low + 1]}"
+}
+
 /// Whether `at` is in it, for a click.
 pub fn Area.has(a: Area, at: Spot) -> bool { at.x >= a.x && at.x < a.x + a.width && at.y >= a.y && at.y < a.y + a.height }

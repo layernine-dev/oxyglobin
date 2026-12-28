@@ -15,6 +15,8 @@ pub enum Page {
     Alias(Row)
     /// The choices for a setting of a plugin.
     Setting(Changeable)
+    /// Asks what a plugin wants to know.
+    Form(Asking)
     /// What a plugin draws itself.
     Canvas(Shown)
 }
@@ -213,6 +215,10 @@ pub fn App.go_inside(mut a: App) -> bool needs { Everything } {
 
 /// Enter on the settings page.
 pub fn App.change(mut a: App, row: Row) needs { Everything } {
+    if row.plugin.is_empty() && row.item.id.starts_with(SWITCH) {
+        a.switch_plugin(row)
+        return
+    }
     if a.open_setting(row) { return }
     if row.key() == toggle_row().key() { a.open_page(.Record(row.clone()), "") } else { a.open_page(.Actions(row.clone()), "") }
 }
@@ -235,6 +241,7 @@ pub fn App.page_placeholder(a: App) needs { Cocoa, cast.Mac } {
         .Record(_) => "Press the new shortcut"
         .Alias(_) => "Type a short name"
         .Setting(_) => "Find a choice"
+        .Form(asking) => asking.field().title
     }
     a.panel.set_placeholder(text)
 }
@@ -267,6 +274,7 @@ pub fn App.page_rows(mut a: App) -> Vec<Row> needs { Everything } {
             row.alias = query
             [row]
         }
+        .Form(asking) => field_rows(asking, query)
         .Setting(target) => {
             let rows: Vec<Row> = []
             for c in target.setting.choices {
@@ -297,6 +305,33 @@ priv fn action(id: str, title: str, icon: str) -> Row {
 
 /// What the ids of the rows for settings start with. The plugin and the setting follow.
 priv const SETTING: str = "setting "
+
+/// What the ids of the rows that turn a plugin on and off start with. Its name follows.
+priv const SWITCH: str = "plugin "
+
+/// One for each plugin, also for those that are off.
+priv fn App.switch_rows(a: App) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    for p in a.plugins { rows.push(switch_row(p.name, p.info.name, "On")) }
+    for o in a.choices.off { rows.push(switch_row(o.plugin, o.title, "Off")) }
+    rows
+}
+
+priv fn switch_row(plugin: str, title: str, state: str) -> Row {
+    let row = action("$SWITCH$plugin", "Plugin: $title", if state == "On" { "puzzlepiece.extension.fill" } else { "puzzlepiece.extension" })
+    row.item.subtitle = state.clone()
+    row
+}
+
+/// Turns a plugin on or off, and stays on the page. What the user chose for it is kept.
+priv fn App.switch_plugin(mut a: App, row: Row) needs { Everything } {
+    let title = row.item.title[8..].clone() // After "Plugin: ".
+    a.choices.switch(row.item.id[SWITCH.len()..].clone(), title)
+    if a.save_choices() { a.say(if row.item.subtitle == "On" { "$title is off" } else { "$title is on" }) }
+    let _ = a.refresh()
+    a.search()
+    a.select(row.key())
+}
 
 /// The settings of the plugin named `only`, or of all of them if that is empty.
 priv fn App.setting_rows(a: App, only: str) -> Vec<Row> {
@@ -349,6 +384,7 @@ priv fn App.settings_rows(mut a: App, query: str) -> Vec<Row> needs { Everything
     for p in a.plugins {
         for c in p.info.commands { known.push(Row { plugin: p.name.clone(), item: c.clone() }) }
     }
+    for row in a.switch_rows() { known.push(row.clone()) }
     let rows: Vec<Row> = []
     for i in 0..known.len() {
         let row = plain(known[i])
@@ -484,6 +520,10 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
             if !a.list.rows.is_empty() { hints.push(Hint { label: "Choose", caps: enter }) }
             hints.push(Hint { label: "Back", caps: esc })
         }
+        .Form(asking) => {
+            hints.push(Hint { label: if asking.answers.len() + 1 < asking.form.fields.len() { "Next" } else { "Done" }, caps: enter })
+            hints.push(Hint { label: "Cancel", caps: esc })
+        }
         .Canvas(_) => hints.push(Hint { label: "Back", caps: esc })
         .Alias(_) => {
             hints.push(Hint { label: "Save", caps: enter })
@@ -501,6 +541,7 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
         .Settings => "Settings"
         .Actions(target) => target.item.title.clone()
         .Setting(target) => target.setting.title.clone()
+        .Form(asking) => asking.form.title.clone()
         .Canvas(shown) => a.name_of(shown.plugin)
         .Record(_) => if a.note.is_empty() { NEEDS_MODIFIER.clone() } else { a.note.clone() }
         _ => a.note.clone()

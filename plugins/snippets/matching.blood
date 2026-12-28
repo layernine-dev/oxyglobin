@@ -1,0 +1,149 @@
+namespace snippets
+
+/// One way to find a snippet. A list of these is all that has to be looked at for each key.
+@derive(bind.Pack)
+pub struct Trigger {
+    text: str = ""
+    regex: str = ""
+    word: Word
+    follows_case: bool
+    apps: Vec<str>
+    not_apps: Vec<str>
+    /// Which snippet, by its `id`.
+    snippet: str
+}
+
+/// What was typed for a snippet.
+@derive(bind.Pack)
+pub struct Found {
+    snippet: str
+    /// All that has to go, which is the end of what was typed.
+    typed: str
+    /// The end of that, after the trigger. It comes back after the text.
+    suffix: str = ""
+    casing: Casing = .Same
+    /// What the groups of the regex got.
+    values: Vec<Value> = []
+}
+
+@derive(bind.Pack)
+pub struct Value { name: str, text: str }
+
+/// How the trigger was typed, if the text follows that.
+@derive(Copy, Eq, bind.Pack)
+pub enum Casing { Same, Capital, Upper }
+
+pub fn Book.triggers(b: Book) -> Vec<Trigger> {
+    let all: Vec<Trigger> = []
+    for s in b.snippets {
+        let one = Trigger { word: s.word, follows_case: s.follows_case, apps: s.apps.clone(), not_apps: s.not_apps.clone(), snippet: s.id.clone() }
+        for text in s.triggers {
+            let copy = one.clone()
+            copy.text = text.clone()
+            all.push(move copy)
+        }
+        if !s.regex.is_empty() {
+            one.regex = s.regex.clone()
+            all.push(move one)
+        }
+    }
+    all
+}
+
+/// The snippet that `text` ends with. The longest trigger wins, and then the first.
+pub fn find(all: Vec<Trigger>, text: str, app: str) -> Option<Found> {
+    let best: Option<Found> = .None
+    let length: u64 = 0
+    for t in all {
+        if !t.is_for(app) { continue }
+        let found = (if t.regex.is_empty() { t.look(text) } else { t.look_by_regex(text) }) ?? continue
+        if found.typed.len() <= length { continue }
+        length = found.typed.len()
+        best = .Some(found)
+    }
+    best
+}
+
+pub fn is_app(pattern: str, app: str) -> bool {
+    if pattern.ends_with("*") { app.starts_with(pattern[..pattern.len() - 1]) } else { pattern == app }
+}
+
+priv fn Trigger.is_for(t: Trigger, app: str) -> bool {
+    (t.apps.is_empty() || t.apps.any({ a => is_app(a, app) })) && !t.not_apps.any({ a => is_app(a, app) })
+}
+
+priv fn Trigger.look(t: Trigger, text: str) -> Option<Found> {
+    let end = text.len()
+    if t.word.right {
+        // The word is over with the key after it. Enter and Tab are no such keys, because they may have sent the text.
+        if text.is_empty() { return .None }
+        end = std.text.prev_grapheme(text, end)
+        if is_in_word(text[end..]) || text[end..] == "\n" || text[end..] == "\t" { return .None }
+    }
+    if end < t.text.len() || !text.is_char_boundary(end - t.text.len()) { return .None }
+    let start = end - t.text.len()
+    let typed = text[start..end]
+    let casing: Casing = .Same
+    if typed != t.text {
+        if !t.follows_case { return .None }
+        casing = casing_of(typed, t.text) ?? return .None
+    }
+    if t.word.left && start > 0 && is_in_word(text[std.text.prev_grapheme(text, start)..start]) { return .None }
+    .Some(Found { snippet: t.snippet.clone(), typed: text[start..].clone(), suffix: text[end..].clone(), casing })
+}
+
+/// How `typed` differs from `trigger`, if only in one of the usual ways.
+pub fn casing_of(typed: str, trigger: str) -> Option<Casing> {
+    let letters: u64 = 0
+    for c in trigger.chars() { if std.text.is_alphabetic(c) { letters += 1 } }
+    if letters > 1 && typed == trigger.upper() { return .Some(.Upper) }
+    if typed == capital(trigger) { .Some(.Capital) } else { .None }
+}
+
+/// `text` with its first letter in upper case. What comes before that stays, such as a colon.
+pub fn capital(text: str) -> str {
+    let out = ""
+    let is_done = false
+    for c in text.chars() {
+        let one = ""
+        std.text.push_char(mut one, c)
+        if !is_done && std.text.is_alphabetic(c) {
+            is_done = true
+            out.push(one.upper())
+        } else {
+            out.push(one)
+        }
+    }
+    out
+}
+
+pub fn Casing.of(c: Casing, text: str) -> str {
+    match c {
+        .Same => text.clone()
+        .Capital => capital(text)
+        .Upper => text.upper()
+    }
+}
+
+priv fn is_in_word(character: str) -> bool {
+    for c in character.chars() { if std.text.is_alphanumeric(c) || c == '_' { return true } }
+    false
+}
+
+/// The regex, for the end of a text. `.None` if it has a mistake.
+pub fn compiled(pattern: str) -> Option<regex.Matcher> {
+    try { .Some(regex.Matcher.compile("(?:$pattern)$$", regex.CompileOptions {})?) } catch { regex.Refused { .. } => .None }
+}
+
+priv fn Trigger.look_by_regex(t: Trigger, text: str) -> Option<Found> {
+    let matcher = compiled(t.regex) ?? return .None
+    let found = matcher.captures(text) ?? return .None
+    let all = found.get(0) ?? return .None
+    if all.lo == all.hi { return .None }
+    if t.word.left && all.lo > 0 && is_in_word(text[std.text.prev_grapheme(text, all.lo)..all.lo]) { return .None }
+    let values: Vec<Value> = []
+    let names = matcher.capture_names()
+    for i in 1..found.len() { values.push(Value { name: "$i", text: found.text(text, i) ?? "" }) }
+    for name in names { if found.name(name) is .Some(at) { values.push(Value { name: name.clone(), text: text[at.lo..at.hi].clone() }) } }
+    .Some(Found { snippet: t.snippet.clone(), typed: text[all.lo..all.hi].clone(), values })
+}

@@ -5,6 +5,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 BLOOD="$(scripts/blood.sh)" || exit 1
 export BLOOD_TOOLCHAIN=local
+# The packages of this very version of Blood. Not in the repository, because nothing pins it.
+"$BLOOD" pkg lock || exit 1
 "$BLOOD" check || exit 1
 logs="$(mktemp -d)"
 trap 'rm -r "$logs"' EXIT

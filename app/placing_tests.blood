@@ -1,0 +1,13 @@
+namespace oxyglobin
+
+priv fn text(what: str, way: cast.Way) -> cast.Placing { cast.Placing { content: .Text(what.clone()), way } }
+
+test "short lines are typed, and the rest is pasted" {
+    assert is_typed(text("hello", .Best)) && !is_typed(text("a\nb", .Best))
+    let long = ""
+    for _ in 0..10 { long.push("0123456789") }
+    assert !is_typed(text(long, .Best)) && is_typed(text(long, .Keys))
+    assert !is_typed(text("hello", .Paste))
+    assert is_typed(text("", .Paste)) // Nothing to paste.
+    assert !is_typed(cast.Placing { content: .File("/a") })
+}

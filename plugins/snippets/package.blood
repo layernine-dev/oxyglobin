@@ -1,0 +1,9 @@
+Package {
+    name: "snippets"
+    deps: [
+        Dep { name: "cast", source: .Path { path: "../../kit" }, allow_ffi: true }
+        Dep { name: "regex", source: .Blood }
+        Dep { name: "toml", source: .Blood }
+    ]
+    ffi: Ffi { symbols: ["plugin"] }
+}

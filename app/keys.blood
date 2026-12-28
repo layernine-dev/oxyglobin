@@ -5,7 +5,7 @@ namespace oxyglobin
 pub struct Keys { key: u32, modifiers: u32 }
 
 pub const CMD: u32 = 256
-priv const SHIFT: u32 = 512
+pub const SHIFT: u32 = 512
 pub const CTRL: u32 = 4096
 
 pub const ENTER: u32 = 36

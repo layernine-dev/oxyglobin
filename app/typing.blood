@@ -34,6 +34,17 @@ pub fn key_events(text: str) -> Vec<cast.Id> needs { Cocoa, cast.Mac } {
     events
 }
 
+/// Presses a key without modifiers this many times.
+pub fn press_key(key: u16, times: u64) needs { Cocoa, cast.Mac } {
+    for _ in 0..times {
+        for down in [true, false] {
+            let event = cast.Mac.autorelease(Cocoa.key_event(0, key, down) ?? return)
+            Cocoa.set_event_flags(event, 0) // Or it has the modifiers that are held now.
+            Cocoa.post_event(1, event)
+        }
+    }
+}
+
 /// Presses `⌘V` in the app that has the keyboard.
 pub fn press_paste() needs { Cocoa, cast.Mac } {
     for event in paste_events() { Cocoa.post_event(1, event) }

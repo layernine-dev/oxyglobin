@@ -1,6 +1,6 @@
 namespace clipboard
 
-/// Keeps the texts and pictures you copied, for as many days as the user wants. Enter pastes one into the app in front.
+/// Keeps the texts, pictures and files you copied, for as many days as the user wants. Enter pastes one into the app in front.
 /// `history.blood` has what is on disk.
 layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     fn info() -> cast.Info {
@@ -55,7 +55,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
         for i in 0..me.items.len() {
             let copied = me.items[me.items.len() - 1 - i].clone()
             age += 1
-            let text = if is_picture(copied.id) { copied.title.lower() } else { copied.id.lower() }
+            let text = if is_picture(copied.id) { copied.title.lower() } else { copied.id.lower() } // Of files, the paths.
             if !text.contains(wanted) { continue }
             copied.score = 1000 - age
             out.items.push(move copied)
@@ -78,6 +78,10 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
         }
         if is_picture(id) {
             if cast.copy_image(id) { out.paste = true } else { out.toast = "This picture is gone" }
+            return
+        }
+        if files_of(id) is .Some(paths) {
+            if cast.copy_files(paths) { out.paste = true } else { out.toast = if paths.len() == 1 { "This file is gone" } else { "One of these files is gone" } }
             return
         }
         cast.copy(id)
@@ -104,6 +108,19 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             out.image = id.clone()
             if png_size(bytes) is .Some(size) { out.details.push(cast.Detail { label: "Size", value: "${size.width} × ${size.height}" }) }
             out.details.push(cast.Detail { label: "File", value: cast.file_size(bytes.len()) })
+        } else if files_of(id) is .Some(paths) {
+            if paths.len() == 1 && shows_itself(paths[0]) { out.image = paths[0].clone() } else { out.text = std.text.join(paths, "\n") }
+            if paths.len() > 1 { out.details.push(cast.Detail { label: "Files", value: "${paths.len()}" }) }
+            let bytes: u64 = 0
+            for path in paths {
+                let stat = std.sys.Fs.stat(path) ?? {
+                    out.details.push(cast.Detail { label: "Gone", value: name_of(path) })
+                    continue
+                }
+                // What is in a folder would take long to count.
+                if stat.kind == .File { bytes += stat.len }
+            }
+            if bytes > 0 { out.details.push(cast.Detail { label: "Size", value: cast.file_size(bytes) }) }
         } else {
             out.text = id.clone()
             out.details.push(cast.Detail { label: "Characters", value: "${count(id)}" })
@@ -124,6 +141,12 @@ priv fn remember(mut me: cast.Memory) needs { cast.Mac, std.sys.Fs, std.sys.Env,
     let count = "${cast.clipboard_count()}"
     if (me.vars.lookup("count") ?? "") == count { return }
     me.vars.insert("count", count)
+    if cast.is_put_back() { return }
+    let files = cast.clipboard_files()
+    if !files.is_empty() {
+        add_files(mut me, files)
+        return
+    }
     let text = cast.clipboard() ?? ""
     // Office apps add a picture to text, and browsers add a link to a picture.
     if text.trim().is_empty() || text.starts_with("http") {
@@ -138,6 +161,29 @@ priv fn remember(mut me: cast.Memory) needs { cast.Mac, std.sys.Fs, std.sys.Env,
 pub fn add_text(mut me: cast.Memory, text: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
     if text.trim().is_empty() || text.len() > 100_000 { return }
     add(mut me, cast.Item { id: text.clone(), title: first_line(text), icon: "doc.on.clipboard" })
+}
+
+/// Only where the files are. They are not copied, as in the Finder.
+pub fn add_files(mut me: cast.Memory, paths: Vec<str>) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if paths.is_empty() || paths.len() > 1000 { return }
+    let title = if paths.len() == 1 { name_of(paths[0]) } else { "${paths.len()} files: ${std.text.join([name_of(p) for p in paths[..std.num.min(paths.len(), 5)]], ", ")}" }
+    add(mut me, cast.Item { id: "$FILES${std.text.join(paths, "\0")}", title, icon: paths[0].clone() })
+}
+
+/// What the id of copied files starts with. No text that is copied has this, because it can have no NUL.
+priv const FILES: str = "\0files\0"
+
+/// The paths, if this is the id of files.
+pub fn files_of(id: str) -> Option<Vec<str>> { if id.starts_with(FILES) { .Some([p.clone() for p in id[FILES.len()..].clone().split("\0")]) } else { .None } }
+
+priv fn name_of(path: str) -> str {
+    let clean = if path.ends_with("/") { path[..path.len() - 1] } else { path }
+    clean[(clean.rfind("/") ?? return clean.clone()) + 1..].clone()
+}
+
+priv fn shows_itself(path: str) -> bool {
+    let name = path.lower()
+    [".png", ".jpg", ".jpeg", ".gif", ".heic", ".webp", ".tiff"].any({ e => name.ends_with(e) })
 }
 
 pub fn add_picture(mut me: cast.Memory, png: [u8]) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {

@@ -1,0 +1,118 @@
+namespace oxyglobin
+
+/// What is known about the cursor in the app in front. Never on disk.
+pub struct Cursor {
+    /// The end of what is before it.
+    text: str = ""
+    /// Goes up whenever the user may have moved it.
+    moment: u64 = 0
+    /// The process that has the keyboard.
+    app: i32 = 0
+}
+
+/// Where the cursor was, under the name that a plugin gave it.
+pub struct Mark { plugin: str, name: str, moment: u64, app: i32 }
+
+/// What a key does to the text before the cursor.
+@derive(Eq)
+pub enum Stroke {
+    Text(str)
+    Delete
+    /// The cursor is somewhere else now, or nobody knows where.
+    Elsewhere
+    /// The first half of an "é". The text comes with the next key.
+    Nothing
+}
+
+/// How many characters are remembered.
+priv const MOST_TYPED: u64 = 200
+
+/// How many marks. A plugin that never uses its own must not fill the memory.
+priv const MOST_MARKS: u64 = 50
+
+/// `text` is what the key makes, and `flags` are those of its `CGEvent`.
+pub fn stroke_of(key: u32, flags: u64, text: str) -> Stroke {
+    let held = modifiers_of(flags)
+    if held & (CMD | CTRL) != 0 { return .Elsewhere }
+    if key == DELETE { return if held == 0 || held == SHIFT { .Delete } else { .Elsewhere } }
+    if key == ENTER || key == KEYPAD_ENTER { return .Text("\n") }
+    if key == TAB { return .Text("\t") }
+    for c in text.chars() {
+        let code = c
+        // Control characters, and the arrows and function keys of AppKit.
+        if code < 32 || code == 127 || (code >= 0xF700 && code <= 0xF8FF) { return .Elsewhere }
+    }
+    if text.is_empty() { .Nothing } else { .Text(text.clone()) }
+}
+
+/// True if something was added to the text.
+pub fn Cursor.take(mut c: Cursor, stroke: Stroke) -> bool {
+    c.moment += 1
+    match stroke {
+        .Text(text) => {
+            c.text.push(text)
+            let extra = std.text.grapheme_count(c.text)
+            while extra > MOST_TYPED {
+                c.text = c.text[std.text.next_grapheme(c.text, 0)..].clone()
+                extra -= 1
+            }
+            return true
+        }
+        .Delete => { if !c.text.is_empty() { c.text = c.text[..std.text.prev_grapheme(c.text, c.text.len())].clone() } }
+        .Elsewhere => c.text = ""
+        .Nothing => {}
+    }
+    false
+}
+
+/// Notices that another app has the keyboard.
+pub fn Cursor.look_at(mut c: Cursor, app: i32) {
+    if c.app == app { return }
+    c.app = app
+    let _ = c.take(.Elsewhere)
+}
+
+/// The app that has the keyboard, also while the panel is open.
+pub fn front_app() -> Option<cast.Id> needs { Cocoa, cast.Mac } { Cocoa.menu_bar_owner(cast.Mac.shared_workspace(cast.Mac.ns_workspace())) }
+
+pub fn App.look_at_front(mut a: App) needs { Cocoa, cast.Mac } {
+    let front = front_app()
+    a.cursor.look_at(if front is .Some(app) { Cocoa.process_of(app) } else { 0 })
+}
+
+/// The cursor may be somewhere else now.
+pub fn App.lose_cursor(mut a: App) { let _ = a.cursor.take(.Elsewhere) }
+
+/// The panel was closed or a shortcut was pressed. The tap may tell about that key only later, and it was not for the app in front.
+pub fn App.skip_last_key(mut a: App) needs { std.sys.Clock } { a.quiet_until = std.sys.Clock.now() + 60_000_000 }
+
+/// A key was pressed in any app.
+pub fn App.note_key(mut a: App, event: cast.Id) needs { Everything } {
+    if a.panel.is_visible() || a.popup.is_some() || std.sys.Clock.now() < a.quiet_until { return }
+    a.look_at_front()
+    if Cocoa.is_secure_input() {
+        a.lose_cursor()
+        return
+    }
+    let text = if Cocoa.event_from(Cocoa.ns_event(), event) is .Some(key) && Cocoa.typed(key) is .Some(typed) { cast.text_of(typed) } else { "" }
+    let is_text = a.cursor.take(stroke_of(Cocoa.event_field(event, 9).to_u32(), Cocoa.event_flags(event), text))
+    if !is_text || a.listeners.is_empty() { return }
+    let what = cast.packed(cast.Typing { text: a.cursor.text.clone(), app: cast.front_app() })
+    for plugin in a.listeners.clone() { a.obey_unasked(plugin, a.ask(plugin, cast.TYPED, what)) }
+}
+
+pub fn App.mark(mut a: App, plugin: str, name: str) needs { Cocoa, cast.Mac } {
+    a.look_at_front()
+    a.marks.retain { m => m.plugin != plugin || m.name != name }
+    if a.marks.len() >= MOST_MARKS { a.marks = a.marks[1..].to_vec() }
+    a.marks.push(Mark { plugin: plugin.clone(), name: name.clone(), moment: a.cursor.moment, app: a.cursor.app })
+}
+
+/// Whether the cursor is still where the plugin marked it. Each mark is good for one time.
+pub fn App.is_at_mark(mut a: App, plugin: str, name: str) -> bool needs { Cocoa, cast.Mac } {
+    a.look_at_front()
+    let at = a.marks.find_index({ m => m.plugin == plugin && m.name == name }) ?? return false
+    let is_there = a.marks[at].moment == a.cursor.moment && a.marks[at].app == a.cursor.app
+    a.marks.retain { m => m.plugin != plugin || m.name != name }
+    is_there
+}

@@ -208,3 +208,49 @@ test "a plugin that knows nothing of the menu bar has nothing there" {
         assert (asked<Reply>(state, RUN, "size") ?? Reply {}).popup is .Keep
     }
 }
+
+/// Runs a job for a word that is typed, and puts what it says in place of the word. Asks for a name when it is run.
+layer Clerk: Plugin {
+    fn info() -> Info { Info { name: "Clerk" } }
+    fn run(mut me: Memory, id: str, mut out: Reply) { out.ask = .Some(Form { id: "who", title: "Hello", fields: [Field { title: "Name" }] }) }
+    fn answered(mut me: Memory, id: str, answers: Vec<str>, mut out: Reply) { out.toast = "$id ${answers[0]}" }
+    fn listens(mut me: Memory) -> bool { true }
+    fn typed(mut me: Memory, what: Typing, mut out: Reply) {
+        if !what.text.ends_with("!now") || what.app != "app" { return }
+        out.mark = "word"
+        out.jobs.push(Job { id: "date", path: "/bin/date" })
+    }
+    fn finished(mut me: Memory, id: str, got: Finished, mut out: Reply) {
+        if got.is_ok() { out.place = .Some(Placing { content: .Text(got.output.clone()), at: "word", erase: 4 }) } else { out.toast = "$id failed" }
+    }
+}
+
+test "what is typed starts a job, and its output goes back" {
+    provide { Clerk } {
+        let state = started(Known {})
+        assert asked<bool>(state, LISTENS, "") ?? false
+        let other = asked<Reply>(state, TYPED, packed(Typing { text: "a", app: "app" })) ?? Reply {}
+        assert other.jobs.is_empty() && other.then == .Stay
+        let reply = asked<Reply>(state, TYPED, packed(Typing { text: "it is !now", app: "app" })) ?? Reply {}
+        assert reply.mark == "word" && reply.jobs[0].path == "/bin/date" && reply.jobs[0].seconds == 10.0
+        let good = Finished { ending: .Exit(0), output: "noon" }
+        let done = asked<Reply>(state, FINISHED, packed(Ended { id: "date", got: good })) ?? Reply {}
+        let .Some(placing) = done.place else { assert false; return }
+        assert placing.erase == 4 && placing.at == "word" && placing.way == .Best && done.then == .Stay
+        let bad = asked<Reply>(state, FINISHED, packed(Ended { id: "date", got: Finished { ending: .Exit(1) } })) ?? Reply {}
+        assert bad.place is .None && bad.toast == "date failed"
+    }
+}
+
+test "a form is asked for and answered" {
+    provide { Clerk } {
+        let state = started(Known {})
+        let .Some(form) = (asked<Reply>(state, RUN, "") ?? Reply {}).ask else { assert false; return }
+        let reply = asked<Reply>(state, ANSWERED, packed(Answers { id: form.id.clone(), answers: ["Ada"] })) ?? Reply {}
+        assert reply.toast == "who Ada" && reply.then == .Hide
+    }
+}
+
+test "nobody hears what is typed without asking for it" {
+    provide { Finder } { assert !(asked<bool>(started(Known {}), LISTENS, "") ?? true) }
+}

@@ -1,0 +1,202 @@
+namespace oxyglobin
+
+/// What comes next while things are put where the cursor is.
+@derive(Copy, Eq)
+pub enum Step {
+    Idle
+    /// Take the first one that waits.
+    Begin
+    /// Press `⌘V`.
+    Press
+    /// Move the cursor back.
+    Back
+    /// Give the clipboard back.
+    Restore
+}
+
+/// Puts one thing after the other where the cursor is.
+pub struct Placer {
+    waiting: Vec<cast.Placing> = []
+    step: Step = .Idle
+    due: u64 = 0
+    back: u64 = 0
+    /// What was on the clipboard before: an array of items, which we own.
+    saved: Option<cast.Id> = .None
+    /// `cast.clipboard_count` after we put something there. If it is another one now, the user has copied something.
+    count: i64 = 0
+}
+
+/// Longer texts are pasted, because some apps lose keys that come too fast.
+priv const MOST_KEYS: u64 = 80
+
+/// Nanoseconds. A clipboard that is shared with another computer needs a moment to get there, and the app there reads it late.
+priv const BEFORE_PASTE: u64 = 100_000_000
+priv const AFTER_PASTE: u64 = 200_000_000
+priv const BEFORE_RESTORE: u64 = 1_500_000_000
+
+priv const LEFT_KEY: u16 = 123
+priv const DELETE_KEY: u16 = 51
+
+pub fn is_typed(p: cast.Placing) -> bool {
+    let .Text(text) = p.content else { return false }
+    match p.way {
+        .Keys => true
+        .Paste => text.is_empty()
+        .Best => !text.contains("\n") && !text.contains("\t") && std.text.grapheme_count(text) <= MOST_KEYS
+    }
+}
+
+/// Closes the panel, and puts `p` where the cursor is, unless the user went on in the meantime.
+pub fn App.place_at_cursor(mut a: App, plugin: str, p: cast.Placing, is_asked: bool) needs { Everything } {
+    let is_here = p.at.is_empty() || a.is_at_mark(plugin, p.at)
+    if !is_here || (!is_asked && a.panel.is_visible()) {
+        a.say("Not inserted, because you went on")
+        return
+    }
+    let wait: u64 = 20_000_000
+    if a.panel.is_visible() || is_asked {
+        a.hide()
+        // The other app needs a moment to get the keyboard back.
+        wait = if give_back_focus() { 300_000_000 } else { 100_000_000 }
+    }
+    if !may_type(!a.has_asked_to_type) {
+        a.has_asked_to_type = true
+        if p.content is .Text(text) && text.is_empty() { return }
+        a.say(if put_on_clipboard(p, false, "") { "Copied. To have it inserted for you, allow Oxyglobin under Accessibility" } else { GONE })
+        return
+    }
+    // What we do now does not count as the user going on.
+    a.placer.waiting.push(p.clone())
+    if a.placer.step == .Idle || a.placer.step == .Restore { a.next_step(.Begin, wait) }
+}
+
+priv const GONE: str = "This file is gone"
+
+priv fn App.next_step(mut a: App, step: Step, wait: u64) needs { Cocoa, std.sys.Clock } {
+    a.placer.step = step
+    a.placer.due = std.sys.Clock.now() + wait
+    a.wake(wait.to_f64() / 1_000_000_000.0)
+}
+
+/// Does what is due.
+pub fn App.go_on_placing(mut a: App, now: u64) needs { Everything } {
+    if a.placer.step == .Idle || now < a.placer.due { return }
+    match a.placer.step {
+        .Begin => a.begin_placing()
+        .Press => {
+            press_paste()
+            a.next_step(.Back, AFTER_PASTE)
+        }
+        .Back => {
+            press_key(LEFT_KEY, a.placer.back)
+            a.end_placing()
+        }
+        .Restore => a.give_back_clipboard()
+        .Idle => {}
+    }
+}
+
+priv fn App.begin_placing(mut a: App) needs { Everything } {
+    let p = a.placer.waiting.remove(0) catch {
+        std.NotFound { .. } => {
+            a.end_placing()
+            return
+        }
+    }
+    if is_typed(p) {
+        press_key(DELETE_KEY, p.erase)
+        if p.content is .Text(text) { type_text(text) }
+        press_key(LEFT_KEY, p.back)
+        a.end_placing()
+        return
+    }
+    // The user may have copied something since the last one.
+    if a.placer.saved is .Some(old) && cast.clipboard_count() != a.placer.count {
+        cast.Mac.release(old)
+        a.placer.saved = .None
+    }
+    if a.placer.saved.is_none() { a.placer.saved = .Some(clipboard_now()) }
+    if !put_on_clipboard(p, true, cast.front_app()) {
+        a.placer.count = cast.clipboard_count()
+        a.say(GONE)
+        a.end_placing()
+        return
+    }
+    a.placer.count = cast.clipboard_count()
+    a.placer.back = p.back
+    press_key(DELETE_KEY, p.erase)
+    a.next_step(.Press, BEFORE_PASTE)
+}
+
+priv fn App.end_placing(mut a: App) needs { Everything } {
+    if !a.placer.waiting.is_empty() {
+        a.next_step(.Begin, AFTER_PASTE)
+    } else if a.placer.saved.is_some() {
+        a.next_step(.Restore, BEFORE_RESTORE)
+    } else {
+        a.placer.step = .Idle
+    }
+}
+
+priv fn App.give_back_clipboard(mut a: App) needs { Cocoa, cast.Mac } {
+    a.placer.step = .Idle
+    let .Some(saved) = a.placer.saved else { return }
+    a.placer.saved = .None
+    if cast.clipboard_count() == a.placer.count { restore_clipboard(saved) }
+    cast.Mac.release(saved)
+}
+
+/// Copies of all that is on the clipboard. The caller owns the array. The items themselves are gone with the next copy.
+pub fn clipboard_now() -> cast.Id needs { Cocoa, cast.Mac } {
+    let all = make(cast.Mac.ns_array())
+    let items = cast.Mac.board_items(cast.Mac.general_pasteboard(cast.Mac.ns_pasteboard())) ?? return all
+    for i in 0..Cocoa.count(items) {
+        let item = Cocoa.at(items, i)
+        let copy = cast.Mac.autorelease(make(cast.Mac.ns_pasteboard_item()))
+        let kinds = cast.Mac.types(item) ?? continue
+        for k in 0..Cocoa.count(kinds) {
+            let kind = Cocoa.at(kinds, k)
+            if cast.Mac.get_data(item, kind) is .Some(data) { let _ = cast.Mac.put_data(copy, data, kind) }
+        }
+        cast.Mac.add_object(all, copy)
+    }
+    all
+}
+
+/// Puts back what `clipboard_now` gave, with a sign that it is nothing new.
+pub fn restore_clipboard(items: cast.Id) needs { Cocoa, cast.Mac } {
+    let board = cast.Mac.general_pasteboard(cast.Mac.ns_pasteboard())
+    let _ = cast.Mac.clear_contents(board)
+    if Cocoa.count(items) == 0 { return }
+    let _ = cast.Mac.put_string(Cocoa.at(items, 0), cast.ns(""), cast.ns(cast.PUT_BACK))
+    let _ = cast.Mac.put_objects(board, items)
+}
+
+/// What a `Placing` is on the clipboard, for the app `target`. False if its file is gone. With `for_a_moment`, clipboard
+/// histories leave it alone.
+pub fn put_on_clipboard(p: cast.Placing, for_a_moment: bool, target: str) -> bool needs { cast.Mac } {
+    let item = match p.content {
+        .Text(text) => {
+            let made = cast.Mac.autorelease(cast.Mac.init(cast.Mac.alloc(cast.Mac.ns_pasteboard_item())))
+            let _ = cast.Mac.put_string(made, cast.ns(text), cast.ns("public.utf8-plain-text"))
+            made
+        }
+        .Picture(path) => if target == "com.apple.MobileSMS" {
+            cast.file_item(path, false) ?? return false // It takes no pictures without a file.
+        } else {
+            let png = cast.Mac.file_data(cast.Mac.ns_data(), cast.ns(path)) ?? return false
+            let made = cast.Mac.autorelease(cast.Mac.init(cast.Mac.alloc(cast.Mac.ns_pasteboard_item())))
+            let _ = cast.Mac.put_data(made, png, cast.ns("public.png"))
+            made
+        }
+        .File(path) => cast.file_item(path, true) ?? return false
+    }
+    // http://nspasteboard.org
+    if for_a_moment { let _ = cast.Mac.put_string(item, cast.ns(""), cast.ns("org.nspasteboard.TransientType")) }
+    if p.is_private { let _ = cast.Mac.put_string(item, cast.ns(""), cast.ns("org.nspasteboard.ConcealedType")) }
+    let all = cast.Mac.array(cast.Mac.ns_array())
+    cast.Mac.add_object(all, item)
+    let board = cast.Mac.general_pasteboard(cast.Mac.ns_pasteboard())
+    let _ = cast.Mac.clear_contents(board)
+    cast.Mac.put_objects(board, all)
+}

@@ -28,6 +28,7 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 mise install
 BLOOD="$(scripts/blood.sh)"
 export BLOOD_TOOLCHAIN=local
+"$BLOOD" pkg lock # The packages of this very version of Blood.
 SPARKLE_DIR="$(mise where github:sparkle-project/Sparkle)"
 
 if [[ -z "${SIGN_IDENTITY:-}" ]]; then

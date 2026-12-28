@@ -62,3 +62,27 @@ test "a picture that is gone is not pasted" {
         assert !out.paste && out.toast == "This picture is gone"
     }
 }
+
+test "copied files are listed by name, found by path and kept" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
+        let me = cast.Memory { pins: .Some([]) }
+        me.settings.insert("keep", "7")
+        add_files(mut me, ["/tmp/work/a.pdf"])
+        add_files(mut me, ["/tmp/work/a.pdf", "/tmp/work/folder/"])
+        let found = cast.Reply {}
+        cast.Plugin.search(mut me, "cb tmp/work", mut found)
+        assert found.items.len() == 2 && found.items[0].title == "2 files: a.pdf, folder" && found.items[1].title == "a.pdf"
+        assert found.items[1].icon == "/tmp/work/a.pdf"
+        let again = cast.Memory { pins: .Some([]) }
+        again.settings.insert("keep", "7")
+        load(mut again)
+        assert again.items.len() == 2 && files_of(again.items[1].id) == .Some(["/tmp/work/a.pdf", "/tmp/work/folder/"])
+        assert files_of("a.pdf").is_none()
+        let gone = cast.Reply {}
+        cast.Plugin.run(mut me, me.items[0].id.clone(), mut gone)
+        assert !gone.paste && gone.toast == "This file is gone"
+        let shown = cast.Preview {}
+        cast.Plugin.preview(mut me, me.items[1].id.clone(), mut shown)
+        assert shown.text == "/tmp/work/a.pdf\n/tmp/work/folder/" && shown.details[0].value == "2"
+    }
+}

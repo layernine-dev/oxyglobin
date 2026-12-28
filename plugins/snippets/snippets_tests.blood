@@ -1,0 +1,164 @@
+namespace snippets
+
+priv const ALL: str = r#"
+[[snippet]]
+trigger = ":hi"
+text = "Hello"
+
+[[snippet]]
+trigger = ":hint"
+text = "Longer {{cursor}} wins"
+word = "both"
+case = true
+
+[[snippet]]
+regex = ":add (?P<a>\\d+) (?P<b>\\d+);"
+label = "Add"
+shell = 'expr "$a" + "$b"'
+
+[[snippet]]
+trigger = ":who"
+text = "{{name}} on {{day}}, {{other}}"
+vars = [{ name = "day", date = "%Y" }, { name = "name", ask = "Name" }]
+apps = ["com.apple.*"]
+
+[[snippet]]
+trigger = ":pw"
+text = "secret"
+private = true
+
+[[snippet]]
+label = "Louder"
+script = ["~/bin/louder", "--by", "{{1}}"]
+
+[[app]]
+app = "remote"
+insert = "paste"
+"#
+
+priv fn file(name: str, text: str) -> cast.Memory needs { std.sys.Fs, std.sys.Env } {
+    std.sys.Fs.make_dir_all(folder()) ?? ()
+    std.sys.write_text("${folder()}/$name", text) ?? ()
+    let me = cast.Memory {}
+    let _ = read_again(mut me)
+    me
+}
+
+priv fn typed(mut me: cast.Memory, text: str, app: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply { then: .Stay }
+    cast.Plugin.typed(mut me, cast.Typing { text: text.clone(), app: app.clone() }, mut out)
+    out
+}
+
+priv fn placed(reply: cast.Reply) -> (str, u64, u64) {
+    let .Some(p) = reply.place else { return ("nothing", 0, 0) }
+    let .Text(text) = p.content else { return ("no text", 0, 0) }
+    (text.clone(), p.erase, p.back)
+}
+
+test "a trigger is replaced, and the longest one wins" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", ALL)
+        assert book_of(me).problems.is_empty() && cast.Plugin.listens(mut me)
+        assert placed(typed(mut me, "x:hi", "app")) == ("Hello", 3, 0)
+        assert typed(mut me, "x:h", "app").place.is_none()
+        assert typed(mut me, "x:HI", "app").place.is_none()
+        let reply = typed(mut me, "say :hint.", "app")
+        assert placed(reply) == ("Longer  wins.", 6, 6)
+        assert !reply.mark.is_empty() && reply.place is .Some(p) && p.at == reply.mark
+    }
+}
+
+test "words and upper case are respected" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", ALL)
+        assert typed(mut me, "a:hint ", "app").place.is_none() // Not the beginning of a word.
+        assert typed(mut me, " :hints", "app").place.is_none()
+        assert typed(mut me, " :hint\n", "app").place.is_none() // It may have been sent.
+        assert placed(typed(mut me, ":HINT ", "app")) == ("LONGER  WINS ", 6, 6)
+        assert placed(typed(mut me, ":Hint ", "app")) == ("Longer  wins ", 6, 6)
+        assert casing_of("Alh", "alh") == .Some(.Capital) && casing_of("aLh", "alh").is_none()
+        assert capital(":élan") == ":Élan"
+    }
+}
+
+test "a regex gives its groups to the shell as variables" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", ALL)
+        let reply = typed(mut me, "so :add 2 40;", "app")
+        assert reply.place.is_none() && reply.jobs.len() == 1 && reply.again > 0.0
+        assert reply.jobs[0].path == "/bin/sh" && reply.jobs[0].arguments[1] == "expr \"$$a\" + \"$$b\""
+        assert reply.jobs[0].variables == [cast.Variable { name: "a", value: "2" }, cast.Variable { name: "b", value: "40" }]
+        let done = cast.Reply { then: .Stay }
+        cast.Plugin.finished(mut me, reply.jobs[0].id, cast.Finished { ending: .Exit(0), output: "42\n" }, mut done)
+        assert placed(done) == ("42", 10, 0) && done.place is .Some(p) && p.at == reply.mark
+        assert done.overlay is .Hide && runs_of(me).is_empty()
+    }
+}
+
+test "a command that fails leaves everything as it is, and says why" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", ALL)
+        let reply = typed(mut me, ":add 2 40;", "app")
+        let done = cast.Reply { then: .Stay }
+        cast.Plugin.finished(mut me, reply.jobs[0].id, cast.Finished { ending: .Exit(2), errors: "one\nno such thing\n" }, mut done)
+        assert done.place.is_none() && done.toast == "Add failed: no such thing" && runs_of(me).is_empty()
+    }
+}
+
+test "the user is asked first, and only in the right app" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", ALL)
+        assert typed(mut me, ":who", "org.other").ask.is_none()
+        let reply = typed(mut me, ":who", "com.apple.TextEdit")
+        let .Some(form) = reply.ask else { assert false; return }
+        assert form.fields.len() == 1 && form.fields[0].title == "Name" && !reply.mark.is_empty()
+        let out = cast.Reply {}
+        cast.Plugin.answered(mut me, form.id, ["{{day}}"], mut out)
+        let (text, erase, _) = placed(out)
+        // What the user says is not filled in again, and unknown names stay.
+        assert text.starts_with("{{day}} on 20") && text.ends_with(", {{other}}") && erase == 4
+    }
+}
+
+test "a private snippet is marked, and never shown" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", ALL)
+        let reply = typed(mut me, ":pw", "remote")
+        assert reply.place is .Some(p) && p.is_private && p.way == .Paste
+        let rows = cast.Reply {}
+        cast.Plugin.search(mut me, "sn ", mut rows)
+        assert rows.items.len() == 6
+        for row in rows.items { assert !row.title.contains("secret") && !row.subtitle.contains("secret") }
+        let none = cast.Reply {}
+        cast.Plugin.search(mut me, "sn secret", mut none)
+        assert none.items.is_empty()
+        let shown = cast.Preview {}
+        cast.Plugin.preview(mut me, "snippet a/:pw", mut shown)
+        assert shown.text == "Private"
+    }
+}
+
+test "a snippet without a text only does something" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("a.toml", ALL)
+        let reply = cast.Reply {}
+        cast.Plugin.run(mut me, "snippet a/Louder", mut reply)
+        assert reply.jobs.len() == 1 && reply.jobs[0].path.ends_with("/bin/louder") && reply.jobs[0].arguments[0] == "--by"
+        let done = cast.Reply { then: .Stay }
+        cast.Plugin.finished(mut me, reply.jobs[0].id, cast.Finished { ending: .Exit(0) }, mut done)
+        assert done.place.is_none() && done.toast == ""
+    }
+}
+
+test "mistakes are named, and leave the other snippets alone" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
+        let me = file("bad.toml", "[[snippet]]\ntrigger = \":a\"\ntext = \"a\"\n[[snippet]]\ntriger = \":b\"\ntext = \"b\"\n[[snippet]]\nregex = \"(\"\ntext = \"\"\n")
+        let book = book_of(me)
+        assert book.snippets.len() == 1 && book.problems.len() == 3
+        assert book.problems[0] == "bad.toml, snippet 2: “triger” is not known here"
+        let _ = file("broken.toml", "[[snippet]\n")
+        assert read_book().snippets.len() == 1 && read_book().problems.len() == 4
+        assert !is_name("PATH") && !is_name("1") && is_name("day_2")
+    }
+}

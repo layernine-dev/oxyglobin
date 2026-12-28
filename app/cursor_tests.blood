@@ -1,0 +1,42 @@
+namespace oxyglobin
+
+priv const SHIFT_HELD: u64 = 0x20000
+
+priv fn type_all(mut c: Cursor, text: str) {
+    for one in text.chars() {
+        let key = ""
+        std.text.push_char(mut key, one)
+        let _ = c.take(stroke_of(0, 0, key))
+    }
+}
+
+test "keys make text, delete it, or lose the place" {
+    assert stroke_of(0, 0, "a") == .Text("a") && stroke_of(0, SHIFT_HELD, "A") == .Text("A")
+    assert stroke_of(37, 0x80000, "@") == .Text("@") // Option.
+    assert stroke_of(ENTER, 0, "\r") == .Text("\n") && stroke_of(TAB, 0, "\t") == .Text("\t")
+    assert stroke_of(DELETE, 0, "\x7F") == .Delete && stroke_of(DELETE, 0x80000, "\x7F") == .Elsewhere
+    assert stroke_of(9, 0x100000, "v") == .Elsewhere && stroke_of(0, 0x40000, "a") == .Elsewhere
+    assert stroke_of(123, 0, "\u{F702}") == .Elsewhere && stroke_of(ESCAPE, 0, "\x1B") == .Elsewhere
+    assert stroke_of(33, 0, "") == .Nothing
+}
+
+test "the text before the cursor follows the keys" {
+    let c = Cursor {}
+    c.look_at(1)
+    type_all(mut c, "a :ü")
+    assert c.text == "a :ü"
+    let before = c.moment
+    assert !c.take(.Delete) && c.text == "a :" && c.moment > before
+    assert !c.take(.Nothing) && c.text == "a :"
+    c.look_at(1)
+    assert c.text == "a :"
+    c.look_at(2)
+    assert c.text == ""
+    assert !c.take(.Delete)
+}
+
+test "only the last 200 characters are kept" {
+    let c = Cursor {}
+    for _ in 0..150 { type_all(mut c, "éa") }
+    assert std.text.grapheme_count(c.text) == 200 && c.text.ends_with("éa")
+}

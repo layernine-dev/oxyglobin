@@ -1,0 +1,7 @@
+namespace oxyglobin
+
+test "programs of the user are found before those of macOS" {
+    assert search_path("/home", "/usr/bin:/bin:/opt/homebrew/bin")
+        == "/home/.local/bin:/opt/homebrew/bin:/usr/local/bin:/home/.local/share/mise/shims:/usr/bin:/bin"
+    assert search_path("/home", "").ends_with(":/usr/bin:/bin:/usr/sbin:/sbin")
+}

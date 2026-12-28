@@ -1,0 +1,232 @@
+namespace snippets
+
+/// A snippet on its way into the app: it may have to ask something or to wait for commands first.
+@derive(bind.Pack)
+pub struct Run {
+    number: u64
+    snippet: Snippet
+    /// Empty if it was picked in the panel.
+    typed: str = ""
+    suffix: str = ""
+    casing: Casing = .Same
+    /// What is known by now.
+    values: Vec<Value> = []
+    /// Since when it waits for a command, in nanoseconds. 0 is not.
+    since: u64 = 0
+}
+
+/// Under this name a run has its own output.
+priv const BODY: str = "."
+
+/// How long a command may take before the user sees that it works.
+pub const PATIENCE: f64 = 0.4
+
+pub fn runs_of(me: cast.Memory) -> Vec<Run> { me.kept<Vec<Run>>("runs") ?? [] }
+
+priv fn save_run(mut me: cast.Memory, run: Run) {
+    let runs = runs_of(me)
+    runs.retain { r => r.number != run.number }
+    runs.push(run.clone())
+    me.keep("runs", runs)
+}
+
+pub fn drop_run(mut me: cast.Memory, number: u64) {
+    let runs = runs_of(me)
+    runs.retain { r => r.number != number }
+    me.keep("runs", runs)
+}
+
+/// Starts a snippet where the cursor is now.
+pub fn begin(mut me: cast.Memory, snippet: Snippet, found: Option<Found>, mut out: cast.Reply) needs { cast.Mac, std.sys.Clock, std.sys.Env } {
+    let number = (me.kept<u64>("number") ?? 0) + 1
+    me.keep("number", number)
+    let run = Run { number, snippet: snippet.clone() }
+    if found is .Some(f) {
+        run.typed = f.typed.clone()
+        run.suffix = f.suffix.clone()
+        run.casing = f.casing
+        run.values = f.values.clone()
+    }
+    out.mark = "$number"
+    go_on(mut me, move run, mut out)
+}
+
+/// Does what can be done now. What has to wait is kept until the answer is here.
+pub fn go_on(mut me: cast.Memory, move run: Run, mut out: cast.Reply) needs { cast.Mac, std.sys.Clock, std.sys.Env } {
+    run.since = 0
+    // First what the user is asked, so that nobody waits for a command before that.
+    let fields: Vec<cast.Field> = [f.clone() for (_, f) in run.questions()]
+    if !fields.is_empty() {
+        out.ask = .Some(cast.Form { id: "${run.number}", title: run.snippet.title(), fields })
+        save_run(mut me, run)
+        return
+    }
+    for var in run.snippet.vars.clone() {
+        if run.has(var.name) { continue }
+        match var.source {
+            .Date { format, offset } => run.values.push(Value { name: var.name.clone(), text: date(format, offset) })
+            .Clipboard => run.values.push(Value { name: var.name.clone(), text: cast.clipboard() ?? "" })
+            .Ask(_) => {}
+            .Command(command) => {
+                run.wait_for(mut me, var.name, command, mut out)
+                return
+            }
+        }
+    }
+    match run.snippet.body.clone() {
+        .Text(text) => run.put(mut me, text, mut out)
+        .Image(path) => run.put_file(mut me, cast.full_path(run.fill(path)), mut out)
+        .File(path) => run.put_file(mut me, cast.full_path(run.fill(path)), mut out)
+        .Command(command) => {
+            if !run.has(BODY) {
+                run.wait_for(mut me, BODY, command, mut out)
+                return
+            }
+            let said = run.value(BODY) ?? ""
+            if is_file(said) { run.put_file(mut me, said, mut out) } else { run.put_output(mut me, said, mut out) }
+        }
+    }
+}
+
+/// The fields that the user has to fill in, with the names of their variables.
+pub fn Run.questions(r: Run) -> Vec<(str, cast.Field)> {
+    let all: Vec<(str, cast.Field)> = []
+    for v in r.snippet.vars { if v.source is .Ask(field) && !r.has(v.name) { all.push((v.name.clone(), field.clone())) } }
+    all
+}
+
+priv fn Run.value(r: Run, name: str) -> Option<str> {
+    for v in r.values { if v.name == name { return .Some(v.text.clone()) } }
+    .None
+}
+
+priv fn Run.has(r: Run, name: str) -> bool { r.values.any({ v => v.name == name }) }
+
+/// Starts a command, whose output gets this name.
+priv fn Run.wait_for(move r: Run, mut me: cast.Memory, name: str, command: Command, mut out: cast.Reply) needs { cast.Mac, std.sys.Clock, std.sys.Env } {
+    r.since = std.sys.Clock.now()
+    let (path, arguments): (str, Vec<str>) = match command {
+        // The line stays as it is. What was typed or copied is in the environment, so it can never become a part of the command.
+        .Shell(line) => ("/bin/sh", ["-c", line.clone()])
+        .Script(words) => {
+            let filled: Vec<str> = [cast.full_path(r.fill(w)) for w in words]
+            (filled[0].clone(), filled[1..].to_vec())
+        }
+    }
+    let variables: Vec<cast.Variable> = [cast.Variable { name: v.name.clone(), value: v.text.clone() } for v in r.values if is_name(v.name)]
+    out.jobs.push(cast.Job { id: "${r.number} $name", path, arguments, variables, seconds: r.snippet.seconds })
+    out.again = PATIENCE
+    save_run(mut me, r)
+}
+
+/// A command is done.
+pub fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) needs { cast.Mac, std.sys.Clock, std.sys.Env } {
+    let space = id.find(" ") ?? return
+    let number = std.num.parse_u64(id[..space]) ?? return
+    for run in runs_of(me) {
+        if run.number != number { continue }
+        if !got.is_ok() {
+            drop_run(mut me, number)
+            out.toast = failure(run.snippet, got)
+        } else {
+            let next = run.clone()
+            next.values.push(Value { name: id[space + 1..].clone(), text: without_end(got.output) })
+            go_on(mut me, move next, mut out)
+        }
+    }
+    // The wheel is for all that wait.
+    if !runs_of(me).any({ r => r.since != 0 }) { out.overlay = .Hide }
+}
+
+priv fn failure(s: Snippet, got: cast.Finished) -> str {
+    let title = s.title()
+    match got.ending {
+        .Missing => return "$title: there is no such program"
+        .Stopped => return "$title took too long"
+        .Exit(_) => {}
+    }
+    let last = ""
+    for line in got.errors.lines() { if !line.trim().is_empty() { last = line.trim().clone() } }
+    // It may have the private text in it.
+    if s.is_private || last.is_empty() { return "$title failed" }
+    "$title failed: ${last[..last.floor_char_boundary(std.num.min(last.len(), 120))]}"
+}
+
+/// Without the new lines that programs write at the end.
+pub fn without_end(text: str) -> str {
+    let end = text.len()
+    while end > 0 && (text[end - 1..end] == "\n" || text[end - 1..end] == "\r") { end -= 1 }
+    text[..end].clone()
+}
+
+/// Whether the output of a command is a file, and not a text.
+priv fn is_file(said: str) -> bool needs { cast.Mac } { said.starts_with("/") && !said.contains("\n") && cast.file_item(said, false).is_some() }
+
+/// Fills in what is known. Other names stay as they are, because `{{` may be meant.
+pub fn Run.fill(r: Run, text: str) -> str needs { cast.Mac } {
+    let out = ""
+    let rest = text
+    while true {
+        let from = rest.find("{{") ?? break
+        let end = rest[from..].find("}}") ?? break
+        let name = rest[from + 2..from + end].trim()
+        out.push(rest[..from])
+        if r.value(name) is .Some(value) {
+            out.push(value)
+        } else if name == "clipboard" {
+            out.push(cast.clipboard() ?? "")
+        } else {
+            out.push(rest[from..from + end + 2])
+        }
+        rest = rest[from + end + 2..]
+    }
+    out.push(rest)
+    out
+}
+
+priv const CURSOR: str = "{{cursor}}"
+
+/// The last step: the text goes where the cursor was.
+priv fn Run.put(r: Run, mut me: cast.Memory, text: str, mut out: cast.Reply) needs { cast.Mac } {
+    let has_cursor = text.contains(CURSOR)
+    let at = text.find(CURSOR) ?? text.len()
+    let before = r.fill(text[..at])
+    let after = if has_cursor { r.fill(text[at + CURSOR.len()..].clone().replace(CURSOR, "")) } else { "" }
+    if !before.is_empty() { before = r.casing.of(before) }
+    if r.casing == .Upper { after = after.upper() }
+    after.push(r.suffix)
+    let back = if has_cursor { std.text.grapheme_count(after) } else { 0 }
+    r.place(mut me, .Text("$before$after"), back, mut out)
+}
+
+/// What a command said, as it is.
+priv fn Run.put_output(r: Run, mut me: cast.Memory, said: str, mut out: cast.Reply) {
+    if said.is_empty() && r.typed.is_empty() {
+        drop_run(mut me, r.number) // It did something, and has nothing to say.
+        return
+    }
+    r.place(mut me, .Text(if said.is_empty() { "" } else { "$said${r.suffix}" }), 0, mut out)
+}
+
+priv fn Run.put_file(r: Run, mut me: cast.Memory, path: str, mut out: cast.Reply) {
+    r.place(mut me, if path.lower().ends_with(".png") { .Picture(path.clone()) } else { .File(path.clone()) }, 0, mut out)
+}
+
+priv fn Run.place(r: Run, mut me: cast.Memory, content: cast.Content, back: u64, mut out: cast.Reply) {
+    drop_run(mut me, r.number)
+    out.place = .Some(cast.Placing {
+        content: content.clone(), at: "${r.number}", erase: std.text.grapheme_count(r.typed), back, way: r.snippet.way, is_private: r.snippet.is_private,
+    })
+}
+
+priv fn date(format: str, offset: i64) -> str needs { std.sys.Clock } {
+    let now = std.sys.Clock.wall()
+    let then = std.time.Timestamp { ns: now.ns + offset * 1_000_000_000 }
+    std.time.format_civil(std.time.local(then) ?? std.time.utc(then), format)
+}
+
+/// The name of what its command is for.
+pub fn Run.waits_for(r: Run) -> str {
+    for v in r.snippet.vars { if v.source is .Command(_) && !r.has(v.name) { return v.name.clone() } }
+    BODY.clone()
+}

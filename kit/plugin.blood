@@ -44,6 +44,17 @@ pub service Plugin {
     /// AppKit to it, such as a text field or a web page. They are taken out when the popup closes, so keep a reference to
     /// those that you want to use again.
     fn shown(mut me: Memory, id: str, view: Id) {}
+    /// Whether the plugin wants `typed`. Asked a few times a second, so it can change. The user has to allow Oxyglobin under
+    /// Accessibility for it, so say true only while there is something to look for.
+    fn listens(mut me: Memory) -> bool { false }
+    /// Runs after each key that the user types in another app, so keep it very quick. Not in password fields, and not while
+    /// the panel is open. The panel stays as it is unless `out` says otherwise.
+    fn typed(mut me: Memory, what: Typing, mut out: Reply) {}
+    /// Runs when the job `id` of a `Reply.jobs` has ended. Not for one that `Reply.stop` stopped.
+    fn finished(mut me: Memory, id: str, got: Finished, mut out: Reply) {}
+    /// Runs when the user has filled in the form `id` of a `Reply.ask`, with an answer for each field. Not if they left it.
+    /// `out` works as in `run`.
+    fn answered(mut me: Memory, id: str, answers: Vec<str>, mut out: Reply) {}
 }
 
 /// What the plugin remembers between calls. Gone when it is reloaded.
@@ -167,6 +178,99 @@ pub enum Heard {
     Ended
 }
 
+/// What the user typed last in the app in front.
+@derive(bind.Pack)
+pub struct Typing {
+    /// The end of what is before the cursor, as far as it is known: at most 200 characters, since the last click, arrow key,
+    /// shortcut or change of the app. Enter is `"\n"`, and Tab is `"\t"`. The core keeps this in memory only.
+    text: str
+    /// The bundle identifier of the app: `"com.apple.TextEdit"`.
+    app: str = ""
+}
+
+/// Something to put where the cursor is: `Placing { content: .Text("hello") }`. The core types short texts, and pastes the
+/// rest. After that the clipboard has again what it had before, and no history keeps what was placed.
+/// It needs the user's permission. Until then it is copied instead.
+@derive(bind.Pack)
+pub struct Placing {
+    content: Content
+    /// The name that a `Reply.mark` of this plugin gave to the place of the cursor. If the user has typed, clicked or gone to
+    /// another app since then, nothing is placed, and the app says so. Empty is wherever the cursor is now.
+    at: str = ""
+    /// How many characters to delete before the cursor first.
+    erase: u64 = 0
+    /// How many characters the cursor goes back after it.
+    back: u64 = 0
+    way: Way = .Best
+    /// For a password: also marked as one on the clipboard, and never shown.
+    is_private: bool = false
+}
+
+@derive(bind.Pack)
+pub enum Content {
+    /// Empty is fine, to only delete.
+    Text(str)
+    /// The path of a PNG file. Goes in as a picture, or as a file where only that works, as in Messages.
+    Picture(str)
+    /// The path of any file, which goes in as if it was copied in the Finder.
+    File(str)
+}
+
+/// How a text gets into the app. `Paste` is for apps that lose typed keys, such as the window of another computer.
+@derive(Copy, Eq, bind.Pack)
+pub enum Way { Best, Keys, Paste }
+
+/// A program that runs once, to its end: `Plugin.finished` gets all of its output. For one that keeps running and talks in
+/// lines, see `Program`. It gets no input, starts in the home folder, and finds the programs of Homebrew and `~/.local/bin`.
+@derive(bind.Pack)
+pub struct Job {
+    /// Says which one it is, among the jobs and programs of this plugin. One that runs already is not started again.
+    id: str
+    /// The full path of the program. `"/bin/sh"` with the arguments `["-c", command]` runs a shell command.
+    path: str
+    arguments: Vec<str> = []
+    /// For its environment. The safe way to give a shell command what the user typed: it reads `"$name"`.
+    variables: Vec<Variable> = []
+    /// It is stopped after this many seconds, with everything it started.
+    seconds: f64 = 10.0
+}
+
+@derive(Eq, bind.Pack)
+pub struct Variable { name: str, value: str }
+
+@derive(bind.Pack)
+pub struct Finished {
+    ending: Ending
+    /// The first megabyte that it wrote..
+    output: str = ""
+    errors: str = ""
+}
+
+@derive(Copy, Eq, bind.Pack)
+pub enum Ending {
+    /// 0 is fine.
+    Exit(i64)
+    /// It took too long, or was stopped by someone else.
+    Stopped
+    /// There is no such program.
+    Missing
+}
+
+pub fn Finished.is_ok(f: Finished) -> bool { f.ending == .Exit(0) }
+
+/// Asks the user for something in the panel, one field after the other.
+@derive(bind.Pack)
+pub struct Form { id: str, title: str, fields: Vec<Field> }
+
+@derive(bind.Pack)
+pub struct Field {
+    title: str
+    /// What is in it at first.
+    normal: str = ""
+    /// If there are any, the user picks one of these instead of typing.
+    choices: Vec<str> = []
+}
+
 /// A small canvas near the bottom of the screen, on top of every app. It takes no clicks and no keyboard. `Plugin.draw`
 /// fills it, on glass that is as round as a capsule. While it is there, Esc comes to `Plugin.input` as `.KeyDown("escape")`,
 /// if the user allows Oxyglobin under Accessibility.
@@ -262,7 +366,7 @@ pub struct Action {
     icon: str = "bolt"
 }
 
-/// What `search`, `run`, `act`, `tick`, `fetched`, `input`, `held` and `heard` answer.
+/// What `search`, `run`, `act`, `tick`, `fetched`, `input`, `held`, `heard`, `typed`, `finished` and `answered` answer.
 @derive(bind.Pack)
 pub struct Reply {
     /// From `search`, the rows to add. From `run`, `act` and `tick`, rows to show instead of the current ones. Esc goes back
@@ -284,12 +388,21 @@ pub struct Reply {
     /// Types this where the cursor is. The clipboard stays as it is. For short texts, such as an emoji. From `run`, `act` and
     /// `input`, the user picked it in the panel: that closes, and the text goes to the app in front. From `tick`, `fetched`,
     /// `held` and `heard` it came by itself: while the panel is open, it goes into the search field, or is copied on a canvas.
-    /// To type into another app needs the user's permission, and until then the text is copied instead.
+    /// To type into another app needs the user's permission, and until then the text is copied instead. `place` can do more.
     insert: str = ""
     /// From `run`, `act` and `tick`: closes the panel and pastes what is on the clipboard into the app in front, as `⌘V` does.
     /// Put it there first, with `cast.copy`, `cast.copy_image` or `cast.copy_file`. It also stays there. If the user has not
     /// allowed it yet, the app says that it is only copied, so no `toast` is needed.
     paste: bool = false
+    /// Remembers under this name where the cursor is now, for a `Placing` that comes later. Before a slow job.
+    mark: str = ""
+    /// Closes the panel, if this is from `run`, `act`, `input` or `answered`, and puts something where the cursor is. If it is
+    /// open at another time, nothing is placed.
+    place: Option<Placing> = .None
+    /// Programs to run to their end. From all functions that can have `start`. `stop` stops these too.
+    jobs: Vec<Job> = []
+    /// Opens the panel with a form. `answered` gets what the user says.
+    ask: Option<Form> = .None
     /// Gets these from the web without waiting, and calls `fetched` for each. From `search`, once the typing stops, and
     /// only those of the last `search` count. One with an `id` that is already on its way is not asked for again.
     fetch: Vec<Fetch> = []
@@ -349,7 +462,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 16
+pub const ABI: u32 = 17
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0
@@ -379,6 +492,13 @@ pub const HEARD: u32 = 16
 pub const BAR: u32 = 17
 /// Its input is a packed `Showing`.
 pub const SHOWN: u32 = 18
+pub const LISTENS: u32 = 19
+/// Its input is a packed `Typing`.
+pub const TYPED: u32 = 20
+/// Its input is a packed `Ended`.
+pub const FINISHED: u32 = 21
+/// Its input is a packed `Answers`.
+pub const ANSWERED: u32 = 22
 
 priv struct Session { me: Memory = Memory {}, reply: Vec<u8> = [] }
 
@@ -420,6 +540,12 @@ pub struct Telling { id: str, got: Heard }
 /// A popup that opens, and the address of its view.
 @derive(bind.Pack)
 pub struct Showing { id: str, view: u64 }
+
+@derive(bind.Pack)
+pub struct Ended { id: str, got: Finished }
+
+@derive(bind.Pack)
+pub struct Answers { id: str, answers: Vec<str> }
 
 pub fn packed<T: bind.Pack>(value: T) -> Vec<u8> {
     let out: Vec<u8> = []
@@ -528,9 +654,19 @@ pub fn serve(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 needs { Plu
             s.reply = packed(items)
         }
         SHOWN => { if unpacked<Showing>(input) is .Some(w) { Plugin.shown(mut s.me, w.id, Id.from_address(w.view)) } }
+        LISTENS => s.reply = packed(Plugin.listens(mut s.me))
+        TYPED => {
+            reply.then = .Stay
+            if unpacked<Typing>(input) is .Some(what) { Plugin.typed(mut s.me, what, mut reply) }
+        }
+        FINISHED => {
+            reply.then = .Stay
+            if unpacked<Ended>(input) is .Some(e) { Plugin.finished(mut s.me, e.id, e.got, mut reply) }
+        }
+        ANSWERED => { if unpacked<Answers>(input) is .Some(a) { Plugin.answered(mut s.me, a.id, a.answers, mut reply) } }
         _ => {}
     }
-    if op == SEARCH || op == RUN || op == TICK || op == ACT || op == FETCHED || op == INPUT || op == HELD || op == HEARD {
+    if [SEARCH, RUN, TICK, ACT, FETCHED, INPUT, HELD, HEARD, TYPED, FINISHED, ANSWERED].any({ o => o == op }) {
         s.reply = packed(reply)
     }
     let n = s.reply.len()

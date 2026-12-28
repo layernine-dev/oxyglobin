@@ -25,11 +25,24 @@ pub struct Choice {
 
 /// Everything that the settings change.
 @derive(std.Json)
-pub struct Choices { items: Vec<Choice> = [], dropdowns: Vec<Picked> = [], settings: Vec<Changed> = [] }
+pub struct Choices { items: Vec<Choice> = [], dropdowns: Vec<Picked> = [], settings: Vec<Changed> = [], off: Vec<SwitchedOff> = [] }
 
 /// What the user picked for a setting of a plugin.
 @derive(std.Json)
 pub struct Changed { plugin: str, setting: str, choice: str }
+
+/// A plugin that the user does not want. The title is for the settings, because nobody asks the plugin itself.
+@derive(std.Json)
+pub struct SwitchedOff { plugin: str, title: str }
+
+pub fn Choices.is_off(c: Choices, plugin: str) -> bool { c.off.any({ o => o.plugin == plugin }) }
+
+/// Turns a plugin off, or on again.
+pub fn Choices.switch(mut c: Choices, plugin: str, title: str) {
+    let was_off = c.is_off(plugin)
+    c.off.retain { o => o.plugin != plugin }
+    if !was_off { c.off.push(SwitchedOff { plugin: plugin.clone(), title: title.clone() }) }
+}
 
 /// What is picked in the dropdown of a plugin.
 @derive(std.Json)

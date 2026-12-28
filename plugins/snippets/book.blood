@@ -1,0 +1,270 @@
+namespace snippets
+
+/// All snippets, as they are in the files of the user.
+@derive(bind.Pack)
+pub struct Book {
+    snippets: Vec<Snippet> = []
+    rules: Vec<Rule> = []
+    /// What is wrong with the files, for the user.
+    problems: Vec<str> = []
+}
+
+@derive(bind.Pack)
+pub struct Snippet {
+    /// The same each time, unless the user changes the label or the first trigger.
+    id: str
+    /// The file that it is in.
+    file: str
+    label: str = ""
+    triggers: Vec<str> = []
+    /// Another way to find it, instead of triggers.
+    regex: str = ""
+    body: Body
+    word: Word = Word {}
+    follows_case: bool = false
+    /// Bundle identifiers. One that ends with `*` stands for all that start like it.
+    apps: Vec<str> = []
+    not_apps: Vec<str> = []
+    way: cast.Way = .Best
+    is_private: bool = false
+    /// How long its commands may take, each.
+    seconds: f64 = 10.0
+    vars: Vec<Var> = []
+}
+
+/// Where a trigger has to be the beginning or the end of a word.
+@derive(Copy, Eq, bind.Pack)
+pub struct Word { left: bool = false, right: bool = false }
+
+@derive(bind.Pack)
+pub enum Body {
+    Text(str)
+    Image(str)
+    File(str)
+    Command(Command)
+}
+
+/// A program with its arguments, or a line for the shell.
+@derive(bind.Pack)
+pub enum Command {
+    Script(Vec<str>)
+    Shell(str)
+}
+
+@derive(bind.Pack)
+pub struct Var { name: str, source: Source }
+
+@derive(bind.Pack)
+pub enum Source {
+    /// `offset` is in seconds.
+    Date { format: str, offset: i64 }
+    Clipboard
+    Ask(cast.Field)
+    Command(Command)
+}
+
+/// How texts get into an app, unless the snippet says something else.
+@derive(bind.Pack)
+pub struct Rule { app: str, way: cast.Way }
+
+pub fn folder() -> str needs { std.sys.Env } { cast.full_path("~/.config/oxyglobin/snippets") }
+
+/// Changes when a file does.
+pub fn stamp() -> str needs { std.sys.Fs, std.sys.Env } {
+    let out = ""
+    for name in names() {
+        let stat = std.sys.Fs.stat("${folder()}/$name") ?? continue
+        out.push("$name ${stat.modified.ns} ${stat.len} ${stat.mode}\n")
+    }
+    out
+}
+
+priv fn names() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    let names: Vec<str> = [f.name.clone() for f in std.sys.Fs.list(folder()) ?? [] if f.name.ends_with(".toml") && !f.name.starts_with(".")]
+    names.sort_by { x, y => x.cmp(y) }
+    names
+}
+
+/// Reads all files. What is wrong in one leaves the rest as it is.
+pub fn read_book() -> Book needs { std.sys.Fs, std.sys.Env } {
+    let book = Book {}
+    for name in names() {
+        let path = "${folder()}/$name"
+        let text = std.sys.Fs.read_text(path) ?? {
+            book.problems.push("$name cannot be read")
+            continue
+        }
+        let before = book.snippets.len()
+        book.read_file(name, text)
+        let is_open = if (try std.sys.Fs.stat(path)) is .Ok(stat) { stat.mode & 63 != 0 } else { false } // Others may do something with it.
+        if is_open && book.snippets[before..].any({ s => s.is_private }) { book.problems.push("$name is private, but others can read it: chmod 600") }
+    }
+    book
+}
+
+/// Adds what is in one file.
+pub fn Book.read_file(mut b: Book, name: str, text: str) {
+    let all = toml.parse(text) catch {
+        toml.Error { line, msg, .. } => {
+            b.problems.push("$name, line $line: $msg")
+            return
+        }
+    }
+    let reader = Reader { of: all.clone(), problems: [] }
+    reader.only(["private", "snippet", "app"])
+    let is_private = reader.flag("private")
+    let problems = reader.problems.clone()
+    let at: u64 = 0
+    for one in all.get_array("snippet") ?? [] {
+        at += 1
+        let r = Reader { of: one.clone(), problems: [] }
+        let snippet = r.snippet(name, at, is_private)
+        // Two with the same name must not become one.
+        while b.snippets.any({ s => s.id == snippet.id }) { snippet.id.push("+") }
+        for p in r.problems { problems.push("snippet $at: $p") }
+        if r.problems.is_empty() { b.snippets.push(snippet) }
+    }
+    for one in all.get_array("app") ?? [] {
+        let r = Reader { of: one.clone(), problems: [] }
+        r.only(["app", "insert"])
+        b.rules.push(Rule { app: r.text("app"), way: r.way() })
+        for p in r.problems { problems.push("app: $p") }
+    }
+    for p in problems { b.problems.push("$name, $p") }
+}
+
+/// Takes values out of a table, and remembers what is wrong with them.
+priv struct Reader { of: toml.Value, problems: Vec<str> }
+
+/// A key that is misspelled would do nothing, without a word.
+priv fn Reader.only(mut r: Reader, known: Vec<str>) {
+    let .Table { entries } = r.of.clone() else {
+        r.problems.push("not a table")
+        return
+    }
+    for e in entries { if !known.contains(e.key) { r.problems.push("“${e.key}” is not known here") } }
+}
+
+priv fn Reader.has(r: Reader, key: str) -> bool { r.of.get(key).is_some() }
+
+priv fn Reader.text(mut r: Reader, key: str) -> str {
+    if !r.has(key) { return "" }
+    r.of.get_str(key) ?? {
+        r.problems.push("“$key” has to be a text")
+        ""
+    }
+}
+
+priv fn Reader.flag(mut r: Reader, key: str) -> bool {
+    if !r.has(key) { return false }
+    r.of.get_bool(key) ?? {
+        r.problems.push("“$key” has to be true or false")
+        false
+    }
+}
+
+priv fn Reader.texts(mut r: Reader, key: str) -> Vec<str> {
+    let texts: Vec<str> = []
+    if !r.has(key) { return texts }
+    for one in r.of.get_array(key) ?? [] { if one is .Str { v } { texts.push(v.clone()) } }
+    if texts.is_empty() || texts.len() != (r.of.get_array(key) ?? []).len() { r.problems.push("“$key” has to be a list of texts") }
+    texts
+}
+
+priv fn Reader.way(mut r: Reader) -> cast.Way {
+    match r.text("insert") {
+        "" => .Best
+        "keys" => .Keys
+        "paste" => .Paste
+        _ => {
+            r.problems.push("“insert” is “keys” or “paste”")
+            .Best
+        }
+    }
+}
+
+priv fn Reader.snippet(mut r: Reader, file: str, at: u64, is_private: bool) -> Snippet {
+    r.only([
+        "trigger", "triggers", "regex", "label", "text", "image", "file", "script", "shell", "word", "case", "apps", "not_apps", "insert"
+        "private", "timeout", "vars"
+    ])
+    let triggers = r.texts("triggers")
+    let one = r.text("trigger")
+    if !one.is_empty() { triggers.push(one) }
+    if triggers.any({ t => t.is_empty() }) { r.problems.push("a trigger is empty") }
+    let label = r.text("label")
+    let regex = r.text("regex")
+    if !regex.is_empty() && compiled(regex).is_none() { r.problems.push("“regex” has a mistake in it") }
+    if triggers.is_empty() && regex.is_empty() && label.is_empty() { r.problems.push("it needs a “trigger”, a “regex” or a “label”") }
+    let bodies: Vec<str> = [k.clone() for k in ["text", "image", "file", "script", "shell"] if r.has(k)]
+    if bodies.len() != 1 { r.problems.push("it needs one of “text”, “image”, “file”, “script” and “shell”") }
+    let body: Body = if r.has("image") {
+        .Image(r.text("image"))
+    } else if r.has("file") {
+        .File(r.text("file"))
+    } else if r.command() is .Some(command) {
+        .Command(command)
+    } else {
+        .Text(r.text("text"))
+    }
+    let word = match r.text("word") {
+        "" => Word {}
+        "left" => Word { left: true }
+        "right" => Word { right: true }
+        "both" => Word { left: true, right: true }
+        _ => {
+            r.problems.push("“word” is “left”, “right” or “both”")
+            Word {}
+        }
+    }
+    let seconds: f64 = if r.has("timeout") { r.of.get_float("timeout") ?? (r.of.get_int("timeout") ?? 0).to_f64() } else { 10.0 }
+    if seconds <= 0.0 { r.problems.push("“timeout” is a number of seconds") }
+    let vars: Vec<Var> = []
+    for var in r.of.get_array("vars") ?? [] {
+        let v = Reader { of: var.clone(), problems: [] }
+        let read = v.var()
+        for p in v.problems { r.problems.push("“${read.name}”: $p") }
+        if vars.any({ x => x.name == read.name }) { r.problems.push("“${read.name}” is there twice") }
+        vars.push(read)
+    }
+    let name = if !label.is_empty() { label.clone() } else if !triggers.is_empty() { triggers[0].clone() } else { regex.clone() }
+    Snippet {
+        id: "${file[..file.len() - 5]}/$name", file: file.clone(), label, triggers, regex, body, word, follows_case: r.flag("case"),
+        apps: r.texts("apps"), not_apps: r.texts("not_apps"), way: r.way(), is_private: is_private || r.flag("private"), seconds, vars,
+    }
+}
+
+priv fn Reader.command(mut r: Reader) -> Option<Command> {
+    if r.has("script") { return .Some(.Script(r.texts("script"))) }
+    if r.has("shell") { return .Some(.Shell(r.text("shell"))) }
+    .None
+}
+
+priv fn Reader.var(mut r: Reader) -> Var {
+    r.only(["name", "date", "offset", "clipboard", "ask", "normal", "choices", "script", "shell"])
+    let name = r.text("name")
+    if !is_name(name) { r.problems.push("a name has only small letters, digits and _") }
+    let kinds: Vec<str> = [k.clone() for k in ["date", "clipboard", "ask", "script", "shell"] if r.has(k)]
+    if kinds.len() != 1 { r.problems.push("it needs one of “date”, “clipboard”, “ask”, “script” and “shell”") }
+    let source: Source = if r.has("ask") {
+        .Ask(cast.Field { title: r.text("ask"), normal: r.text("normal"), choices: r.texts("choices") })
+    } else if r.has("clipboard") {
+        .Clipboard
+    } else if r.command() is .Some(command) {
+        .Command(command)
+    } else {
+        .Date { format: r.text("date"), offset: r.of.get_int("offset") ?? 0 }
+    }
+    Var { name, source }
+}
+
+/// Small letters, so that a variable can never replace one that programs need, such as `PATH`.
+pub fn is_name(name: str) -> bool {
+    for b in std.bytes.of_str(name) { if !(std.text.is_ascii_lower(b) || std.text.is_ascii_digit(b) || b == '_') { return false } }
+    !name.is_empty() && !std.text.is_ascii_digit(std.bytes.of_str(name)[0])
+}
+
+/// What the rows and messages call it.
+pub fn Snippet.title(s: Snippet) -> str {
+    if !s.label.is_empty() { s.label.clone() } else if !s.triggers.is_empty() { s.triggers[0].clone() } else { s.regex.clone() }
+}

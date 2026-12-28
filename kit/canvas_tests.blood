@@ -68,3 +68,14 @@ test "an area has its top left, but not its bottom right" {
     let area = Area { x: 1.0, y: 1.0, width: 2.0, height: 2.0 }
     assert area.has(Spot { x: 1.0, y: 1.0 }) && !area.has(Spot { x: 3.0, y: 2.0 }) && !area.has(Spot { x: 0.5, y: 2.0 })
 }
+
+test "a wheel turns next to its label" {
+    let first = Canvas { width: 200.0, height: 48.0 }
+    first.wheel("Working", 0.0)
+    let later = Canvas { width: 200.0, height: 48.0 }
+    later.wheel("Working", 0.5)
+    assert first.moves && first.shapes.len() == 13
+    let .Line { color: before, .. } = first.shapes[0].clone() else { assert false; return }
+    let .Line { color: after, .. } = later.shapes[0].clone() else { assert false; return }
+    assert before == "#8E8E93FF" && after != before && after.len() == 9
+}

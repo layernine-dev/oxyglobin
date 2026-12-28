@@ -1,0 +1,14 @@
+namespace oxyglobin
+
+priv fn asking(answers: Vec<str>) -> Asking {
+    let fields: Vec<cast.Field> = [cast.Field { title: "Name", normal: "x" }, cast.Field { title: "Size", choices: ["small", "large"] }]
+    Asking { plugin: "p", form: cast.Form { id: "f", title: "Order", fields }, answers: answers.clone(), was_closed: true }
+}
+
+test "a form asks for one field after the other" {
+    let first = field_rows(asking([]), "anything")
+    assert first.len() == 1 && first[0].item.title == "Name" && first[0].item.subtitle == "Order"
+    let second = field_rows(asking(["me"]), "")
+    assert second.len() == 2 && second[0].item.id == "small"
+    assert field_rows(asking(["me"]), "lar").len() == 1
+}

@@ -33,7 +33,7 @@ pub fn load(mut me: cast.Memory) needs { std.sys.Fs, std.sys.Env, std.sys.Clock 
     for one in all {
         let is_file = is_picture(one.id)
         if is_file && !(std.sys.Fs.exists(one.id) ?? false) { continue }
-        let icon: str = if is_file { one.id } else { "doc.on.clipboard" }
+        let icon: str = if is_file { one.id } else if files_of(one.id) is .Some(paths) { paths[0].clone() } else { "doc.on.clipboard" }
         me.items.push(cast.Item { id: one.id.clone(), title: one.title.clone(), icon: icon.clone(), score: one.copied, preview: true })
     }
     let _ = drop_old(mut me)

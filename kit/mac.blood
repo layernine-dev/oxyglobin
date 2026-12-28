@@ -24,9 +24,12 @@ pub extern service Mac {
 
     @objc_class("NSURL") fn ns_url() -> Id;
     @objc("URLWithString:") fn url(cls: Id, text: Id) -> Option<Id>;
+    @objc("checkResourceIsReachableAndReturnError:") fn is_reachable(url: Id, error: u64) -> bool;
     @objc("fileURLWithPath:") fn file_url(cls: Id, path: Id) -> Id;
     @objc_class("NSWorkspace") fn ns_workspace() -> Id;
     @objc("sharedWorkspace") fn shared_workspace(cls: Id) -> Id;
+    @objc("menuBarOwningApplication") fn menu_bar_owner(workspace: Id) -> Option<Id>;
+    @objc("bundleIdentifier") fn bundle_id(app: Id) -> Option<Id>;
     @objc("openURL:") fn open_url(workspace: Id, url: Id) -> bool;
 
     @objc_class("NSPasteboard") fn ns_pasteboard() -> Id;
@@ -40,6 +43,11 @@ pub extern service Mac {
     @objc("setData:forType:") fn put_data(board: Id, data: Id, kind: Id) -> bool;
     @objc_class("NSPasteboardItem") fn ns_pasteboard_item() -> Id;
     @objc("writeObjects:") fn put_objects(board: Id, objects: Id) -> bool;
+    @objc("pasteboardItems") fn board_items(board: Id) -> Option<Id>;
+    @objc("count") fn count(array: Id) -> u64;
+    @objc("objectAtIndex:") fn at(array: Id, index: u64) -> Id;
+    @objc("path") fn url_path(url: Id) -> Option<Id>;
+    @objc("filePathURL") fn path_url(url: Id) -> Option<Id>;
     @objc("absoluteString") fn url_text(url: Id) -> Id;
     @objc_class("NSData") fn ns_data() -> Id;
     @objc("dataWithContentsOfFile:") fn file_data(cls: Id, path: Id) -> Option<Id>;
@@ -68,6 +76,13 @@ pub fn open(target: str) -> bool needs { Mac } {
         Mac.url(Mac.ns_url(), ns(target))
     }
     if url is .Some(found) { Mac.open_url(Mac.shared_workspace(Mac.ns_workspace()), found) } else { false }
+}
+
+/// The bundle identifier of the app that has the keyboard, or gets it back when the panel closes: `"com.apple.TextEdit"`.
+/// Empty if there is none.
+pub fn front_app() -> str needs { Mac } {
+    let app = Mac.menu_bar_owner(Mac.shared_workspace(Mac.ns_workspace())) ?? return ""
+    text_of(Mac.bundle_id(app) ?? return "")
 }
 
 /// Starts a shell command and does not wait for it. False if it could not start.
@@ -112,7 +127,7 @@ pub fn clipboard_image() -> Option<Vec<u8>> needs { Mac } {
     let board = Mac.general_pasteboard(Mac.ns_pasteboard())
     if is_private(board) { return .None }
     let types = Mac.types(board) ?? return .None
-    if Mac.has_object(types, ns("public.file-url")) { return .None }
+    if Mac.has_object(types, ns(FILE)) { return .None }
     if Mac.get_data(board, ns(PNG)) is .Some(png) { return .Some(bytes_of(png)) }
     let raw = Mac.get_data(board, ns(TIFF)) ?? return .None
     let bitmap = Mac.bitmap(Mac.ns_bitmap(), raw) ?? return .None
@@ -134,19 +149,44 @@ pub fn copy_image(path: str) -> bool needs { Mac } {
 
 /// Puts the file at `path` on the clipboard, as the Finder does. A GIF keeps moving where it is pasted. The file has to
 /// stay there until then. False if that did not work.
-pub fn copy_file(path: str) -> bool needs { Mac } {
-    let data = Mac.file_data(Mac.ns_data(), ns(path)) ?? return false
-    let item = Mac.autorelease(Mac.init(Mac.alloc(Mac.ns_pasteboard_item())))
-    let _ = Mac.put_string(item, Mac.url_text(Mac.file_url(Mac.ns_url(), ns(path))), ns("public.file-url"))
-    // For apps that take pictures but no files.
-    let name = path.lower()
-    if name.ends_with(".gif") { let _ = Mac.put_data(item, data, ns("com.compuserve.gif")) }
-    if name.ends_with(".png") { let _ = Mac.put_data(item, data, ns(PNG)) }
+pub fn copy_file(path: str) -> bool needs { Mac } { copy_files([path.clone()]) }
+
+/// The same for many files at once. False if one of them is not there.
+pub fn copy_files(paths: Vec<str>) -> bool needs { Mac } {
     let all = Mac.array(Mac.ns_array())
-    Mac.add_object(all, item)
+    for path in paths { Mac.add_object(all, file_item(path, paths.len() == 1) ?? return false) }
     let board = Mac.general_pasteboard(Mac.ns_pasteboard())
     let _ = Mac.clear_contents(board)
-    Mac.put_objects(board, all)
+    !paths.is_empty() && Mac.put_objects(board, all)
+}
+
+/// A file for the clipboard. `.None` if there is none at `path`. For apps that take pictures but no files, it has the
+/// picture too, if `with_picture`.
+pub fn file_item(path: str, with_picture: bool) -> Option<Id> needs { Mac } {
+    let url = Mac.file_url(Mac.ns_url(), ns(path))
+    if !Mac.is_reachable(url, 0) { return .None }
+    let item = Mac.autorelease(Mac.init(Mac.alloc(Mac.ns_pasteboard_item())))
+    let _ = Mac.put_string(item, Mac.url_text(url), ns(FILE))
+    let name = path.lower()
+    let kind: str = if name.ends_with(".gif") { "com.compuserve.gif" } else if name.ends_with(".png") { PNG } else { return .Some(item) }
+    if with_picture { if Mac.file_data(Mac.ns_data(), ns(path)) is .Some(data) { let _ = Mac.put_data(item, data, ns(kind)) } }
+    .Some(item)
+}
+
+/// The paths of the files on the clipboard, as the Finder copies them. Empty if there are none, or if they are private, as
+/// with `clipboard`.
+pub fn clipboard_files() -> Vec<str> needs { Mac } {
+    let board = Mac.general_pasteboard(Mac.ns_pasteboard())
+    if is_private(board) { return [] }
+    let paths: Vec<str> = []
+    let items = Mac.board_items(board) ?? return []
+    for i in 0..Mac.count(items) {
+        let text = Mac.get_string(Mac.at(items, i), ns(FILE)) ?? continue
+        // The Finder gives a number in place of the path.
+        let url = Mac.path_url(Mac.url(Mac.ns_url(), text) ?? continue) ?? continue
+        paths.push(text_of(Mac.url_path(url) ?? continue))
+    }
+    paths
 }
 
 priv fn bytes_of(data: Id) -> Vec<u8> needs { Mac } {
@@ -156,12 +196,26 @@ priv fn bytes_of(data: Id) -> Vec<u8> needs { Mac } {
     out
 }
 
+/// Whether the clipboard only has again what it had before a `Placing`. Then nobody copied anything.
+pub fn is_put_back() -> bool needs { Mac } {
+    let types = Mac.types(Mac.general_pasteboard(Mac.ns_pasteboard())) ?? return false
+    Mac.has_object(types, ns(PUT_BACK))
+}
+
+/// A path as people write it: `~` is the home folder.
+pub fn full_path(path: str) -> str needs { std.sys.Env } {
+    if path == "~" || path.starts_with("~/") { "${std.sys.Env.var("HOME") ?? ""}${path[1..]}" } else { path.clone() }
+}
+
 /// Goes up each time something is copied.
 pub fn clipboard_count() -> i64 needs { Mac } { Mac.change_count(Mac.general_pasteboard(Mac.ns_pasteboard())) }
 
 priv const TEXT: str = "public.utf8-plain-text"
 priv const PNG: str = "public.png"
 priv const TIFF: str = "public.tiff"
+priv const FILE: str = "public.file-url"
+/// On the clipboard, a sign that Oxyglobin put back what was there before.
+pub const PUT_BACK: str = "dev.layernine.oxyglobin.put-back"
 
 /// An autoreleased `NSString`.
 pub fn ns(text: str) -> Id needs { Mac } { Mac.autorelease(Mac.string_create(0, text, UTF8, false)) }

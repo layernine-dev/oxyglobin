@@ -128,3 +128,16 @@ test "settings from before there were pins still load" {
         assert c.alias("p/a") == "c" && !c.is_pinned("p/a")
     }
 }
+
+test "a plugin is turned off and on again" {
+    let c = Choices {}
+    c.switch("emoji", "Emoji")
+    assert c.is_off("emoji") && !c.is_off("web") && c.off[0].title == "Emoji"
+    c.switch("emoji", "Emoji")
+    assert !c.is_off("emoji") && c.off.is_empty()
+}
+
+test "settings from before a new field still load" {
+    let old = std.json.decode<Choices>("{\"items\": [], \"dropdowns\": [], \"settings\": []}")?
+    assert old.off.is_empty()
+}

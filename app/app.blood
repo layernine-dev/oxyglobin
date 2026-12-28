@@ -65,6 +65,15 @@ pub struct App {
     /// The programs that plugins started.
     programs: Vec<Running> = []
     holding: Holding = Holding {}
+    /// The programs that plugins wait for.
+    jobs: Vec<Working> = []
+    cursor: Cursor = Cursor {}
+    marks: Vec<Mark> = []
+    /// The plugins that want to know what is typed.
+    listeners: Vec<str> = []
+    /// Until then, keys that are heard of were not for the app in front.
+    quiet_until: u64 = 0
+    placer: Placer = Placer {}
     /// The function that the event tap calls.
     tap_callback: u64 = 0
     /// Run loop modes: what is added for these is served also while a menu is open.
@@ -181,7 +190,10 @@ pub fn App.handle(mut a: App, event: Event) -> bool needs { Everything } {
             }
         }
         .LostFocus(window) => {
-            if window != a.panel.window { a.close_popup() } else if a.panel.is_visible() { a.set_aside() }
+            if window != a.panel.window { a.close_popup() } else if a.panel.is_visible() {
+                a.set_aside()
+                a.lose_cursor() // The user has clicked somewhere.
+            }
         }
         .Heard(notification) => a.heard(notification)
         .Tapped(kind, pressed) => a.tapped(kind, pressed)
@@ -252,9 +264,10 @@ priv fn App.launch(mut a: App) needs { Everything } {
 
 /// Loads what is new or changed and drops what is gone. A plugin in the user's folder replaces the one with the same name
 /// that is installed, and that replaces one that comes with the app. True if there is a difference.
-priv fn App.refresh(mut a: App) -> bool needs { Everything } {
+pub fn App.refresh(mut a: App) -> bool needs { Everything } {
     let changed = false
     let sources = a.builder.sources()
+    sources.retain { s => !a.choices.is_off(s.name) }
     a.builder.forget_missing(sources)
     for source in sources {
         if a.has(source.name, source.stamp) { continue }
@@ -273,7 +286,7 @@ priv fn App.refresh(mut a: App) -> bool needs { Everything } {
     }
     let names: Vec<str> = [s.name.clone() for s in sources]
     for build in installed(a.installed) {
-        if names.contains(build.name) || a.unusable.contains(build.library) { continue }
+        if names.contains(build.name) || a.choices.is_off(build.name) || a.unusable.contains(build.library) { continue }
         if !a.has(build.name, build.stamp) {
             if !a.add(build) {
                 a.unusable.push(build.library.clone())
@@ -286,14 +299,14 @@ priv fn App.refresh(mut a: App) -> bool needs { Everything } {
     for file in std.sys.Fs.list(a.built_in) ?? [] {
         if !file.name.ends_with(".dylib") { continue }
         let name = file.name[..file.name.len() - 6].clone()
-        if names.contains(name) || a.has(name, BUILT_IN) { continue }
+        if names.contains(name) || a.choices.is_off(name) || a.has(name, BUILT_IN) { continue }
         let shipped = Build { name: name.clone(), origin: .BuiltIn, stamp: BUILT_IN.clone(), library: "${a.built_in}/${file.name}", folder: "${a.built_in_files}/$name" }
         if a.add(shipped) { changed = true }
     }
     let before = a.plugins.len()
-    let gone: Vec<str> = [p.name.clone() for p in a.plugins if p.origin != .BuiltIn && !names.contains(p.name)]
+    let gone: Vec<str> = [p.name.clone() for p in a.plugins if a.choices.is_off(p.name) || (p.origin != .BuiltIn && !names.contains(p.name))]
     for name in gone { a.forget(name) }
-    a.plugins.retain { p => p.origin == .BuiltIn || names.contains(p.name) }
+    a.plugins.retain { p => !gone.contains(p.name) }
     if a.plugins.len() != before { changed = true }
     if changed { a.connect() }
     changed
@@ -389,6 +402,8 @@ priv fn App.tick(mut a: App) needs { Everything } {
         if a.has_to_paste { press_paste() }
         a.has_to_paste = false
     }
+    a.go_on_placing(now)
+    a.check_jobs(now)
     if a.is_canvas_broken { a.drop_canvas() }
     if !a.broken_overlay.is_empty() {
         let plugin = std.mem.take(mut a.broken_overlay)
@@ -507,6 +522,7 @@ priv fn App.open(mut a: App) needs { Everything } {
 
 /// Closes the panel because the user is done with it. The next time it starts with an empty search.
 pub fn App.hide(mut a: App) needs { Everything } {
+    if a.panel.is_visible() { a.skip_last_key() }
     a.panel.hide()
     a.panel.forget_pictures() // They take a lot of memory.
     a.web.cancel_pictures()
@@ -635,7 +651,7 @@ pub fn App.row_of(a: App, choice: Choice) -> Option<Row> {
 }
 
 /// Fills the open list again and keeps the selected row. Leaves every page but the search alone.
-priv fn App.search_again(mut a: App) needs { Everything } {
+pub fn App.search_again(mut a: App) needs { Everything } {
     if !a.panel.is_visible() || !(a.page is .Search) { return }
     let selected = a.selected_key()
     a.search()
@@ -722,7 +738,9 @@ priv fn App.press(mut a: App, key: Key) -> bool needs { Everything } {
 
 /// One step back: to the page before, then an empty search, then closed.
 priv fn App.escape(mut a: App) needs { Everything } {
-    if !a.back.is_empty() {
+    if a.page is .Form(asking) && asking.was_closed {
+        a.hide()
+    } else if !a.back.is_empty() {
         a.go_back()
     } else if !(a.page is .Search) || !a.panel.query().is_empty() {
         a.show_search()
@@ -745,6 +763,10 @@ priv fn App.pick(mut a: App) needs { Everything } {
         a.save_alias(target.clone())
         return
     }
+    if a.page.clone() is .Form(asking) {
+        a.answer(asking)
+        return
+    }
     if a.list.selected >= a.list.rows.len() { return }
     let row = a.list.rows[a.list.selected].clone()
     match a.page.clone() {
@@ -753,7 +775,7 @@ priv fn App.pick(mut a: App) needs { Everything } {
         .Actions(target) => a.act(target, row.item.id)
         .Setting(target) => a.pick_setting(target, row.item.id)
         .Record(_) => a.pick_while_recording(row)
-        .Alias(_) | .Canvas(_) => {}
+        .Alias(_) | .Canvas(_) | .Form(_) => {}
     }
 }
 
@@ -775,6 +797,7 @@ priv fn App.press_hotkey(mut a: App, id: u32) needs { Everything } {
     let at = id.to_u64()
     if at >= a.shortcuts.len() { return }
     let row = a.shortcuts[at].row.clone()
+    a.skip_last_key()
     a.run(row.plugin, row.item.id)
 }
 
@@ -802,7 +825,7 @@ pub fn App.obey(mut a: App, plugin: str, move answer: Option<cast.Reply>) needs 
 
 /// What a plugin says by itself, not because the user picked something in the panel. The text that it wants typed
 /// belongs where the cursor is. While the panel is open that is here, not in the app behind it.
-priv fn App.obey_unasked(mut a: App, plugin: str, move answer: Option<cast.Reply>) needs { Everything } {
+pub fn App.obey_unasked(mut a: App, plugin: str, move answer: Option<cast.Reply>) needs { Everything } {
     if move answer is .Some(reply) { a.follow_unasked(plugin, move reply) } else { a.obey(plugin, .None) }
 }
 
@@ -822,20 +845,29 @@ priv fn App.follow_unasked(mut a: App, plugin: str, move reply: cast.Reply) need
 
 priv fn App.toggle(mut a: App) needs { Everything } { if a.panel.is_visible() { a.set_aside() } else { a.open() } }
 
-/// Does what a plugin answered to `run`, `act`, `tick`, `fetched` or `input`. `is_asked` if the user did something for it.
+/// Does what a plugin answered to `run`, `act`, `tick` and the like. `is_asked` if the user did something for it.
 priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply, is_asked: bool) needs { Everything } {
     if !reply.toast.is_empty() { a.say(reply.toast) }
     if reply.again > 0.0 { a.tick_again(plugin, std.num.clamp(reply.again, 0.01, 86_400.0)) }
     for f in reply.fetch { a.fetch(plugin, f) }
-    for id in reply.stop { a.stop_program(plugin, id) }
+    for id in reply.stop {
+        a.stop_program(plugin, id)
+        a.stop_jobs({ w => w.plugin == plugin && w.id == id })
+    }
+    if !reply.mark.is_empty() { a.mark(plugin, reply.mark) }
     for p in reply.start { a.start(plugin, p) }
     for line in reply.send { if program_at(a.programs, plugin, line.id) is .Some(at) { a.programs[at].write(line.text) } }
+    for job in reply.jobs { a.start_job(plugin, job) }
     match reply.overlay {
         .Keep => {}
         .Show { id, width, height } => a.show_overlay(plugin, id, width, height)
         .Hide => a.hide_overlay(plugin)
     }
-    if !reply.insert.is_empty() {
+    if reply.place is .Some(placing) {
+        a.place_at_cursor(plugin, placing, is_asked)
+    } else if reply.ask is .Some(form) {
+        a.ask_user(plugin, form)
+    } else if !reply.insert.is_empty() {
         a.insert(reply.insert)
     } else if reply.paste {
         a.paste()
@@ -905,6 +937,9 @@ priv fn App.reach_front(mut a: App) -> bool needs { Everything } {
 priv fn App.forget(mut a: App, plugin: str) needs { Everything } {
     for i in 0..a.programs.len() { if a.programs[i].plugin == plugin { a.programs[i].stop(a.delegate) } }
     a.programs.retain { r => r.plugin != plugin }
+    a.stop_jobs({ w => w.plugin == plugin })
+    a.marks.retain { m => m.plugin != plugin }
+    a.listeners.retain { l => l != plugin }
     a.drop_overlay(plugin)
     a.drop_bar(plugin)
     let wanted: Vec<Wish> = [w.clone() for w in a.holding.wanted if w.plugin != plugin]
@@ -935,6 +970,7 @@ priv fn App.tell_heard(mut a: App, plugin: str, id: str, move got: cast.Heard) n
 /// Reads what a program wrote, and gives its plugin each line.
 priv fn App.heard(mut a: App, notification: cast.Id) needs { Everything } {
     let handle = Cocoa.subject(notification)
+    if a.heard_job(handle) { return }
     for i in 0..a.programs.len() {
         if a.programs[i].from_it != handle { continue }
         let plugin = a.programs[i].plugin.clone()
@@ -961,14 +997,16 @@ priv fn App.heard(mut a: App, notification: cast.Id) needs { Everything } {
     }
 }
 
-/// Asks the plugins which keys they want to know about, and listens for them if there are any.
+/// Asks the plugins which keys they want to know about and whether they want what is typed, and listens for them if there are any.
 priv fn App.watch_keys(mut a: App) needs { Everything } {
     let wanted: Vec<Wish> = []
+    a.listeners = []
     for p in mut a.plugins {
+        if p.listens() { a.listeners.push(p.name.clone()) }
         for hold in p.holds() { wanted.push(Wish { plugin: p.name.clone(), keys: hold.keys.clone(), id: hold.id.clone() }) }
     }
     a.holding.want(move wanted)
-    let needed = !a.holding.wanted.is_empty()
+    let needed = !a.holding.wanted.is_empty() || !a.listeners.is_empty()
     // Esc on an overlay also comes this way, but is no reason to ask for the permission.
     let is_useful = needed || a.overlays.any({ o => o.is_shown })
     if a.holding.tap is .Some(tap) {
@@ -980,12 +1018,12 @@ priv fn App.watch_keys(mut a: App) needs { Everything } {
         if needed && !a.has_asked_to_type {
             a.has_asked_to_type = true
             let _ = may_type(true)
-            a.say("To use a key that you hold, allow Oxyglobin under Accessibility")
+            a.say("To notice what you type or hold, allow Oxyglobin under Accessibility")
         }
         return
     }
-    // Keys that go down (10) and modifiers that change (12), only to listen.
-    let tap = Cocoa.create_tap(1, 0, 1, (1 << 10) | (1 << 12), a.tap_callback, 0) ?? return
+    // Keys that go down (10), modifiers that change (12), and the buttons of the mouse (1, 3 and 25), only to listen.
+    let tap = Cocoa.create_tap(1, 0, 1, (1 << 10) | (1 << 12) | (1 << 1) | (1 << 3) | (1 << 25), a.tap_callback, 0) ?? return
     let source = Cocoa.loop_source(0, tap, 0)
     Cocoa.add_source(Cocoa.current_loop(), source, a.common_modes)
     cast.Mac.release(source)
@@ -1000,7 +1038,9 @@ priv fn App.tapped(mut a: App, kind: u32, event: cast.Id) needs { Everything } {
             if Cocoa.event_field(event, 41) == Cocoa.process_id().to_i64() { return }
             changes = a.holding.other_key()
             if Cocoa.event_field(event, 9) == ESCAPE.to_i64() { a.dismiss() } // 9 is the key code.
+            a.note_key(event)
         }
+        1 | 3 | 25 => { if !a.panel.is_visible() { a.lose_cursor() } }
         12 => changes = a.holding.modifiers(Cocoa.event_flags(event))
         // macOS turns a tap off that was slow to answer.
         0xFFFF_FFFE | 0xFFFF_FFFF => { if a.holding.tap is .Some(tap) { Cocoa.enable_tap(tap, true) } }

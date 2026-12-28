@@ -1,0 +1,200 @@
+namespace oxyglobin
+
+/// A `cast.Job` that runs.
+pub struct Working {
+    plugin: str
+    id: str
+    task: cast.Id
+    output: Stream
+    errors: Stream
+    /// When it has to be done.
+    until: u64
+    /// It took too long, so it was told to end.
+    is_stopped: bool = false
+    /// When it was seen to have ended. 0 is not yet.
+    ended_at: u64 = 0
+}
+
+/// One of the two things that a program writes.
+pub struct Stream {
+    /// They own the handle.
+    pipe: cast.Id
+    handle: cast.Id
+    bytes: Vec<u8> = []
+    is_open: bool = true
+}
+
+priv const MOST_OUTPUT: u64 = 1_000_000
+
+/// How long to wait for the rest of the output after the end. Something that the program left behind may keep it open for ever.
+priv const REST: u64 = 300_000_000
+
+/// Where programs are that an app does not find by itself, because only the shell knows about them.
+pub fn search_path(home: str, normal: str) -> str {
+    let all: Vec<str> = ["$home/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "$home/.local/share/mise/shims"]
+    for folder in (if normal.is_empty() { "/usr/bin:/bin:/usr/sbin:/sbin" } else { normal }).split(":") {
+        if !all.any({ a => a == folder }) { all.push(folder.clone()) }
+    }
+    std.text.join(all, ":")
+}
+
+priv fn open_stream() -> Stream needs { Cocoa, cast.Mac } {
+    let pipe = Cocoa.retain(Cocoa.pipe(Cocoa.ns_pipe()))
+    Stream { pipe, handle: Cocoa.reading_end(pipe) }
+}
+
+priv fn Stream.listen(s: Stream, observer: cast.Id) needs { Cocoa, cast.Mac } {
+    let center = Cocoa.notification_center(Cocoa.ns_notification_center())
+    Cocoa.observe(center, observer, Cocoa.sel(c"heard:"), cast.ns("NSFileHandleDataAvailableNotification"), s.handle)
+    Cocoa.wait_for_data(s.handle)
+}
+
+priv fn Stream.close(s: Stream, observer: cast.Id) needs { Cocoa, cast.Mac } {
+    let center = Cocoa.notification_center(Cocoa.ns_notification_center())
+    Cocoa.stop_observing(center, observer, cast.ns("NSFileHandleDataAvailableNotification"), s.handle)
+    cast.Mac.release(s.pipe)
+}
+
+/// Takes what is there now.
+priv fn Stream.read(mut s: Stream) needs { Cocoa, cast.Mac } {
+    let data = Cocoa.available(s.handle)
+    let length = cast.Mac.data_length(data)
+    if length == 0 {
+        s.is_open = false
+        return
+    }
+    let bytes: Vec<u8> = Vec.zeroed_u8(length.to_u64())
+    cast.Mac.data_get(data, 0, length, mut bytes)
+    for byte in bytes { if s.bytes.len() < MOST_OUTPUT { s.bytes.push(byte) } }
+    Cocoa.wait_for_data(s.handle)
+}
+
+/// Starts it, and has `observer` told with `heard:` when it writes something. `.None` if there is no such program.
+pub fn start_job(plugin: str, job: cast.Job, observer: cast.Id, now: u64) -> Option<Working> needs { Cocoa, cast.Mac } {
+    let task = make(cast.Mac.ns_task())
+    let arguments = cast.Mac.array(cast.Mac.ns_array())
+    for word in job.arguments { cast.Mac.add_object(arguments, cast.ns(word)) }
+    cast.Mac.set_executable(task, cast.Mac.file_url(cast.Mac.ns_url(), cast.ns(job.path)))
+    cast.Mac.set_arguments(task, arguments)
+    let normal = Cocoa.environment(Cocoa.process_info(Cocoa.ns_process_info()))
+    let variables = cast.Mac.autorelease(Cocoa.changeable(normal))
+    let home = text_in(normal, "HOME")
+    Cocoa.put(variables, cast.ns(search_path(home, text_in(normal, "PATH"))), cast.ns("PATH"))
+    // Without it, many programs write only ASCII.
+    if text_in(normal, "LANG").is_empty() { Cocoa.put(variables, cast.ns("en_US.UTF-8"), cast.ns("LANG")) }
+    for v in job.variables { Cocoa.put(variables, cast.ns(v.value), cast.ns(v.name)) }
+    Cocoa.set_environment(task, variables)
+    if !home.is_empty() { Cocoa.set_directory(task, cast.Mac.file_url(cast.Mac.ns_url(), cast.ns(home))) }
+    let output = open_stream()
+    let errors = open_stream()
+    Cocoa.set_input(task, Cocoa.no_file(Cocoa.ns_file_handle()))
+    Cocoa.set_output(task, output.pipe)
+    Cocoa.set_errors(task, errors.pipe)
+    let error: u64 = 0
+    if !cast.Mac.launch(task, mut error) {
+        for object in [task, output.pipe, errors.pipe] { cast.Mac.release(object) }
+        return .None
+    }
+    output.listen(observer)
+    errors.listen(observer)
+    let seconds = std.num.clamp(job.seconds, 0.1, 3600.0)
+    let until = now + (seconds * 1_000_000_000.0).to_u64()
+    .Some(Working { plugin: plugin.clone(), id: job.id.clone(), task, output, errors, until })
+}
+
+priv fn text_in(dictionary: cast.Id, key: str) -> str needs { Cocoa, cast.Mac } {
+    cast.text_of(Cocoa.value(dictionary, cast.ns(key)) ?? return "")
+}
+
+/// Ends it and all that it started. `number` is the signal. macOS makes every task the first of a group.
+priv fn Working.send(w: Working, number: i32) needs { Cocoa } {
+    let _ = Cocoa.kill(-Cocoa.process_of(w.task), number)
+}
+
+/// Lets go of it. It is ended if it still runs.
+pub fn Working.close(w: Working, observer: cast.Id) needs { Cocoa, cast.Mac } {
+    if w.is_stopped || Cocoa.is_running(w.task) { w.send(9) }
+    w.output.close(observer)
+    w.errors.close(observer)
+    cast.Mac.release(w.task)
+}
+
+/// Whether nothing more will come from it. Ends it if it takes too long.
+priv fn Working.is_done(mut w: Working, now: u64) -> bool needs { Cocoa } {
+    if Cocoa.is_running(w.task) {
+        if now >= w.until {
+            // First it may clean up.
+            w.send(if w.is_stopped { 9 } else { 15 })
+            w.is_stopped = true
+            w.until = now + 1_000_000_000
+        }
+        return false
+    }
+    if w.ended_at == 0 { w.ended_at = now }
+    (!w.output.is_open && !w.errors.is_open) || now >= w.ended_at + REST
+}
+
+priv fn Working.result(w: Working) -> cast.Finished needs { Cocoa } {
+    let is_cut = w.is_stopped || Cocoa.end_reason(w.task) == 2 // By a signal.
+    cast.Finished {
+        ending: if is_cut { .Stopped } else { .Exit(Cocoa.exit_status(w.task).to_i64()) },
+        output: std.text.from_utf8_lossy(w.output.bytes.view_of()),
+        errors: std.text.from_utf8_lossy(w.errors.bytes.view_of()),
+    }
+}
+
+pub fn App.start_job(mut a: App, plugin: str, job: cast.Job) needs { Everything } {
+    if a.jobs.any({ w => w.plugin == plugin && w.id == job.id }) { return }
+    let started = start_job(plugin, job, a.delegate, std.sys.Clock.now())
+    if move started is .Some(working) {
+        a.jobs.push(move working)
+        a.wake(std.num.clamp(job.seconds, 0.1, 3600.0))
+    } else {
+        a.tell_finished(plugin, job.id, cast.Finished { ending: .Missing })
+    }
+}
+
+/// Without a word to the plugin.
+pub fn App.stop_jobs(mut a: App, is_meant: Working -> bool) needs { Cocoa, cast.Mac } {
+    for w in a.jobs { if is_meant(w) { w.close(a.delegate) } }
+    a.jobs.retain { w => !is_meant(w) }
+}
+
+/// Reads what a job wrote. False if the handle is not from one.
+pub fn App.heard_job(mut a: App, handle: cast.Id) -> bool needs { Everything } {
+    for i in 0..a.jobs.len() {
+        if a.jobs[i].output.handle == handle {
+            a.jobs[i].output.read()
+        } else if a.jobs[i].errors.handle == handle {
+            a.jobs[i].errors.read()
+        } else {
+            continue
+        }
+        // It closes these just before it ends.
+        if !a.jobs[i].output.is_open && !a.jobs[i].errors.is_open { a.wake(0.01) }
+        return true
+    }
+    false
+}
+
+/// Gives plugins what their jobs have done.
+pub fn App.check_jobs(mut a: App, now: u64) needs { Everything } {
+    let at: u64 = 0
+    let done: Vec<(str, str, cast.Finished)> = []
+    while at < a.jobs.len() {
+        if !a.jobs[at].is_done(now) {
+            if a.jobs[at].ended_at != 0 { a.wake(0.1) } else if !a.jobs[at].output.is_open && !a.jobs[at].errors.is_open { a.wake(0.05) }
+            at += 1
+            continue
+        }
+        let w = a.jobs.remove(at) catch { std.NotFound { .. } => break }
+        done.push((w.plugin.clone(), w.id.clone(), w.result()))
+        w.close(a.delegate)
+    }
+    for (plugin, id, got) in done { a.tell_finished(plugin, id, got.clone()) }
+}
+
+priv fn App.tell_finished(mut a: App, plugin: str, id: str, move got: cast.Finished) needs { Everything } {
+    if !a.plugins.any({ p => p.name == plugin }) { return }
+    a.obey_unasked(plugin, a.ask(plugin, cast.FINISHED, cast.packed(cast.Ended { id: id.clone(), got })))
+}

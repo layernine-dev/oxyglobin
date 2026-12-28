@@ -52,6 +52,8 @@ pub extern service Cocoa {
     @objc("run") fn run(app: cast.Id);
     @objc("isActive") fn is_active(app: cast.Id) -> bool;
     @objc("menuBarOwningApplication") fn menu_bar_owner(workspace: cast.Id) -> Option<cast.Id>;
+    /// Of a running app or an `NSTask`.
+    @objc("processIdentifier") fn process_of(app: cast.Id) -> i32;
     @objc("activateWithOptions:") fn activate(app: cast.Id, options: u64) -> bool;
     @objc("terminate:") fn terminate(app: cast.Id, sender: Option<cast.Id>);
     @objc_class("NSBundle") fn ns_bundle() -> cast.Id;
@@ -323,7 +325,21 @@ pub extern service Cocoa {
     fn write(fd: i32, bytes: [u8]) -> i64 = "write";
     fn signal(number: i32, handler: u64) -> u64 = "signal";
 
-    // Keys that are held, in any app
+    // Jobs
+    @objc_class("NSProcessInfo") fn ns_process_info() -> cast.Id;
+    @objc("processInfo") fn process_info(cls: cast.Id) -> cast.Id;
+    @objc("environment") fn environment(info: cast.Id) -> cast.Id;
+    @objc("mutableCopy") fn changeable(dictionary: cast.Id) -> cast.Id;
+    @objc("setEnvironment:") fn set_environment(task: cast.Id, variables: cast.Id);
+    @objc("setCurrentDirectoryURL:") fn set_directory(task: cast.Id, url: cast.Id);
+    @objc("setStandardError:") fn set_errors(task: cast.Id, pipe: cast.Id);
+    @objc_class("NSFileHandle") fn ns_file_handle() -> cast.Id;
+    @objc("fileHandleWithNullDevice") fn no_file(cls: cast.Id) -> cast.Id;
+    @objc("terminationReason") fn end_reason(task: cast.Id) -> i64;
+    fn kill(process: i32, number: i32) -> i32 = "kill";
+
+    // Keys that are held or typed, in any app
+    fn is_secure_input() -> bool = "IsSecureEventInputEnabled";
     fn create_tap(place: u32, at: u32, options: u32, events: u64, callback: u64, context: u64) -> Option<cast.Id> = "CGEventTapCreate";
     fn enable_tap(tap: cast.Id, on: bool) = "CGEventTapEnable";
     fn loop_source(allocator: u64, port: cast.Id, order: i64) -> cast.Id = "CFMachPortCreateRunLoopSource";
