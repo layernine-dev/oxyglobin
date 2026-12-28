@@ -4,7 +4,11 @@
 
 Needs an Apple silicon Mac with macOS 14 or newer.
 
-Download the `.dmg` from the [latest release](https://github.com/layernine-dev/oxyglobin/releases/latest), and drag Oxyglobin to Applications.
+```sh
+brew install --cask layernine-dev/tap/oxyglobin
+```
+
+Or download the `.dmg` from the [latest release](https://github.com/layernine-dev/oxyglobin/releases/latest), and drag Oxyglobin to Applications.
 It looks for a new version once a day and asks before it installs one. "Check for Updates" does it right away.
 
 Plugins of your own are compiled on your Mac, which needs the latest [Blood](https://github.com/anomalyco/blood) and the Xcode command line tools.

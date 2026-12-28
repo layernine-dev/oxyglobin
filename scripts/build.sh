@@ -6,7 +6,7 @@
 # For macOS, "Oxyglobin Dev" is an app of its own. So it asks for its own permissions, once, and keeps them from one build to
 # the next, and the installed Oxyglobin keeps its own. That takes a certificate: ad-hoc signed, each build is a new app.
 # Needs an Apple silicon Mac, the Xcode command line tools, and mise, which gets Sparkle. `blood.sh` gets the latest Blood.
-#   RELEASE=1              builds dist/Oxyglobin.app, the app that people install, as the release workflow does
+#   RELEASE=1              builds dist/Oxyglobin.app, the app that people install, as scripts/release.sh does
 #   APP_VERSION            default: the one in packaging/Info.plist
 #   BUILD_NUMBER           has to go up with each release, default 1
 #   SIGN_IDENTITY          default: the Apple Development certificate, or ad-hoc if there is none

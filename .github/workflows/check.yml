@@ -1,0 +1,30 @@
+name: Check
+
+# With the latest release of Blood, whatever that is. So it also runs without a change here, to notice when a new Blood breaks something.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/check.sh
+      - run: brew install mise && mise trust
+      # Signed ad hoc and thrown away. Releases are built on a Mac with the certificate, see docs/RELEASING.md.
+      - run: scripts/build.sh

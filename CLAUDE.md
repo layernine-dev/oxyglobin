@@ -54,7 +54,7 @@ The user tries out the app in person: no VM. Say what you could not check.
 
 ## After every release
 
-`docs/RELEASING.md` has how to release. When the workflow has published it, replace the app in `/Applications` with the released one, not
+`docs/RELEASING.md` has how to release. When the script has published it, replace the app in `/Applications` with the released one, not
 with the build in `dist/`:
 
 1. Download it to a new temporary folder: `gh release download vX.Y.Z --pattern "Oxyglobin-X.Y.Z.zip" --dir <folder>`, then unpack it there with
