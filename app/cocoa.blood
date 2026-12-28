@@ -250,6 +250,7 @@ pub extern service Cocoa {
     /// `parent` says which class to look for the method in.
     fn super_event(mut parent: Parent, sel: u64, event: cast.Id) = "objc_msgSendSuper";
     @objc("type") fn kind(event: cast.Id) -> u64;
+    @objc("timestamp") fn timestamp(event: cast.Id) -> f64;
     @objc("isARepeat") fn is_repeat(event: cast.Id) -> bool;
     @objc("keyCode") fn key_code(event: cast.Id) -> u16;
     @objc("modifierFlags") fn modifier_flags(event: cast.Id) -> u64;
@@ -329,6 +330,7 @@ pub extern service Cocoa {
     // Jobs
     @objc_class("NSProcessInfo") fn ns_process_info() -> cast.Id;
     @objc("processInfo") fn process_info(cls: cast.Id) -> cast.Id;
+    @objc("systemUptime") fn uptime(info: cast.Id) -> f64;
     @objc("environment") fn environment(info: cast.Id) -> cast.Id;
     @objc("mutableCopy") fn changeable(dictionary: cast.Id) -> cast.Id;
     @objc("setEnvironment:") fn set_environment(task: cast.Id, variables: cast.Id);

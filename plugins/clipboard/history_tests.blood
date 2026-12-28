@@ -88,7 +88,7 @@ test "clearing leaves what is pinned" {
         add_text(mut me, "pinned")
         me.pins = .Some(["pinned"])
         let sure = cast.Reply {}
-        cast.Plugin.run(mut me, "clear", mut sure)
+        cast.Plugin.run(mut me, CLEAR, mut sure)
         assert me.items.len() == 3 && sure.items.len() == 1
         cast.Plugin.run(mut me, sure.items[0].id.clone(), mut cast.Reply {})
         assert me.items.len() == 1 && files() == 1 // The history itself.

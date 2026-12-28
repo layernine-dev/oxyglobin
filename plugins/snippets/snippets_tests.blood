@@ -222,6 +222,8 @@ test "a form that nobody answers is forgotten" {
 
 test "only what an interpreter runs counts as a program" {
     assert has_hole_in_program(["{{a}}"]) && has_hole_in_program(["/bin/bash", "-lc", "echo {{a}}"])
+    assert has_hole_in_program(["bash", "-cu", "{{a}}"]) && has_hole_in_program(["bash", "-c", "-u", "{{a}}"])
+    assert !has_hole_in_program(["bash", "-c", "echo $$1", "x", "{{a}}"])
     assert has_hole_in_program(["/usr/bin/env", "python3", "-c", "{{a}}"]) && has_hole_in_program(["osascript", "-e", "{{a}}"])
     assert !has_hole_in_program(["grep", "-e", "{{a}}"]) && !has_hole_in_program(["/bin/sh", "/a.sh", "{{a}}"])
 }

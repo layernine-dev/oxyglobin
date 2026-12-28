@@ -133,6 +133,7 @@ pub fn Book.read_file(mut b: Book, name: str, text: str) {
     for one in all.get_array("app") ?? [] {
         let r = Reader { of: one.clone(), problems: [] }
         r.only(["app", "insert"])
+        for key in ["app", "insert"] { if !r.has(key) { r.problems.push("it needs “$key”") } }
         let rule = Rule { app: r.text("app"), way: r.way() }
         if r.problems.is_empty() { b.rules.push(rule) }
         for p in r.problems { problems.push("app: $p") }
@@ -255,8 +256,11 @@ priv fn Reader.command(mut r: Reader) -> Option<Command> {
 /// `-lc` or `-e`.
 pub fn has_hole_in_program(words: Vec<str>) -> bool {
     let is_interpreter = false
+    let is_next = false // Other options may come in between.
     for i in 0..words.len() {
-        if words[i].contains("{{") && (i == 0 || (is_interpreter && takes_program(words[i - 1]))) { return true }
+        if words[i].contains("{{") && (i == 0 || is_next) { return true }
+        if is_next && !words[i].starts_with("-") { is_next = false }
+        if is_interpreter && takes_program(words[i]) { is_next = true }
         let name = words[i][(words[i].rfind("/") ?? 0)..].clone().replace("/", "")
         if name.starts_with("python") || INTERPRETERS.any({ n => name == n }) { is_interpreter = true }
     }
@@ -266,8 +270,8 @@ pub fn has_hole_in_program(words: Vec<str>) -> bool {
 priv const INTERPRETERS: [str; 10] = ["sh", "bash", "zsh", "dash", "ksh", "fish", "perl", "ruby", "node", "osascript"]
 
 priv fn takes_program(option: str) -> bool {
-    option.starts_with("--") && (option == "--eval" || option == "--command" || option == "--print")
-        || (option.starts_with("-") && !option.starts_with("--") && (option.ends_with("c") || option.ends_with("e") || option.ends_with("p")))
+    if option.starts_with("--") { return option == "--eval" || option == "--command" || option == "--print" }
+    option.starts_with("-") && (option.contains("c") || option.contains("e") || option.contains("p"))
 }
 
 priv fn Reader.var(mut r: Reader) -> Var {

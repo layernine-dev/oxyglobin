@@ -172,13 +172,18 @@ priv fn App.begin_placing(mut a: App) needs { Everything } {
         }
         a.placer.saved = .Some(saved)
     }
-    let _ = write_item(item)
+    let is_there = write_item(item)
     a.placer.count = cast.clipboard_count()
+    if !is_there {
+        a.say("Not inserted, because the clipboard did not take it")
+        a.end_placing()
+        return
+    }
     a.placer.current = .Some(q)
     a.next_step(.Press, BEFORE_PASTE)
 }
 
-priv const COPIED: str = "Not inserted, because something was copied"
+pub const COPIED: str = "Not inserted, because something was copied"
 
 priv fn App.paste_current(mut a: App) needs { Everything } {
     let .Some(q) = a.placer.current.clone() else { return }

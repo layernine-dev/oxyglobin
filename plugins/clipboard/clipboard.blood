@@ -7,8 +7,8 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
         cast.Info {
             name: "Clipboard",
             commands: [
-                cast.Item { id: "open", title: "Clipboard History", subtitle: "cb", icon: "clipboard", inside: "cb " }
-                cast.Item { id: "clear", title: "Clear Clipboard History", subtitle: "Clipboard", icon: "trash" }
+                cast.Item { id: OPEN.clone(), title: "Clipboard History", subtitle: "cb", icon: "clipboard", inside: "cb " }
+                cast.Item { id: CLEAR.clone(), title: "Clear Clipboard History", subtitle: "Clipboard", icon: "trash" }
             ],
             keyword: "cb",
             settings: [
@@ -27,7 +27,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
                     normal: "7",
                 }
             ],
-            hotkeys: [cast.Hotkey { keys: "alt+shift+v", id: "open" }],
+            hotkeys: [cast.Hotkey { keys: "alt+shift+v", id: OPEN.clone() }],
             every: 0.5,
         }
     }
@@ -63,16 +63,16 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
     }
 
     fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
-        if id == "open" {
+        if id == OPEN {
             out.query = .Some("cb ")
             return
         }
         // There is no way back from this one, so it takes a second Enter.
-        if id == "clear" {
-            out.items.push(cast.Item { id: "clear all", title: "Delete everything that is not pinned", subtitle: "Esc to cancel", icon: "trash" })
+        if id == CLEAR {
+            out.items.push(cast.Item { id: CLEAR_ALL.clone(), title: "Delete everything that is not pinned", subtitle: "Esc to cancel", icon: "trash" })
             return
         }
-        if id == "clear all" {
+        if id == CLEAR_ALL {
             out.toast = if clear(mut me) { "History cleared" } else { NOT_SAVED }
             return
         }
@@ -133,6 +133,10 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
     }
 }
 
+/// The id of a text is the text, so these must be nothing that can be copied: no text has a NUL.
+priv const OPEN: str = "\0open"
+pub const CLEAR: str = "\0clear"
+priv const CLEAR_ALL: str = "\0clear all"
 priv const NOT_SAVED: str = "Could not delete it from the disk"
 
 priv const BIGGEST: u64 = 40_000_000

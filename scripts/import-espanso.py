@@ -51,8 +51,6 @@ def shell_line(line, names):
     """Espanso pastes values into the command. Here they are variables of the environment, which cannot break out of it."""
     if "ESPANSO_" in line:
         raise Unsupported("shell command with ESPANSO_ variables")
-    if HOLE.search(line) and ("`" in line or "<<" in line):
-        raise Unsupported("shell command with a variable, and with backquotes or <<")
     # `$(…)` starts over with its own quotes, also inside of double ones. So there is a quote for each level.
     out, quotes, at = [], [""], 0
     while at < len(line):
@@ -65,7 +63,7 @@ def shell_line(line, names):
             out.append({"": f'"${{{name}}}"', '"': f"${{{name}}}", "'": f"'\"${{{name}}}\"'"}[quote])
             at = hole.end()
             continue
-        if line[at] == "#" and not quote and (at == 0 or line[at - 1] in " \t\n;(&|"):
+        if line[at] == "#" and not quote and (not out or out[-1] in ("$(", *" \t\n;(&|")):
             end = line.find("\n", at)
             at = len(line) if end < 0 else end  # A comment is not needed, and its quotes mean nothing.
             continue
@@ -87,19 +85,26 @@ def shell_line(line, names):
             quotes.pop()
         out.append(char)
         at += 1
-    return "".join(out)
+    made = "".join(out)
+    if HOLE.search(line) and ("`" in made or "<<" in made):
+        raise Unsupported("shell command with a variable, and with backquotes or <<")
+    return made
 
 
 def script_words(words, names):
     """A value may be an argument, but never a part of the program itself."""
-    out, interpreter = [], ""
+    out, interpreter, option = [], "", ""
     for at, word in enumerate(words):
-        is_program = interpreter and re.fullmatch(r"-\w*[cep]|--(eval|command|print)", words[at - 1])
+        is_program = option
+        if option and not word.startswith("-"):
+            option = ""
+        if interpreter and re.fullmatch(r"-\w*[cep]\w*|--(eval|command|print)", word):
+            option = word
         name = Path(word).name
         if re.fullmatch(r"sh|bash|zsh|dash|ksh|fish|python[\d.]*|perl|ruby|node|osascript", name):
             interpreter = name
         if HOLE.search(word) and (not at or is_program):
-            if not at or interpreter not in SHELLS or not words[at - 1].endswith("c"):
+            if not at or interpreter not in SHELLS or "c" not in is_program:
                 raise Unsupported("script with a variable in the program itself")
             out.append(shell_line(word, names))
         else:
@@ -174,6 +179,26 @@ def looks_secret(text):
     return sum(bool(re.search(p, text)) for p in (r"[a-z]", r"[A-Z]", r"\d", r"[^\w]")) >= 3
 
 
+def scalar(value):
+    """What Espanso makes of a value that is not in quotes."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if not isinstance(value, (str, int)):
+        raise Unsupported("a text that is something else")
+    return str(value)
+
+
+def with_globals(match, all_vars):
+    """The variables of all files that the match uses, and those that these use."""
+    used, wanted = str(match.get("replace", "")) + json.dumps(match.get("vars", [])), set()
+    while True:
+        more = {n for n in all_vars if n not in wanted and re.search(r"\{\{\s*%s\b" % re.escape(n), used)}
+        if not more:
+            return [v for n, v in all_vars.items() if n in wanted]
+        wanted |= more
+        used += json.dumps([all_vars[n] for n in more])
+
+
 def snippet(match, global_vars):
     unknown = set(match) - KNOWN
     if unknown:
@@ -185,7 +210,7 @@ def snippet(match, global_vars):
             names[group] = plain(group)
             taken.add(plain(group))
     else:
-        triggers = [str(t) for t in match.get("triggers") or [match["trigger"]]]
+        triggers = [scalar(t) for t in match.get("triggers") or [match["trigger"]]]
         out |= {"trigger": triggers[0]} if len(triggers) == 1 else {"triggers": triggers}
     if match.get("label"):
         out["label"] = str(match["label"])
@@ -197,9 +222,8 @@ def snippet(match, global_vars):
     mode = match.get("force_mode") or ("clipboard" if match.get("force_clipboard") else None)
     if mode:
         out["insert"] = {"clipboard": "paste", "keys": "keys"}[mode]
-    used = str(match.get("replace", "")) + json.dumps(match.get("vars", []))
-    wanted = [v for v in global_vars if re.search(r"\{\{\s*%s\b" % re.escape(v.get("name", "")), used)]
-    made = variables(wanted + (match.get("vars") or []), names, taken)
+    own = {v.get("name") for v in match.get("vars") or []}
+    made = variables(with_globals(match, {n: v for n, v in global_vars.items() if n not in own}) + (match.get("vars") or []), names, taken)
     if "image_path" in match:
         out["image"] = str(match["image_path"]).replace("$CONFIG", str(espanso_folder()))
     elif "form" in match:
@@ -207,9 +231,11 @@ def snippet(match, global_vars):
         made += asked
         out["text"] = renamed(layout, names)
     elif "replace" in match:
-        out["text"] = renamed(str(match["replace"]), names)
+        out["text"] = renamed(scalar(match["replace"]), names)
     else:
         raise Unsupported("no text")
+    if any(name not in names for name in HOLE.findall(scalar(match.get("replace", "")))):
+        raise Unsupported("a variable that is not defined")
     if made:
         out["vars"] = made
     return out
@@ -264,9 +290,19 @@ def espanso_folder():
     raise SystemExit("There is no Espanso configuration.")
 
 
+class Loader(yaml.SafeLoader):
+    """Reads YAML as Espanso does: `yes`, `1.50` and `2026-01-01` are texts."""
+
+
+Loader.yaml_implicit_resolvers = {}
+for tag, pattern, first in (("bool", r"true|false", "tf"), ("null", r"~|null|", ["~", "n", ""]), ("int", r"-?(0|[1-9][0-9]*)", "-0123456789"),
+                            ("merge", r"<<", "<")):
+    Loader.add_implicit_resolver(f"tag:yaml.org,2002:{tag}", re.compile(f"^(?:{pattern})$"), list(first))
+
+
 def load(path):
     try:
-        return yaml.safe_load(path.read_text()) or {}
+        return yaml.load(path.read_text(), Loader) or {}
     except yaml.YAMLError as error:
         mark = getattr(error, "problem_mark", None)
         raise SystemExit(f"{path.name} is not valid YAML" + (f", line {mark.line + 1}" if mark else "")) from None
@@ -323,6 +359,9 @@ def main():
         if wanted not in names:
             raise SystemExit(f"There is no match file {wanted}.")
     seen, total = {}, 0
+    # Espanso knows the global variables of one file in the others too. If two have the same name, that of its own file counts.
+    global_vars = {v["name"]: v for p in sorted((folder / "match").rglob("*.yml")) if p.name not in ("_manifest.yml", "_pkgsource.yml")
+                   for v in load(p).get("global_vars") or []}
     results = []
     for path in files:
         title = path.parent.name if path.name == "package.yml" else path.stem
@@ -333,9 +372,11 @@ def main():
         is_private = path.name in args.private or title in args.private
         made, flagged, failed = [], [], []
         for match in data.get("matches") or []:
-            shown = str(match.get("trigger") or ", ".join(match.get("triggers") or []) or "a regex")
+            triggers = [match.get("trigger")] if "trigger" in match else match.get("triggers")
+            shown = ", ".join(t for t in triggers if isinstance(t, str)) if isinstance(triggers, list) else ""
+            shown = shown or ("a regex" if "regex" in match else "a match")
             try:
-                one = snippet(match, data.get("global_vars") or [])
+                one = snippet(match, global_vars | {v["name"]: v for v in data.get("global_vars") or []})
             except Unsupported as error:
                 failed.append(f"{shown}: {error}")
                 continue

@@ -41,10 +41,10 @@ test "only the last 200 characters are kept" {
     assert std.text.grapheme_count(c.text) == 200 && c.text.ends_with("éa")
 }
 
-test "the key of a shortcut is left out once, and as long as it is held" {
-    let ours = Ours { key: .Some(SPACE), until: 100 }
-    assert !ours.is_it(.Some(TAB), false, 10)
-    assert ours.is_it(.Some(SPACE), false, 10) && ours.is_it(.Some(SPACE), true, 500)
-    assert !ours.is_it(.Some(SPACE), false, 20)
-    assert !ours.is_it(.None, false, 10)
+test "what happened before the panel closed does not count, and neither does its key while it is held" {
+    let settled = Settled { at: 10.0, key: .Some(SPACE) }
+    assert settled.covers(10.0, .Some(SPACE), false) && settled.covers(9.9, .None, false)
+    assert settled.covers(10.5, .Some(SPACE), true)
+    assert !settled.covers(10.01, .None, false) // The next click.
+    assert !settled.covers(10.6, .Some(SPACE), true) // It was let go in the meantime.
 }

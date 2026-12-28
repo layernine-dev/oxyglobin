@@ -59,6 +59,8 @@ pub struct App {
     /// What to type into the app in front, whether to paste there, and when.
     /// Where the clipboard is to be pasted then.
     paste_at: Option<Queued> = .None
+    /// `cast.clipboard_count` when it was put there.
+    paste_count: i64 = 0
     send_at: u64 = 0
     /// The user was asked to allow typing. Once is enough.
     has_asked_to_type: bool = false
@@ -72,7 +74,7 @@ pub struct App {
     /// The plugins that want to know what is typed.
     listeners: Vec<str> = []
     /// Until then, keys that are heard of were not for the app in front.
-    ours: Option<Ours> = .None
+    settled: Settled = Settled {}
     placer: Placer = Placer {}
     /// The function that the event tap calls.
     tap_callback: u64 = 0
@@ -523,7 +525,7 @@ priv fn App.open(mut a: App) needs { Everything } {
 
 /// Closes the panel because the user is done with it. The next time it starts with an empty search.
 pub fn App.hide(mut a: App) needs { Everything } {
-    if a.panel.is_visible() { a.skip_this() }
+    if a.panel.is_visible() { a.settle_this() }
     a.panel.hide()
     a.panel.forget_pictures() // They take a lot of memory.
     a.web.cancel_pictures()
@@ -798,7 +800,7 @@ priv fn App.press_hotkey(mut a: App, id: u32) needs { Everything } {
     let at = id.to_u64()
     if at >= a.shortcuts.len() { return }
     let row = a.shortcuts[at].row.clone()
-    a.skip_key(a.shortcuts[at].keys.key)
+    a.settle(a.shortcuts[at].keys.key)
     a.run(row.plugin, row.item.id)
 }
 
@@ -913,6 +915,7 @@ priv fn App.paste(mut a: App, is_asked: bool) needs { Everything } {
         return
     }
     a.listen(true)
+    a.paste_count = cast.clipboard_count()
     a.paste_at = .Some(a.queued(cast.Placing { content: .Text("") }, is_asked))
 }
 
@@ -920,6 +923,10 @@ priv fn App.paste_there(mut a: App) needs { Everything } {
     let .Some(q) = std.mem.take(mut a.paste_at) else { return }
     if !a.is_still_there(q) {
         a.say(WENT_ON)
+        return
+    }
+    if cast.clipboard_count() != a.paste_count {
+        a.say(COPIED)
         return
     }
     press_paste()
@@ -1031,7 +1038,7 @@ pub fn App.listen(mut a: App, now: bool) needs { Everything } {
     let needed = !a.holding.wanted.is_empty() || !a.listeners.is_empty()
     // Esc on an overlay also comes this way, and whether the user goes on while something is inserted. But that is no reason
     // to ask for the permission.
-    let is_useful = now || needed || a.overlays.any({ o => o.is_shown }) || !a.marks.is_empty() || a.placer.is_busy()
+    let is_useful = now || needed || a.overlays.any({ o => o.is_shown }) || !a.marks.is_empty() || a.placer.is_busy() || a.paste_at.is_some()
     if is_useful && !a.holding.is_listening { a.lose_cursor() } // Nobody knows what happened before.
     if a.holding.tap is .Some(tap) {
         a.holding.is_listening = is_useful
@@ -1066,7 +1073,7 @@ priv fn App.tapped(mut a: App, kind: u32, event: cast.Id) needs { Everything } {
             if Cocoa.event_field(event, 9) == ESCAPE.to_i64() { a.dismiss() } // 9 is the key code.
             a.note_key(event)
         }
-        1 | 3 | 25 => a.note_click()
+        1 | 3 | 25 => a.note_click(event)
         12 => changes = a.holding.modifiers(Cocoa.event_flags(event))
         // macOS turns a tap off that was slow to answer.
         0xFFFF_FFFE | 0xFFFF_FFFF => {
