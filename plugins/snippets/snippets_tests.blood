@@ -151,6 +151,15 @@ test "a snippet without a text only does something" {
     }
 }
 
+/// `day` counts from 1970-01-01.
+priv fn on(day: i64, format: str) -> str { dated(std.time.utc(std.time.Timestamp { ns: day * 86_400_000_000_000 }), format) }
+
+test "weeks are those of ISO 8601" {
+    assert on(20_816, "KW %V %d.%m.%Y %%V") == "KW 53 29.12.2026 %V"
+    assert on(20_821, "%G-%V") == "2026-53" && on(20_822, "%G-%V") == "2027-01"
+    assert on(20_451, "%G-%V") == "2026-01" && on(20_088, "%j%") == "366%"
+}
+
 test "mistakes are named, and leave the other snippets alone" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("bad.toml", "[[snippet]]\ntrigger = \":a\"\ntext = \"a\"\n[[snippet]]\ntriger = \":b\"\ntext = \"b\"\n[[snippet]]\nregex = \"(\"\ntext = \"\"\n")

@@ -17,6 +17,7 @@ It has no Dock icon, and in the menu bar is only what plugins put there. To star
 |---|---|
 | `⌥Space` | Open or close the panel |
 | `⌥⇧V` | Clipboard history |
+| `⌥⇧Space` | Search the snippets |
 | `↑` `↓` `Enter` | Choose and run. `Page Up`, `Page Down`, `⌘↑` and `⌘↓` jump |
 | `Tab` | Go into the row, if it has a list of its own, such as Clipboard History. If not, to the next row |
 | `←` `→` | Move in a grid |
@@ -50,13 +51,16 @@ shortcut or alias, so take care when you share it. After changing that by hand, 
 
 ### Plugins
 
+Settings has a row for each plugin that turns it off and on, such as "Plugin: Clipboard". What you chose for it is kept.
+
 These come with the app:
 
 | Plugin | What it does |
 |---|---|
 | `apps` | Finds and opens apps |
 | `calc` | `12*(3+4)/5`, `200 * 15%`, `2^10`. Enter copies the result |
-| `clipboard` | The texts and images you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers copy. `cb foo` searches it, `cb image` lists the images |
+| `clipboard` | The texts, images and files you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers copy. `cb foo` searches it, `cb image` lists the images |
+| `snippets` | Puts texts, files and the output of scripts in place of short words that you type in any app. `sn ` searches them. See [Snippets](#snippets) |
 | `system` | Lock, sleep, dark mode, empty the Trash, restart, shut down, log out |
 | `web` | Opens links. Searches with `g`, `gh`, `yt`, `w` and `m`, or Google |
 | `manage` | Get Plugins, New Plugin, Open Plugins Folder, Reload Plugins, Reinstall Agent Kit, Check for Updates, About Oxyglobin, Quit. Typing `version` finds About too, which shows the version that runs |
@@ -76,8 +80,79 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 `~/Library/Application Support/Oxyglobin/clipboard`. Only you can read it, but it is not encrypted. "Until Oxyglobin Quits" keeps texts off
 the disk.
 
-To type and paste into other apps, Oxyglobin needs a permission. The first emoji or clipboard item you pick asks for it: turn on
+Of files it keeps only where they are, so one that you delete or move cannot be pasted any more.
+
+To type and paste into other apps, Oxyglobin needs a permission. The first emoji, snippet or clipboard item you pick asks for it: turn on
 Oxyglobin in System Settings > Privacy & Security > Accessibility. Without it, what you pick is only copied.
+
+### Snippets
+
+"Open Snippets Folder" opens `~/.config/oxyglobin/snippets`. Each `.toml` file in it can have any number of snippets, and saved changes
+count at once. If a file has a mistake, Oxyglobin says where, and the other snippets keep working.
+
+```toml
+[[snippet]]
+trigger = ":sig"                       # or triggers = [":sig", ":gruss"]
+text = """
+Best regards,
+{{cursor}}"""                          # the cursor goes here
+
+[[snippet]]
+trigger = "brb"
+text = "be right back"
+word = "both"                          # only as a whole word. Also "left" and "right"
+case = true                            # Brb gives "Be right back", and BRB gives "BE RIGHT BACK"
+
+[[snippet]]
+trigger = ":invoice"
+text = "Invoice {{number}}, due on {{due}}"
+vars = [
+    { name = "number", ask = "Number" },
+    { name = "due", date = "%d.%m.%Y", offset = 1209600 },
+]
+
+[[snippet]]
+regex = ":sum (?P<a>\\d+) (?P<b>\\d+);"
+label = "Sum"
+shell = 'expr "$a" + "$b"'
+
+[[snippet]]
+label = "Louder"                       # no trigger: give it a shortcut with ⌘K
+script = ["~/bin/volume", "up"]
+```
+
+| A snippet has one of | |
+|---|---|
+| `text` | With `{{name}}` for each variable, `{{clipboard}}`, and `{{cursor}}` |
+| `image`, `file` | The path of a PNG picture, or of any file |
+| `script`, `shell` | A program with its arguments, or a line for the shell. Its output is inserted: a text, or the path of a file that is then inserted itself. Without any output, only the trigger is deleted |
+
+| And it can have | |
+|---|---|
+| `vars` | Values for the text, by name: `date` (`%Y-%m-%d`, `%H:%M`, `%V` for the week, …) with an `offset` in seconds, `clipboard = true`, `ask` with `normal` or `choices`, `shell` and `script`. Later ones can use the ones before |
+| `apps`, `not_apps` | Where it works, by bundle identifier. `com.apple.*` is all that start like this |
+| `insert` | `"keys"` or `"paste"`. Normally short lines are typed, and the rest is pasted |
+| `private` | `true` for passwords. The list does not show the text, and clipboard histories do not keep it. At the top of a file it counts for all of it. Such a file should be readable only by you: `chmod 600` |
+| `timeout` | Seconds for each command, normally 10 |
+
+In a `shell` line, a variable is `"$name"`, in quotes. In the arguments of a `script` it is `{{name}}`.
+
+While a command runs, a wheel turns at the bottom of the screen, and `Esc` stops it. If you type, click or change the app before it is done,
+nothing is inserted. After a snippet the clipboard has again what it had before.
+
+For an app that loses typed keys, such as the window of another computer, a rule makes all snippets paste:
+
+```toml
+[[app]]
+app = "com.example.remote"
+insert = "paste"
+```
+
+Snippets do not work in password fields, or while an app such as a terminal turns on "Secure Keyboard Entry", because macOS then tells
+nobody what is typed. You can still pick one with `⌥⇧Space`.
+
+**From Espanso:** [`scripts/import-espanso.py`](../scripts/import-espanso.py) takes over your matches. Without `--write` it only says what it
+would do. It never shows your texts.
 
 ## Ask an AI for a plugin
 
@@ -125,7 +200,7 @@ Save it, and it is compiled and loaded in a second or two. If it does not compil
 that did keeps running, and the panel has a row that shows the error. If it crashes, it is started again.
 
 - **Everything a plugin can do** is in [`kit/plugin.blood`](../kit/plugin.blood): rows for what is typed, actions for `⌘K`, keywords, global hotkeys, a
-  timer, keys that are held, programs that keep running, an overlay on the screen, the menu bar, typing into other apps, previews, grids, dropdowns, settings, web requests, progress bars, loaders and moving icons, themes, lists inside lists, and pages that it draws itself, such as a game. [`kit/mac.blood`](../kit/mac.blood) opens things, runs shell
+  timer, what is typed in other apps, keys that are held, forms, programs that keep running or give an answer, an overlay on the screen, the menu bar, typing into other apps, previews, grids, dropdowns, settings, web requests, progress bars, loaders and moving icons, themes, lists inside lists, and pages that it draws itself, such as a game. [`kit/mac.blood`](../kit/mac.blood) opens things, runs shell
   commands and uses the clipboard. Beyond that, a plugin can call any macOS API.
 - **It can be a menu bar app**, as simple or as large as you like: text with a menu, a drawing, any view of macOS in a popup, or a whole app
   of its own, such as one in SwiftUI. [`timer`](../examples/timer), [`load`](../examples/load) and [`scratch`](../examples/scratch) are the first

@@ -1,6 +1,6 @@
 ---
 name: oxyglobin-plugin
-description: Make, change or fix a plugin for Oxyglobin, the macOS launcher written in Blood. Use when the user wants Oxyglobin (or "my launcher") to do something new, such as a search, a command, a hotkey, a push-to-talk key, a timer, a menu bar item or a whole menu bar app, an on-screen overlay, a lookup or a theme, and when a task touches `~/.config/oxyglobin`.
+description: Make, change or fix a plugin for Oxyglobin, the macOS launcher written in Blood. Use when the user wants Oxyglobin (or "my launcher") to do something new, such as a search, a command, a hotkey, a push-to-talk key, a timer, a menu bar item or a whole menu bar app, something that reacts to typed text, a form, a script whose output goes into an app, an on-screen overlay, a lookup or a theme, and when a task touches `~/.config/oxyglobin`.
 ---
 
 # Oxyglobin plugins
@@ -85,6 +85,10 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | `holds` | A few times a second | Which keys count while held. Quick. Push nothing while there is no use for them |
 | `held` | A key of `holds` goes down or up, in any app | `.Down`, then `.Up` or `.Cancel` |
 | `heard` | A program of `out.start` wrote a line, or ended | Quick, because there may be many lines a second |
+| `listens` | A few times a second | Whether it wants `typed`. Quick |
+| `typed` | The user typed a character in another app | Runs for every key, so return within a millisecond |
+| `finished` | A program of `out.jobs` ended, or took too long | Gets all of its output |
+| `answered` | The user filled in the form of `out.ask` | Gets one answer for each field |
 | `bar` | A few times a second, and after each answer of the plugin | What it has in the menu bar now. Quick |
 | `shown` | A popup below the menu bar opens | Gets its `NSView`, for views of AppKit |
 
@@ -177,7 +181,33 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `out.paste = true` closes the panel and pastes what is on the clipboard into the app in front. Put it there first with `cast.copy`,
   `cast.copy_image` or `cast.copy_file`. Use it for pictures, files and long texts. It needs the same permission, and without it the app
   says that it is only copied, so set no `out.toast` for that.
+- `out.place` can do more than these two, and gives the clipboard back. See "Putting something where the cursor is".
+- `out.ask = .Some(cast.Form { id: "new", title: "New Order", fields: [cast.Field { title: "Name" }, cast.Field { title: "Size", choices: ["S", "L"] }] })`
+  asks for one field after the other in the panel, and opens it if needed. `answered` gets the answers. If the user leaves, nothing comes.
 - `out.toast` is a short message. It works with all of these.
+
+**Putting something where the cursor is**
+- `out.place = .Some(cast.Placing { content: .Text(text) })` types a short text and pastes a long one. `.Picture(png_path)` and
+  `.File(path)` paste those. After that the clipboard has again what it had before, and no clipboard history keeps what was placed.
+- `erase` deletes that many characters before the cursor first, `back` moves the cursor back after it, and `is_private` is for passwords.
+  `way: .Paste` is for apps that lose typed keys, such as the window of another computer. `cast.front_app()` says which app it is.
+- If it comes later than what the user did, such as after a job, set `out.mark = "a"` right away and `at: "a"` in the `Placing`. If the
+  user has typed, clicked or changed the app since then, the app inserts nothing and says so. Without a mark it could end up anywhere.
+- `out.insert` is for a plain short text, and `out.paste` for what should stay on the clipboard.
+
+**What is typed in other apps**
+- While `listens` is true, `typed` gets `what.text`, the end of what is before the cursor, and `what.app`. Look at its end:
+  `what.text.ends_with(":date")`. The app keeps no more than 200 characters, in memory only, and nothing from password fields.
+- Needs the user's permission, which the app asks for as soon as `listens` is true. So say true only if there is something to look for.
+- Never write what is typed to a file or send it anywhere.
+
+**Jobs**
+- `out.jobs.push(cast.Job { id: "sum", path: "/bin/sh", arguments: ["-c", "expr \"$$a\" + 1"], variables: [cast.Variable { name: "a", value }] })`
+  runs a program to its end, and `finished` gets its output. Nothing waits for it. Give what the user typed as a variable or as an
+  argument of its own, never as a part of a shell command.
+- It is stopped after `seconds`, 10 if you say nothing. `got.is_ok()` is false then, and `got.ending` says why. Tell the user.
+- For more than half a second, show that it works: an overlay with `out.wheel(label, turned)` in `draw`, and `cast.wheel_width(label)` wide.
+  `snippets.blood` does all of this.
 
 **After `tick`**
 - Nothing changes unless `out` says so. Set `out.then = .Search` when there is something new to show.
@@ -205,7 +235,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
   `out.stop` ends it. Each line that it writes comes to `heard`. So does `.Ended`, also if it could not start, but not after `stop`.
 - They work from `run`, `act`, `tick`, `fetched`, `input`, `held` and `heard`, not from `search`. Starting one that runs already does
   nothing, so start and send together whenever you need it.
-- Use it for work that goes on, or that would hold up the app. For a command that ends by itself, `cast.shell` is enough.
+- Use it for work that goes on, or that would hold up the app. For a command that ends by itself, use a job, or `cast.shell` if nobody needs its output.
 - It is stopped when the plugin is reloaded and when Oxyglobin quits, and its input ends. It should quit then.
 
 **Files and programs of its own**
@@ -269,6 +299,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`timer.blood`](examples/timer.blood) | `tick`, time, rows that change while the panel is open, an icon that pulses at the right, and text with a menu in the menu bar |
 | [`clipboard.blood`](examples/clipboard.blood) | A keyword, a hotkey, previews, pins, pictures, pasting into the app in front and watching something in the background |
 | [`history.blood`](examples/history.blood) | The other half of it: a setting, and keeping a list on disk for some days |
+| [`snippets.blood`](examples/snippets.blood) | What is typed in other apps, putting texts and files there, jobs with a wheel, and a form. `running.blood` has most of it, `matching.blood` finds the triggers, and `book.blood` reads TOML files |
 | [`emoji.blood`](examples/emoji.blood) | A long fixed list with a search of its own, in a grid, a dropdown, and typing into the app in front. The list is in `names.blood`: 90 KB, do not read all of it |
 | [`apps.blood`](examples/apps.blood) | Listing files, with their icons |
 | [`sketch.blood`](examples/sketch.blood) | A canvas that stands still, the mouse, and keeping a value between calls |
@@ -282,7 +313,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 ## Recipes
 
 **Open, run, copy** (`kit/mac.blood`): `cast.open(path_or_url)`, `cast.shell(command)`, `cast.copy(text)`, `cast.clipboard()`,
-`cast.copy_image(png_path)`, `cast.clipboard_image()`, `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving). `cast.write_private(path, bytes)` (`kit/files.blood`) saves a file that only the user can read.
+`cast.copy_image(png_path)`, `cast.clipboard_image()`, `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving), `cast.copy_files(paths)`, `cast.clipboard_files()`, `cast.front_app()`, `cast.full_path("~/x")`.
+`cast.is_put_back()` is true while the clipboard only has back what it had before a `Placing`. `cast.write_private(path, bytes)` (`kit/files.blood`) saves a file that only the user can read.
 `shell` does not wait and gives no output. AppleScript works through it: `osascript -e …`.
 
 **The output of a quick command.** This waits, so use it in `run`, or in `search` only if it takes milliseconds:
