@@ -7,6 +7,18 @@ test "plugin names are valid package names" {
     assert plugin_name("!!") == ""
 }
 
+test "the goblin is red only if the user wants that" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Bundle, Manage } {
+        let me = cast.Memory { folder: "/f" }
+        for (picked, file) in [("", "goblinTemplate.png"), ("plain", "goblinTemplate.png"), ("red", "goblinRed.png")] {
+            me.settings.insert("goblin", picked.clone())
+            let out: Vec<cast.BarItem> = []
+            cast.Plugin.bar(mut me, mut out)
+            assert out[0].icon == "/f/$file"
+        }
+    }
+}
+
 test "only our agent files are removed" {
     provide { std.sys.MemFs } {
         for skill in ["blood", "oxyglobin-plugin", "mine"] {

@@ -13,7 +13,7 @@ It looks for a new version once a day and asks before it installs one. "Check fo
 
 Plugins of your own are compiled on your Mac, which needs the latest [Blood](https://github.com/anomalyco/blood) and the Xcode command line tools.
 
-It has no Dock icon. The goblin in the menu bar opens the panel, and plugins can put more there. Until you have run something, it also opens by itself when Oxyglobin starts. To start it with your Mac, add it in System Settings > General > Login Items.
+It has no Dock icon. The goblin in the menu bar opens the panel, and plugins can put more there. It has the color of the menu bar, or is always red: pick that in the settings under "Oxyglobin". Until you have run something, it also opens by itself when Oxyglobin starts. To start it with your Mac, add it in System Settings > General > Login Items.
 
 ## Use
 

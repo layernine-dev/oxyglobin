@@ -18,10 +18,25 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
                 about()
                 cast.Item { id: "quit", title: "Quit Oxyglobin", subtitle: "Oxyglobin", icon: "xmark.circle" }
             ],
+            settings: [
+                cast.Setting {
+                    id: "goblin",
+                    title: "Goblin in the Menu Bar",
+                    icon: "paintpalette",
+                    choices: [
+                        cast.DropdownItem { id: "plain", title: "The color of the menu bar", icon: "circle.lefthalf.filled" }
+                        cast.DropdownItem { id: "red", title: "Always red", icon: "drop.fill" }
+                    ],
+                }
+            ],
         }
     }
 
-    fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) { out.push(cast.BarItem { id: "open", icon: "${me.folder}/goblinTemplate.png" }) }
+    fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) { 
+        // The red has the same contrast to white as to black, so it can be read on any menu bar.
+        let file: str = if me.setting("goblin") == "red" { "goblinRed.png" } else { "goblinTemplate.png" }
+        out.push(cast.BarItem { id: "open", icon: "${me.folder}/$file" })
+    }
 
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
         if query.starts_with("new plugin ") {
