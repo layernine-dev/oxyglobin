@@ -22,6 +22,7 @@ layer System: cast.Plugin needs { cast.Mac } {
     fn info() -> cast.Info {
         cast.Info {
             name: "System",
+            about: "Sleep, dark mode, restart and more",
             commands: [cast.Item { id: c.name.clone(), title: c.name.clone(), subtitle: "System", icon: c.icon.clone(), learn: true } for c in commands()],
         }
     }

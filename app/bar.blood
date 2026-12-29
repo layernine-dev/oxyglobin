@@ -149,6 +149,7 @@ priv fn small_picture(icon: str) -> Option<cast.Id> needs { Cocoa, cast.Mac } {
     }
     let room = Rect { x: 0.0, y: 0.0, width: ICON_SIZE * 3.0, height: ICON_SIZE }
     Cocoa.set_image_size(image, fitted(Cocoa.image_size(image), room))
+    if icon.ends_with("Template.png") { Cocoa.set_template(image, true) }
     .Some(image)
 }
 

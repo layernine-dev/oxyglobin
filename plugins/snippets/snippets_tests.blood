@@ -128,7 +128,7 @@ test "a private snippet is marked, and never shown" {
         assert reply.place is .Some(p) && p.is_private && p.way == .Paste
         let rows = cast.Reply {}
         cast.Plugin.search(mut me, "sn ", mut rows)
-        assert rows.items.len() == 6
+        assert rows.items.len() >= 5 // One is only there while an app of Apple is in front.
         for row in rows.items { assert !row.title.contains("secret") && !row.subtitle.contains("secret") }
         let none = cast.Reply {}
         cast.Plugin.search(mut me, "sn secret", mut none)
@@ -218,4 +218,12 @@ test "a form that nobody answers is forgotten" {
         drop_unanswered(mut me, runs_of(me)[0].asked + 600_000_000_000)
         assert runs_of(me).is_empty()
     }
+}
+
+test "only what an interpreter runs counts as a program" {
+    assert has_hole_in_program(["{{a}}"]) && has_hole_in_program(["/bin/bash", "-lc", "echo {{a}}"])
+    assert has_hole_in_program(["bash", "-cu", "{{a}}"]) && has_hole_in_program(["bash", "-c", "-u", "{{a}}"])
+    assert !has_hole_in_program(["bash", "-c", "echo $$1", "x", "{{a}}"])
+    assert has_hole_in_program(["/usr/bin/env", "python3", "-c", "{{a}}"]) && has_hole_in_program(["osascript", "-e", "{{a}}"])
+    assert !has_hole_in_program(["grep", "-e", "{{a}}"]) && !has_hole_in_program(["/bin/sh", "/a.sh", "{{a}}"])
 }

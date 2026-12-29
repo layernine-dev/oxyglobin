@@ -5,8 +5,10 @@ pub enum Page {
     Search
     /// Rows from a plugin's `run`, such as "are you sure".
     Answer
-    /// Everything that can have a shortcut or an alias.
+    /// The way in, and a row for each plugin. Typing finds everything that can be changed.
     Settings
+    /// All that can be changed about the plugin with this name.
+    Part(str)
     /// What can be done with a row.
     Actions(Row)
     /// Waits for the new shortcut of a row.
@@ -32,6 +34,9 @@ pub struct Kept { place: Place, back: Vec<Place>, at: i64 }
 
 /// For how many seconds the panel opens again where it was closed.
 priv const KEEP: i64 = 90
+
+/// For how many seconds what was typed goes on where it ended. After that, the next key replaces it.
+priv const GO_ON: i64 = 30
 
 pub fn settings_row() -> Row {
     Row { plugin: CORE.clone(), item: cast.Item { id: "settings", title: "Oxyglobin Settings", subtitle: "Shortcuts, aliases and more", icon: "gearshape" } }
@@ -108,6 +113,9 @@ pub fn App.pick_up(mut a: App, now: i64) -> bool needs { Everything } {
 /// Also false if the clock was set back.
 pub fn is_recent(at: i64, now: i64) -> bool { now >= at && now - at < KEEP }
 
+/// Whether the panel was only closed for a look at something else, such as the next number to add.
+pub fn App.is_going_on(a: App, now: i64) -> bool { if a.kept is .Some(kept) { now >= kept.at && now - kept.at < GO_ON } else { false } }
+
 priv fn App.open_page(mut a: App, move page: Page, query: str) needs { Everything } {
     a.remember_page()
     a.enter(move page)
@@ -183,6 +191,13 @@ pub fn App.show_actions(mut a: App) needs { Everything } {
     if !row.plugin.is_empty() { a.open_page(.Actions(move row), "") }
 }
 
+/// Shows the page of the plugin that `row` stands for. False if it is something else.
+priv fn App.open_part(mut a: App, row: Row) -> bool needs { Everything } {
+    if !row.plugin.is_empty() || !row.item.id.starts_with(PART) { return false }
+    a.open_page(.Part(row.item.id[PART.len()..].clone()), "")
+    true
+}
+
 /// Shows the choices of the setting that `row` stands for. False if it is something else.
 priv fn App.open_setting(mut a: App, row: Row) -> bool needs { Everything } {
     if !row.plugin.is_empty() { return false }
@@ -208,7 +223,7 @@ pub fn App.go_inside(mut a: App) -> bool needs { Everything } {
             a.show_query(query)
             true
         }
-        .Settings | .Actions(_) => a.open_setting(row)
+        .Settings | .Part(_) | .Actions(_) => a.open_part(row) || a.open_setting(row)
         _ => false
     }
 }
@@ -219,8 +234,14 @@ pub fn App.change(mut a: App, row: Row) needs { Everything } {
         a.switch_plugin(row)
         return
     }
-    if a.open_setting(row) { return }
-    if row.key() == toggle_row().key() { a.open_page(.Record(row.clone()), "") } else { a.open_page(.Actions(row.clone()), "") }
+    if a.open_part(row) || a.open_setting(row) { return }
+    if row.key() == toggle_row().key() { a.open_page(.Record(row.clone()), "") } else { a.open_page(.Actions(a.as_found(row)), "") }
+}
+
+/// The row as the search has it, because it is saved with what the user changes. The page of a plugin says something else in it.
+pub fn App.as_found(a: App, row: Row) -> Row {
+    for one in a.changeable_rows() { if one.key() == row.key() { return one.clone() } }
+    row.clone()
 }
 
 /// The changes are saved: back to where the user came from.
@@ -236,7 +257,8 @@ priv fn App.finish(mut a: App, text: str) needs { Everything } {
 pub fn App.page_placeholder(a: App) needs { Cocoa, cast.Mac } {
     let text = match a.page {
         .Search | .Answer | .Canvas(_) => a.panel.theme.placeholder.clone()
-        .Settings => "Find something to change"
+        .Settings => "Find a shortcut, command or setting"
+        .Part(plugin) => "Find something in ${a.title_of(plugin)}"
         .Actions(_) => "Find an action"
         .Record(_) => "Press the new shortcut"
         .Alias(_) => "Type a short name"
@@ -252,6 +274,7 @@ pub fn App.page_rows(mut a: App) -> Vec<Row> needs { Everything } {
         .Search | .Answer => a.found_rows()
         .Canvas(_) => []
         .Settings => a.settings_rows(query)
+        .Part(plugin) => a.rows_of_part(plugin, query)
         .Actions(target) => a.action_rows(target, query)
         .Record(target) => {
             let rows: Vec<Row> = [plain(target)]
@@ -309,25 +332,65 @@ priv const SETTING: str = "setting "
 /// What the ids of the rows that turn a plugin on and off start with. Its name follows.
 priv const SWITCH: str = "plugin "
 
-/// One for each plugin, also for those that are off.
-priv fn App.switch_rows(a: App) -> Vec<Row> {
+/// What the ids of the rows that open the page of a plugin start with. Its name follows.
+priv const PART: str = "part "
+
+/// One for each plugin, also for those that are off, by title.
+priv fn App.part_rows(a: App) -> Vec<Row> {
     let rows: Vec<Row> = []
-    for p in a.plugins { rows.push(switch_row(p.name, p.info.name, "On")) }
-    for o in a.choices.off { rows.push(switch_row(o.plugin, o.title, "Off")) }
+    for p in a.plugins {
+        let row = action("$PART${p.name}", p.info.name, if p.info.commands.is_empty() { "puzzlepiece.extension" } else { p.info.commands[0].icon })
+        row.item.subtitle = if p.info.about.is_empty() { "On" } else { p.info.about.clone() }
+        rows.push(move row)
+    }
+    for o in a.choices.off {
+        let row = action("$PART${o.plugin}", o.title, "circle.slash")
+        row.item.subtitle = "Off"
+        rows.push(move row)
+    }
+    rows.sort_by { x, y => x.item.title.lower().cmp(y.item.title.lower()) }
     rows
 }
 
-priv fn switch_row(plugin: str, title: str, state: str) -> Row {
-    let row = action("$SWITCH$plugin", "Plugin: $title", if state == "On" { "puzzlepiece.extension.fill" } else { "puzzlepiece.extension" })
-    row.item.subtitle = state.clone()
-    row
+/// What a plugin is called, also one that is off.
+priv fn App.title_of(a: App, plugin: str) -> str {
+    for p in a.plugins { if p.name == plugin { return p.info.name.clone() } }
+    for o in a.choices.off { if o.plugin == plugin { return o.title.clone() } }
+    plugin.clone()
+}
+
+/// The switch, then its settings, then all that can have a shortcut or an alias.
+priv fn App.rows_of_part(a: App, plugin: str, query: str) -> Vec<Row> {
+    let is_off = a.choices.is_off(plugin)
+    let title = a.title_of(plugin)
+    let switch = action("$SWITCH$plugin", if is_off { "Turn $title On" } else { "Turn $title Off" }, "power")
+    switch.item.subtitle = if is_off { "It is off" } else { "It is on" }
+    let all: Vec<Row> = [switch]
+    if !is_off {
+        for row in a.setting_rows(plugin) { all.push(row.clone()) }
+        for row in a.changeable_rows() {
+            if row.plugin != plugin { continue }
+            let shown = row.clone()
+            shown.item.subtitle = if a.shortcuts.any({ s => s.row.key() == row.key() }) { "" } else { "No shortcut" }
+            all.push(move shown)
+        }
+    }
+    let rows: Vec<Row> = []
+    for row in all {
+        let copy = plain(row)
+        copy.item.score = cast.score(query, row.item.title) ?? continue
+        rows.push(move copy)
+    }
+    rows
 }
 
 /// Turns a plugin on or off, and stays on the page. What the user chose for it is kept.
 priv fn App.switch_plugin(mut a: App, row: Row) needs { Everything } {
-    let title = row.item.title[8..].clone() // After "Plugin: ".
-    a.choices.switch(row.item.id[SWITCH.len()..].clone(), title)
-    if a.save_choices() { a.say(if row.item.subtitle == "On" { "$title is off" } else { "$title is on" }) }
+    let plugin = row.item.id[SWITCH.len()..].clone()
+    let title = a.title_of(plugin)
+    let was_off = a.choices.is_off(plugin)
+    a.choices.switch(plugin, title)
+    if a.save_choices() { a.say(if was_off { "$title is on" } else { "$title is off" }) }
     let _ = a.refresh()
     a.search()
     a.select(row.key())
@@ -373,34 +436,36 @@ pub fn App.pick_setting(mut a: App, target: Changeable, choice: str) needs { Eve
     a.finish("${target.setting.title}: $title")
 }
 
-/// First the way in, then what has a shortcut or an alias, then the settings of plugins, then the commands. Typing finds everything else too.
-priv fn App.settings_rows(mut a: App, query: str) -> Vec<Row> needs { Everything } {
-    let known: Vec<Row> = [toggle_row()]
+/// All that can have a shortcut or an alias: first what has one, then the commands.
+priv fn App.changeable_rows(a: App) -> Vec<Row> {
+    let known: Vec<Row> = []
     for choice in a.choices.items { if a.row_of(choice) is .Some(row) { known.push(row.clone()) } }
     for wanted in a.defaults() { known.push(wanted.row.clone()) }
-    for row in a.setting_rows("") { known.push(row.clone()) }
-    let chosen = known.len()
-    known.push(settings_row())
     for p in a.plugins {
         for c in p.info.commands { known.push(Row { plugin: p.name.clone(), item: c.clone() }) }
     }
-    for row in a.switch_rows() { known.push(row.clone()) }
     let rows: Vec<Row> = []
-    for i in 0..known.len() {
-        let row = plain(known[i])
+    for row in known { if !rows.any({ r => r.key() == row.key() }) { rows.push(row.clone()) } }
+    rows
+}
+
+/// Without a query only the way in and the plugins, because all of it at once is too much to read. Typing finds everything.
+priv fn App.settings_rows(mut a: App, query: str) -> Vec<Row> needs { Everything } {
+    let known: Vec<Row> = [toggle_row()]
+    for row in a.part_rows() { known.push(row.clone()) }
+    if query.is_empty() { return known }
+    for row in a.setting_rows("") { known.push(row.clone()) }
+    known.push(settings_row())
+    for row in a.changeable_rows() { known.push(row.clone()) }
+    let rows: Vec<Row> = []
+    for one in known {
+        let row = plain(one)
         let key = row.key()
         if rows.any({ r => r.key() == key }) { continue }
-        if query.is_empty() {
-            row.item.score = if i == 0 { 2 } else if i < chosen { 1 } else { 0 }
-        } else {
-            let by_alias = alias_score(a.choices.alias(key), query) ?? 0
-            let by_title = cast.score(query, row.item.title) ?? 0
-            row.item.score = std.num.max(by_alias, by_title)
-            if row.item.score == 0 { continue }
-        }
-        rows.push(move row)
+        let by_alias = alias_score(a.choices.alias(key), query) ?? 0
+        row.item.score = std.num.max(by_alias, cast.score(query, row.item.title) ?? 0)
+        if row.item.score > 0 { rows.push(move row) }
     }
-    if query.is_empty() { return rows }
     for row in rows_of(a.ask_all(query, "")) {
         let key = row.key()
         if !rows.any({ r => r.key() == key }) { rows.push(row.clone()) }
@@ -414,7 +479,7 @@ priv fn App.came_from(a: App, is_it: Page -> bool) -> bool { !a.back.is_empty() 
 priv fn App.action_rows(mut a: App, target: Row, query: str) -> Vec<Row> needs { Everything } {
     let key = target.key()
     let all: Vec<Row> = []
-    let from_settings = a.came_from { page => page is .Settings }
+    let from_settings = a.came_from { page => page is .Settings || page is .Part(_) }
     if !from_settings {
         all.push(action("run", "Run", "return"))
         for p in mut a.plugins {
@@ -501,8 +566,8 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
             hints.push(Hint { label: "Choose", caps: enter })
             hints.push(Hint { label: "Cancel", caps: esc })
         }
-        .Settings => {
-            if !a.list.rows.is_empty() { hints.push(Hint { label: "Change", caps: enter }) }
+        .Settings | .Part(_) => {
+            if !a.list.rows.is_empty() { hints.push(Hint { label: if a.page is .Settings { "Open" } else { "Change" }, caps: enter }) }
             hints.push(Hint { label: "Back", caps: esc })
         }
         .Actions(_) => {
@@ -539,6 +604,7 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
             ""
         }
         .Settings => "Settings"
+        .Part(plugin) => "Settings › ${a.title_of(plugin)}"
         .Actions(target) => target.item.title.clone()
         .Setting(target) => target.setting.title.clone()
         .Form(asking) => asking.form.title.clone()

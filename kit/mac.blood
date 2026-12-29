@@ -116,6 +116,16 @@ pub fn clipboard() -> Option<str> needs { Mac } {
     if found is .Some(text) { .Some(text_of(text)) } else { .None }
 }
 
+/// A text that was copied, and whether it is private.
+pub struct Copied { text: str, is_private: bool }
+
+/// Like `clipboard`, but also has what is private. Only for giving it to the user again right away: never keep or show it.
+pub fn clipboard_to_pass_on() -> Option<Copied> needs { Mac } {
+    let board = Mac.general_pasteboard(Mac.ns_pasteboard())
+    let text = Mac.get_string(board, ns(TEXT)) ?? return .None
+    .Some(Copied { text: text_of(text), is_private: is_private(board) })
+}
+
 priv fn is_private(board: Id) -> bool needs { Mac } {
     let types = Mac.types(board) ?? return false
     Mac.has_object(types, ns("org.nspasteboard.ConcealedType")) || Mac.has_object(types, ns("org.nspasteboard.TransientType"))
@@ -135,9 +145,19 @@ pub fn clipboard_image() -> Option<Vec<u8>> needs { Mac } {
     .Some(bytes_of(png))
 }
 
-/// Puts the PNG file at `path` on the clipboard as a picture. False if that did not work.
+/// The picture in the file at `path` as the data of a PNG file, also if it is a JPEG or something else that macOS can read.
+/// `.None` if there is none.
+pub fn png_of(path: str) -> Option<Id> needs { Mac } {
+    let data = Mac.file_data(Mac.ns_data(), ns(path)) ?? return .None
+    if is_png(bytes_of(data)) { return .Some(data) }
+    Mac.encoded(Mac.bitmap(Mac.ns_bitmap(), data) ?? return .None, 4, Mac.dictionary(Mac.ns_dictionary())) // 4 is PNG.
+}
+
+priv fn is_png(bytes: Vec<u8>) -> bool { bytes.len() > 4 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 }
+
+/// Puts the picture at `path` on the clipboard. False if that did not work.
 pub fn copy_image(path: str) -> bool needs { Mac } {
-    let png = Mac.file_data(Mac.ns_data(), ns(path)) ?? return false
+    let png = png_of(path) ?? return false
     let board = Mac.general_pasteboard(Mac.ns_pasteboard())
     let _ = Mac.clear_contents(board)
     let ok = Mac.put_data(board, png, ns(PNG))

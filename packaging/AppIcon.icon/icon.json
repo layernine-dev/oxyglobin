@@ -1,22 +1,566 @@
 {
-  "fill-specializations" : [
-    { "value" : { "linear-gradient" : [ "srgb:0.47059,0.16078,0.18824,1.00000", "srgb:0.20392,0.05882,0.08235,1.00000" ] } },
-    { "appearance" : "dark", "value" : { "linear-gradient" : [ "srgb:0.27059,0.08627,0.10980,1.00000", "srgb:0.10980,0.03137,0.04706,1.00000" ] } }
-  ],
-  "groups" : [
+  "fill-specializations": [
     {
-      "layers" : [
-        {
-          "fill" : { "linear-gradient" : [ "srgb:0.94118,0.65098,0.62745,1.00000", "srgb:0.72157,0.25490,0.28235,1.00000" ] },
-          "glass" : true,
-          "image-name" : "placeholder.svg",
-          "name" : "oxyglobin"
+      "value": {
+        "linear-gradient": [
+          "srgb:0.84314,0.98039,0.96471,1.00000",
+          "srgb:0.55686,0.95294,0.91373,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.32,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.68,
+            "y": 1
+          }
         }
-      ],
-      "shadow" : { "kind" : "layer-color", "opacity" : 0.6 },
-      "specular" : true,
-      "translucency" : { "enabled" : true, "value" : 0.4 }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.09020,0.27451,0.27451,1.00000",
+          "srgb:0.01569,0.09412,0.11765,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.35,
+            "y": 0
+          },
+          "stop": {
+            "x": 0.65,
+            "y": 1
+          }
+        }
+      }
+    },
+    {
+      "appearance": "tinted",
+      "value": {
+        "solid": "srgb:0.00000,0.00000,0.00000,1.00000"
+      }
     }
   ],
-  "supported-platforms" : { "squares" : [ "macOS" ] }
+  "groups": [
+    {
+      "name": "Expression",
+      "layers": [
+        {
+          "name": "Catchlights",
+          "image-name": "Catchlights.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,1.00000,1.00000,1.00000",
+                  "srgb:1.00000,0.80784,0.85490,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.2
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tooth",
+          "image-name": "Tooth.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.85882,0.71373,1.00000",
+                  "srgb:1.00000,0.98431,0.92941,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.55,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.56,
+                    "y": 0.8
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,0.96078,0.87059,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grin",
+          "image-name": "Grin.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.09804,0.00000,0.01569,1.00000",
+                  "srgb:0.38039,0.00000,0.08627,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0.15
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.01961,0.01961,0.01961,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eyes",
+          "image-name": "Eyes.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.27059,0.00000,0.08627,1.00000",
+                  "srgb:0.08627,0.00000,0.02353,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.00000,0.00000,0.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": false,
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.14
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.18
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0
+          }
+        }
+      ],
+      "translucency-specializations": [
+        {
+          "value": {
+            "enabled": false,
+            "value": 0.3
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "enabled": false,
+            "value": 0.3
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "enabled": false,
+            "value": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "name": "Drop",
+      "layers": [
+        {
+          "name": "Reflected light",
+          "image-name": "Reflected-light.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.84
+            },
+            {
+              "appearance": "dark",
+              "value": 0.9
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.52
+            }
+          ]
+        },
+        {
+          "name": "Crown light",
+          "image-name": "Crown-light.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.9
+            },
+            {
+              "appearance": "dark",
+              "value": 0.94
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.42
+            }
+          ]
+        },
+        {
+          "name": "Ruby",
+          "image-name": "Ruby.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,1.00000,1.00000,1.00000",
+                  "srgb:0.87059,0.87059,0.87059,1.00000"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.42
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.66
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.52
+          }
+        }
+      ],
+      "translucency-specializations": [
+        {
+          "value": {
+            "enabled": false,
+            "value": 0.3
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "enabled": false,
+            "value": 0.3
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "enabled": false,
+            "value": 0.3
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pointed ears",
+      "layers": [
+        {
+          "name": "Ear light",
+          "image-name": "Ear-light.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.95686,0.98039,1.00000",
+                  "srgb:1.00000,0.39216,0.48627,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.95686,0.98039,1.00000",
+                  "srgb:1.00000,0.42353,0.49020,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.83
+            },
+            {
+              "appearance": "dark",
+              "value": 0.86
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.56
+            }
+          ]
+        },
+        {
+          "name": "Ear folds",
+          "image-name": "Ear-folds.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.27059,0.27059,0.27059,1.00000"
+              }
+            }
+          ],
+          "opacity-specializations": [
+            {
+              "value": 0.94
+            },
+            {
+              "appearance": "dark",
+              "value": 0.94
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.52
+            }
+          ]
+        },
+        {
+          "name": "Ears",
+          "image-name": "Ears.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.19608,0.25098,1.00000",
+                  "srgb:0.73333,0.00000,0.06275,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.27059,0.33333,1.00000",
+                  "srgb:0.93725,0.06275,0.14902,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.83529,0.83529,0.83529,1.00000",
+                  "srgb:0.53333,0.53333,0.53333,1.00000"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow-specializations": [
+        {
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.35
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.67
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "kind": "neutral",
+            "opacity": 0.45
+          }
+        }
+      ],
+      "translucency-specializations": [
+        {
+          "value": {
+            "enabled": true,
+            "value": 0.06
+          }
+        },
+        {
+          "appearance": "dark",
+          "value": {
+            "enabled": true,
+            "value": 0.04
+          }
+        },
+        {
+          "appearance": "tinted",
+          "value": {
+            "enabled": true,
+            "value": 0.12
+          }
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
 }

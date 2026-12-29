@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="fold" cx="54%" cy="92%" r="82%">
+      <stop offset="0" stop-color="#ff9047"/>
+      <stop offset="0.5" stop-color="#fa0412"/>
+      <stop offset="1" stop-color="#90000c"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#fold)" d="M132 393 C171 443 256 452 277 552 L264 632
+    C194 594 151 530 132 393 Z"/>
+  <path transform="translate(1024 0) scale(-1 1)" fill="url(#fold)" d="M132 393 C171 443 256 452 277 552 L264 632
+    C194 594 151 530 132 393 Z"/>
+</svg>

@@ -11,3 +11,5 @@ test "short lines are typed, and the rest is pasted" {
     assert is_typed(text("", .Paste)) // Nothing to paste.
     assert !is_typed(cast.Placing { content: .File("/a") })
 }
+
+test "what moves is no still picture" { assert moves("/a.GIF") && moves("/a.mp4") && !moves("/gif.png") && !moves("/a.jpg") }

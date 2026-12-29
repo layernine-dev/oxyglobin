@@ -2,7 +2,7 @@
 
 ## Install
 
-Needs an Apple silicon Mac with macOS 14 or newer.
+Needs an Apple silicon Mac with macOS 15 or newer.
 
 ```sh
 brew install --cask layernine-dev/tap/oxyglobin
@@ -13,7 +13,7 @@ It looks for a new version once a day and asks before it installs one. "Check fo
 
 Plugins of your own are compiled on your Mac, which needs the latest [Blood](https://github.com/anomalyco/blood) and the Xcode command line tools.
 
-It has no Dock icon, and in the menu bar is only what plugins put there. To start it with your Mac, add it in System Settings > General > Login Items.
+It has no Dock icon. The goblin in the menu bar opens the panel, and plugins can put more there. Until you have run something, it also opens by itself when Oxyglobin starts. To start it with your Mac, add it in System Settings > General > Login Items.
 
 ## Use
 
@@ -33,7 +33,8 @@ It has no Dock icon, and in the menu bar is only what plugins put there. To star
 | `Esc` | One step back: the page before, an empty search, closed |
 
 If you close the panel in the middle of something, with the shortcut or a click elsewhere, and soon open it again, you are where you were.
-What you had typed in the search is selected, so you can also just type something new. After you ran something, it starts empty.
+For 30 seconds you go on typing where you were, such as with the next number to add. After that, what you had typed is selected, so you
+can also just type something new. After you ran something, it starts empty.
 
 ### Shortcuts, aliases and pins
 
@@ -44,8 +45,8 @@ Any row can have them: a command, an app, even a text in the clipboard history. 
 - **An alias** is a short name, such as `dm` for Toggle Dark Mode. Typing it puts the row at the top.
 - **A pin** keeps a row at the top: of the opening page or, if you pin it in a list such as `cb `, of that list.
 
-Settings (`⌘,`, or type `settings`) lists every command with its shortcut and alias. The first row is the shortcut that opens
-Oxyglobin. For `⌘Space`, first turn it off for Spotlight in System Settings > Keyboard > Keyboard Shortcuts.
+Settings (`⌘,`, or type `settings`) starts with the shortcut that opens Oxyglobin, and then has a row for each plugin. Enter opens it:
+there you turn the plugin off or on, change its settings, and give its commands a shortcut or an alias. Typing finds all of that at once. For `⌘Space`, first turn it off for Spotlight in System Settings > Keyboard > Keyboard Shortcuts.
 
 Plugins can have settings of their own, such as how long the clipboard history is kept. They are in the same list, and in the `⌘K` menu of
 the plugin's rows.
@@ -55,7 +56,7 @@ shortcut or alias, so take care when you share it. After changing that by hand, 
 
 ### Plugins
 
-Settings has a row for each plugin that turns it off and on, such as "Plugin: Clipboard". What you chose for it is kept.
+You can turn each plugin off and on in Settings. What you chose for it is kept.
 
 These come with the app:
 
@@ -63,7 +64,7 @@ These come with the app:
 |---|---|
 | `apps` | Finds and opens apps |
 | `calc` | `12*(3+4)/5`, `200 * 15%`, `2^10`. Enter copies the result |
-| `clipboard` | The texts, images and files you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers copy. `cb foo` searches it, `cb image` lists the images |
+| `clipboard` | The texts, images and files you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers copy. "Paste as Plain Text" (`⌥⇧⌘V`) pastes without fonts and colors. In Settings, "Clean Copied Links" takes parameters out of links that only track you. `cb foo` searches it, `cb image` lists the images |
 | `snippets` | Puts texts, files and the output of scripts in place of short words that you type in any app. `sn ` searches them. See [Snippets](#snippets) |
 | `system` | Lock, sleep, dark mode, empty the Trash, restart, shut down, log out |
 | `web` | Opens links. Searches with `g`, `gh`, `yt`, `w` and `m`, or Google |
@@ -128,7 +129,7 @@ script = ["~/bin/volume", "up"]
 | A snippet has one of | |
 |---|---|
 | `text` | With `{{name}}` for each variable, `{{clipboard}}`, and `{{cursor}}` |
-| `image`, `file` | The path of a PNG picture, or of any file |
+| `image`, `file` | The path of a picture, GIF or video, or of any other file. A GIF keeps moving |
 | `script`, `shell` | A program with its arguments, or a line for the shell. Its output is inserted: a text, or the path of a file that is then inserted itself. Without any output, only the trigger is deleted |
 
 | And it can have | |

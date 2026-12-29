@@ -21,11 +21,26 @@ source .env.release
 SIGN_IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ { print $2; exit }')"
 [[ -n "$SIGN_IDENTITY" ]] || fail "no Developer ID Application certificate in the keychain"
 
+COMMIT="$(git rev-parse HEAD)"
+# Each commit has a higher number than the one before, and Sparkle compares it.
+BUILD="$(git rev-list --count HEAD)"
+is_tag_free() {
+    local found
+    found="$(git ls-remote --tags origin "refs/tags/$TAG")" || fail "GitHub did not say whether $TAG is there"
+    [[ -z "$found" ]] || fail "the tag $TAG is there already"
+}
 # What is released is what everyone can see: a commit on main.
 if [[ "${DRY_RUN:-}" != 1 ]]; then
     [[ -z "$(git status --porcelain)" ]] || fail "there are changes that are not committed"
     git fetch -q origin main
-    [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || fail "this is not the main branch on GitHub"
+    [[ "$COMMIT" == "$(git rev-parse origin/main)" ]] || fail "this is not the main branch on GitHub"
+    [[ "$(git rev-parse --is-shallow-repository)" == false ]] || fail "this clone has only a part of the history, which the build number counts"
+    # GitHub would keep an old tag, and with it another commit than the one that is built here.
+    is_tag_free
+    before="$(curl -fsSL --retry 3 "https://github.com/$REPO/releases/latest/download/appcast.xml")" || fail "GitHub did not say which version is out"
+    before="$(sed -n 's|.*<sparkle:version>\([0-9]*\)</sparkle:version>.*|\1|p' <<<"$before" | sort -n | tail -1)"
+    [[ -n "$before" ]] || fail "the published appcast.xml has no version"
+    ((BUILD > before)) || fail "build $BUILD is not newer than the one that is out, so no app would update. It needs another commit"
     ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || fail "$TAG is there already"
 fi
 
@@ -45,8 +60,7 @@ notarize() {
 }
 
 scripts/check.sh
-# Each commit has a higher number than the one before, and Sparkle compares it.
-RELEASE=1 APP_VERSION="$VERSION" BUILD_NUMBER="$(git rev-list --count HEAD)" SIGN_IDENTITY="$SIGN_IDENTITY" scripts/build.sh
+RELEASE=1 APP_VERSION="$VERSION" BUILD_NUMBER="$BUILD" SIGN_IDENTITY="$SIGN_IDENTITY" scripts/build.sh
 
 APP="dist/Oxyglobin.app" OUT="dist/release"
 ZIP="$OUT/Oxyglobin-$VERSION.zip" DMG="$OUT/Oxyglobin-$VERSION.dmg"
@@ -97,7 +111,7 @@ cask "oxyglobin" do
 
   auto_updates true
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sequoia
 
   app "Oxyglobin.app"
 
@@ -113,8 +127,10 @@ CASK
 
 if [[ "${DRY_RUN:-}" == 1 ]]; then echo "Not published. The files are in $OUT"; exit; fi
 
+[[ "$(git rev-parse HEAD)" == "$COMMIT" && -z "$(git status --porcelain)" ]] || fail "the source changed during the build"
+is_tag_free
 # As a draft first, so nobody sees a release that has only some of its files.
-gh release create "$TAG" -R "$REPO" --draft --title "Oxyglobin $VERSION" --notes-file "$NOTES" --target "$(git rev-parse HEAD)" \
+gh release create "$TAG" -R "$REPO" --draft --title "Oxyglobin $VERSION" --notes-file "$NOTES" --target "$COMMIT" \
     "$DMG" "$ZIP" "$OUT/appcast.xml" "$OUT"/plugin-*.zip
 gh release edit "$TAG" -R "$REPO" --draft=false --latest
 

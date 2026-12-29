@@ -5,6 +5,7 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
     fn info() -> cast.Info {
         cast.Info {
             name: "Oxyglobin",
+            about: "Updates, plugins and the menu bar",
             keyword: "plugins",
             every: 300.0,
             commands: [
@@ -19,6 +20,8 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
             ],
         }
     }
+
+    fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) { out.push(cast.BarItem { id: "open", icon: "${me.folder}/goblinTemplate.png" }) }
 
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
         if query.starts_with("new plugin ") {
@@ -45,6 +48,7 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
             return
         }
         match id {
+            "open" => out.then = .Toggle
             "plugins" => out.query = .Some(LIST.clone())
             "new" => out.query = .Some("new plugin ")
             "folder" => { let _ = cast.open(root()) }

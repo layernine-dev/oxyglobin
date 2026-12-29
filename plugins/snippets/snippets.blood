@@ -6,6 +6,7 @@ layer Snippets: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.C
     fn info() -> cast.Info {
         cast.Info {
             name: "Snippets",
+            about: "Short words that become texts",
             commands: [
                 cast.Item { id: "open", title: "Search Snippets", subtitle: "sn", icon: ICON, inside: KEYWORD.clone() }
                 cast.Item { id: "folder", title: "Open Snippets Folder", subtitle: "Snippets", icon: "folder" }

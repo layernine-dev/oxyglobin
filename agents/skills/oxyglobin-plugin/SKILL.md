@@ -133,6 +133,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `me.dropdown` has the `id` of the picked one, the first if there was no choice yet. After a change the app calls `search` again.
 
 **Settings**
+- `about` in `info` says in a few words what the plugin is for. The settings have a page for each plugin and show it there.
 - `settings` in `info` is for a choice that people make once: how long to keep something, what Enter does. The app shows it in its settings
   and in the `⌘K` menu, and saves what is picked. Do not make a settings page or file of your own.
 - `me.setting("keep")` has the `id` of the choice. Read it each time you need it, because it can change at any moment.
@@ -187,7 +188,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `out.toast` is a short message. It works with all of these.
 
 **Putting something where the cursor is**
-- `out.place = .Some(cast.Placing { content: .Text(text) })` types a short text and pastes a long one. `.Picture(png_path)` and
+- `out.place = .Some(cast.Placing { content: .Text(text) })` types a short text and pastes a long one. `.Picture(path)` and
   `.File(path)` paste those. After that the clipboard has again what it had before, and no clipboard history keeps what was placed.
 - `erase` deletes that many characters before the cursor first, `back` moves the cursor back after it, and `is_private` is for passwords.
   `way: .Paste` is for apps that lose typed keys, such as the window of another computer. `cast.front_app()` says which app it is.
@@ -261,7 +262,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - Esc comes to `input` as `.KeyDown("escape")`, if Oxyglobin is allowed under Accessibility. It takes no clicks.
 
 **The menu bar**
-- `bar` pushes `cast.BarItem { id: "tea", icon: "timer", title: "4:59" }` for as long as it should be there. To change or remove it, push
+- `bar` pushes `cast.BarItem { id: "tea", icon: "timer", title: "4:59" }` for as long as it should be there. A picture of your own from
+  `files/` whose name ends with `Template.png` gets the color of the menu bar. To change or remove it, push
   something else the next time. With `width: 40.0`, `draw` fills it instead, with the `id` of the item: a chart, two lines, an animation.
 - A click calls `run` with its `id`, and a right click shows its `actions` as a menu, which end in `act`. Give a command the same `id`, and
   its shortcut does the same as a click.
@@ -313,7 +315,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 ## Recipes
 
 **Open, run, copy** (`kit/mac.blood`): `cast.open(path_or_url)`, `cast.shell(command)`, `cast.copy(text)`, `cast.clipboard()`,
-`cast.copy_image(png_path)`, `cast.clipboard_image()`, `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving), `cast.copy_files(paths)`, `cast.clipboard_files()`, `cast.front_app()`, `cast.full_path("~/x")`.
+`cast.copy_image(path)`, `cast.clipboard_image()`, `cast.clipboard_to_pass_on()` (also private text, never keep or show it), `cast.clean_link(text)` (without tracking parameters), `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving), `cast.copy_files(paths)`, `cast.clipboard_files()`, `cast.front_app()`, `cast.full_path("~/x")`.
 `cast.is_put_back()` is true while the clipboard only has back what it had before a `Placing`. `cast.write_private(path, bytes)` (`kit/files.blood`) saves a file that only the user can read.
 `shell` does not wait and gives no output. AppleScript works through it: `osascript -e …`.
 
