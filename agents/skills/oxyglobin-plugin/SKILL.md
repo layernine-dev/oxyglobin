@@ -314,7 +314,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`define.blood`](examples/define.blood) | A web request with a loader, and reading JSON |
 | [`timer.blood`](examples/timer.blood) | `tick`, time, rows that change while the panel is open, an icon that pulses at the right, and text with a menu in the menu bar |
 | [`clipboard.blood`](examples/clipboard.blood) | A keyword, a hotkey, previews, pins, pictures, pasting into the app in front and watching something in the background |
-| [`together.blood`](examples/together.blood) | Its third part: what Enter does with rows that were collected |
+| [`reading.blood`](examples/reading.blood) | A program of its own in Swift, which runs as a job for one picture after the other. The program is in `clipboard-helper/` |
+| [`together.blood`](examples/together.blood) | Another part of it: what Enter does with rows that were collected |
 | [`history.blood`](examples/history.blood) | The other half of it: a setting, and keeping a list on disk for some days |
 | [`snippets.blood`](examples/snippets.blood) | What is typed in other apps, putting texts and files there, jobs with a wheel, and a form. `running.blood` has most of it, `matching.blood` finds the triggers, and `book.blood` reads TOML files |
 | [`emoji.blood`](examples/emoji.blood) | A long fixed list with a search of its own, in a grid, a dropdown, and typing into the app in front. The list is in `names.blood`: 90 KB, do not read all of it |

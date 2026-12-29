@@ -1,0 +1,71 @@
+namespace clipboard
+
+priv fn read(text: str) -> cast.Finished { cast.Finished { ending: .Exit(0), output: text.clone() } }
+
+priv fn found(mut me: cast.Memory, query: str) -> u64 needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.search(mut me, query, mut out)
+    out.items.len()
+}
+
+test "a picture is read once, and then found by its text, also after a restart" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
+        let me = memory("7")
+        me.folder = "/helper"
+        add_picture(mut me, picture(1))
+        add_picture(mut me, picture(2))
+        let id = me.items[1].id.clone()
+        let first = cast.Reply {}
+        read_next(mut me, mut first)
+        assert first.jobs.len() == 1 && first.jobs[0].id == id && first.jobs[0].path == "/helper/read" && first.jobs[0].arguments[0] == id
+        let busy = cast.Reply {}
+        read_next(mut me, mut busy)
+        assert busy.jobs.is_empty() // One at a time.
+        cast.Plugin.finished(mut me, id, read("Invoice 2041\nis due\n"), mut cast.Reply {})
+        assert found(mut me, "cb INVOICE") == 1 && found(mut me, "cb image") == 2
+
+        let second = cast.Reply {}
+        read_next(mut me, mut second)
+        let other = second.jobs[0].id.clone()
+        assert other == me.items[0].id
+        cast.Plugin.finished(mut me, other, cast.Finished { ending: .Stopped }, mut cast.Reply {})
+        let done = cast.Reply {}
+        read_next(mut me, mut done)
+        assert done.jobs.is_empty() // Not again and again.
+
+        let again = restarted("7", .Some([]))
+        assert found(mut again, "cb invoice") == 1
+        again.folder = "/helper"
+        let next = cast.Reply {}
+        read_next(mut again, mut next)
+        assert next.jobs.len() == 1 && next.jobs[0].id == other
+        forget(mut again, id)
+        assert text_in(again, id).is_none()
+    }
+}
+
+test "a picture that was deleted while it was read leaves nothing, and a key in one is not kept" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty } {
+        let me = memory("7")
+        has_read(mut me, "${folder()}/1-2.png", read("hello"))
+        assert text_in(me, "${folder()}/1-2.png").is_none()
+        add_picture(mut me, picture(1))
+        let id = me.items[0].id.clone()
+        has_read(mut me, id, read("gh${"p_"}a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"))
+        assert text_in(me, id) == .Some("")
+    }
+}
+
+test "a history from before pictures were read still loads" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty } {
+        let path = "${folder()}/5-25.png"
+        std.sys.Fs.make_dir_all(folder())?
+        cast.write_private(path, picture(1))?
+        let now = cast.seconds()
+        let old = "[{\"id\":\"hello\",\"title\":\"hello\",\"copied\":$now},{\"id\":\"$path\",\"title\":\"Image\",\"copied\":$now}]"
+        cast.write_private(history_file(), std.bytes.of_str(old))?
+        let me = restarted("7", .Some([]))
+        assert me.items.len() == 2 && me.items[0].id == "hello" && text_in(me, path).is_none()
+        assert std.sys.Fs.exists(path)?
+    }
+}

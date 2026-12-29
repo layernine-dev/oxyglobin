@@ -8,9 +8,9 @@ priv const MOST_ITEMS: u64 = 1000
 priv const MOST_TEXT: u64 = 4_000_000
 priv const MOST_PICTURES: u64 = 500_000_000
 
-/// An item as it is in the file, with the time it was copied in seconds.
+/// An item as it is in the file, with the time it was copied in seconds. `text` is what a picture says, if it was read.
 @derive(std.Json)
-priv struct Saved { id: str, title: str, copied: i64 }
+priv struct Saved { id: str, title: str, copied: i64, text: Option<str> = .None }
 
 pub fn folder() -> str needs { std.sys.Env } { cast.data_folder("clipboard") }
 
@@ -35,6 +35,7 @@ pub fn load(mut me: cast.Memory) needs { std.sys.Fs, std.sys.Env, std.sys.Clock 
         if is_file && !(std.sys.Fs.exists(one.id) ?? false) { continue }
         let icon: str = if is_file { one.id } else if files_of(one.id) is .Some(paths) { paths[0].clone() } else { "doc.on.clipboard" }
         me.items.push(cast.Item { id: one.id.clone(), title: one.title.clone(), icon: icon.clone(), score: one.copied, preview: true })
+        if one.text is .Some(text) { remember_text(mut me, one.id, text) }
     }
     let _ = drop_old(mut me)
     for file in std.sys.Fs.list(folder()) ?? [] {
@@ -47,7 +48,7 @@ pub fn load(mut me: cast.Memory) needs { std.sys.Fs, std.sys.Env, std.sys.Clock 
 /// then, and the next copy tries again.
 pub fn save(me: cast.Memory) -> bool needs { std.sys.Fs, std.sys.Env } {
     if days(me).is_none() { return true }
-    let all: Vec<Saved> = [Saved { id: item.id.clone(), title: item.title.clone(), copied: item.score } for item in me.items]
+    let all: Vec<Saved> = [Saved { id: item.id.clone(), title: item.title.clone(), copied: item.score, text: text_in(me, item.id) } for item in me.items]
     try {
         std.sys.Fs.make_dir_all(folder())?
         cast.write_private(history_file(), std.bytes.of_str(std.json.encode(all)))?
@@ -84,6 +85,7 @@ pub fn shrink(mut me: cast.Memory) needs { std.sys.Fs, std.sys.Env } {
     for i in 0..me.items.len() {
         let id = me.items[me.items.len() - 1 - i].id.clone()
         if is_picture(id) { pictures += picture_size(id) } else { text += id.len() }
+        text += (text_in(me, id) ?? "").len()
         if i > 0 && (!old.is_empty() || kept == MOST_ITEMS || text > MOST_TEXT || pictures > MOST_PICTURES) { old.push(id) } else { kept += 1 }
     }
     for id in old { forget(mut me, id) }
@@ -99,6 +101,7 @@ priv fn picture_size(path: str) -> u64 {
 pub fn forget(mut me: cast.Memory, id: str) needs { std.sys.Fs, std.sys.Env } {
     if is_picture(id) && !me.is_pinned(id) { std.sys.Fs.remove(id) ?? () }
     me.items.retain { old => old.id != id }
+    forget_text(mut me, id)
 }
 
 /// Forgets everything that is not pinned. False if it is still on disk.

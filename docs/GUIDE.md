@@ -82,13 +82,17 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 
 ### Clipboard
 
-"Keep History" sets how long the clipboard history stays: until Oxyglobin quits, or 1 to 90 days. It holds up to 1000 items, 4 MB of text and
+"Keep History" sets how long the clipboard history stays: until Oxyglobin quits, or 1 to 90 days. It holds up to 1000 items, 4 MB of text (with that in pictures) and
 500 MB of images, and then the oldest go. What you pinned always stays. "Clear Clipboard History" deletes the rest. The history is in
 `~/Library/Application Support/Oxyglobin/clipboard`. Only you can read it, but it is not encrypted. "Until Oxyglobin Quits" keeps texts off
 the disk.
 
 API keys, access tokens and private keys that you copy stay on the clipboard, but do not get into the history. It knows them by how they
 start and how long they are, so not every secret, and no passwords. "Skip Copied Keys and Tokens" in the settings turns this off.
+
+**Text in pictures:** typing also finds a picture by the text in it, such as an error message in a screenshot. macOS reads it on your Mac, a moment
+after you copied the picture, and nothing is sent anywhere. The text is saved with the history. Pictures that you copied as files in the
+Finder are only found by their name.
 
 **Several at once:** `⇧↩` collects the selected item and goes on to the next one. The number at its right says in which order they are pasted.
 You can search for something else in between, and `⇧↩` again takes an item out. `Enter` pastes all of them, each on a new line, or

@@ -1,7 +1,8 @@
 namespace clipboard
 
 /// Keeps the texts, pictures and files you copied, for as many days as the user wants. Enter pastes one into the app in front.
-/// `history.blood` has what is on disk, and `together.blood` pastes several.
+/// `history.blood` has what is on disk, `together.blood` pastes several, and
+/// `reading.blood` has the text in pictures read.
 layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     fn info() -> cast.Info {
         cast.Info {
@@ -84,7 +85,12 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
     fn tick(mut me: cast.Memory, mut out: cast.Reply) {
         remember(mut me)
         keep_up(mut me)
+        read_next(mut me, mut out)
     }
+
+    fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) { has_read(mut me, id, got) }
+
+    fn stop(mut me: cast.Memory) { save_texts(mut me) }
 
     /// The keyword gives the core all of the history. Pinned items that are no longer in it are added by the core.
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
@@ -94,7 +100,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
         for i in 0..me.items.len() {
             let copied = me.items[me.items.len() - 1 - i].clone()
             age += 1
-            let text = if is_picture(copied.id) { copied.title.lower() } else { copied.id.lower() } // Of files, the paths.
+            let text = if is_picture(copied.id) { "${copied.title}\n${text_in(me, copied.id) ?? ""}".lower() } else { copied.id.lower() } // Of files, the paths.
             if !text.contains(wanted) { continue }
             copied.score = 1000 - age
             out.items.push(move copied)
@@ -154,6 +160,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             out.image = id.clone()
             if png_size(bytes) is .Some(size) { out.details.push(cast.Detail { label: "Size", value: "${size.width} × ${size.height}" }) }
             out.details.push(cast.Detail { label: "File", value: cast.file_size(bytes.len()) })
+            if text_in(me, id) is .Some(text) && !text.is_empty() { out.details.push(cast.Detail { label: "Text", value: first_line(text) }) }
         } else if files_of(id) is .Some(paths) {
             if paths.len() == 1 && shows_itself(paths[0]) { out.image = paths[0].clone() } else { out.text = std.text.join(paths, "\n") }
             if paths.len() > 1 { out.details.push(cast.Detail { label: "Files", value: "${paths.len()}" }) }

@@ -1,0 +1,50 @@
+namespace clipboard
+
+/// More of the text in a picture is not kept, because all of the history is written down each time something is copied.
+priv const MOST_READ: u64 = 10_000
+
+/// The text in the picture `id`. `.None` if nobody has read it yet, or could not.
+pub fn text_in(me: cast.Memory, id: str) -> Option<str> { me.vars.lookup("text $id") }
+
+pub fn remember_text(mut me: cast.Memory, id: str, text: str) { me.vars.insert("text $id", text.clone()) }
+
+pub fn forget_text(mut me: cast.Memory, id: str) {
+    me.vars.remove("text $id")
+    let _ = me.vars.remove("unreadable $id")
+}
+
+/// Has the program in `helper/` read the newest picture that it has not read yet. One at a time, because each takes a lot of memory. Once
+/// all are read, that is saved.
+pub fn read_next(mut me: cast.Memory, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env } {
+    if me.folder.is_empty() || me.vars.contains("reading") { return }
+    for i in 0..me.items.len() {
+        let id = me.items[me.items.len() - 1 - i].id.clone()
+        if !is_picture(id) || me.vars.contains("text $id") || me.vars.contains("unreadable $id") { continue }
+        me.vars.insert("reading", id.clone())
+        // The first time after an update of macOS, that has to get ready for half a minute or more.
+        out.jobs.push(cast.Job { id: id.clone(), path: "${me.folder}/read", arguments: [id], seconds: 300.0 })
+        return
+    }
+    save_texts(mut me)
+}
+
+/// The program has read the picture `id`, or gave up.
+pub fn has_read(mut me: cast.Memory, id: str, got: cast.Finished) {
+    me.vars.remove("reading")
+    if !me.items.any({ item => item.id == id }) { return } // Deleted in the meantime.
+    if !got.is_ok() {
+        me.vars.insert("unreadable $id", "yes") // Until the next start.
+        return
+    }
+    let text = got.output.trim().clone()
+    if is_kept_out(me, text) { text = "" } // A key is one in a picture too.
+    remember_text(mut me, id, text[..text.floor_char_boundary(std.num.min(text.len(), MOST_READ))].clone())
+    me.vars.insert("unsaved", "yes")
+}
+
+/// Writes down what was read since the last time.
+pub fn save_texts(mut me: cast.Memory) needs { std.sys.Fs, std.sys.Env } {
+    if !me.vars.contains("unsaved") { return }
+    me.vars.remove("unsaved")
+    let _ = save(me)
+}
