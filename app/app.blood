@@ -567,6 +567,7 @@ pub fn App.search(mut a: App) needs { Everything } {
     a.list.columns = a.columns
     let is_search = a.page is .Search
     for row in mut rows { a.decorate(mut row) }
+    if is_search { a.usage.favor(mut rows, a.panel.query(), cast.seconds()) }
     if is_search { a.list.fill(move rows, a.usage, cast.seconds()) } else { a.list.fill(move rows, Usage {}, 0) }
     a.preview_key = "" // It may be about something that has changed.
     if !is_search { a.list.has_pane = false }
@@ -794,6 +795,15 @@ priv fn App.pick(mut a: App) needs { Everything } {
     }
 }
 
+/// Only if its plugin wants it to: nothing is kept of other rows, nor of what was typed for them.
+pub fn App.remember_pick(mut a: App, row: Row) needs { Everything } {
+    if !row.item.learn { return }
+    // The rows of an answer were not found by what is typed.
+    a.usage.pick(row.key(), if a.page is .Search { a.panel.query() } else { "" }, cast.seconds())
+    // Only for the user, because what they typed is in it.
+    cast.write_private(a.usage_file, std.bytes.of_str(a.usage.to_text())) catch { std.sys.IoError { .. } => a.say("Could not save what you use most") }
+}
+
 /// Runs a row that the user picked, and remembers that if its plugin wants it to.
 pub fn App.run_row(mut a: App, row: Row) needs { Everything } {
     if row.plugin.is_empty() {
@@ -801,10 +811,7 @@ pub fn App.run_row(mut a: App, row: Row) needs { Everything } {
         a.hide()
         return
     }
-    if row.item.learn {
-        a.usage.pick(row.key(), cast.seconds())
-        std.sys.write_text(a.usage_file, a.usage.to_text()) catch { std.sys.IoError { .. } => a.say("Could not save what you use most") }
-    }
+    a.remember_pick(row)
     a.run(row.plugin, row.item.id)
 }
 

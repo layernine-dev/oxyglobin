@@ -329,7 +329,8 @@ pub struct Item {
     accessory: Option<Accessory> = .None
     /// Higher is closer to the top. `cast.score` makes one from the query.
     score: i64 = 0
-    /// Moves up when it is picked often. This saves `id` to disk, so leave it off for private text.
+    /// Moves up when it is picked often, and most for the words it was picked for. This saves `id` and what the user typed to disk, so
+    /// leave it off for private text.
     learn: bool = false
     /// Draws a bar at the right of the row, from 0.0 (empty) to 1.0 (full). `Reply.again` keeps it moving.
     progress: Option<f64> = .None

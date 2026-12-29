@@ -76,7 +76,7 @@ priv fn measure() needs { Everything, Swap, std.sys.Env, std.sys.Stdio } fails {
         let .Some(plugin) = move loaded else { fail WrongAnswer { what: "the plugin $name does not load" } }
         a.plugins.push(move plugin)
     }
-    for i in 0..TOOLS { a.usage.pick("apps/$home/Applications/Tool $i.app", cast.seconds() - i.to_i64() * 9000) }
+    for i in 0..TOOLS { a.usage.pick("apps/$home/Applications/Tool $i.app", "t", cast.seconds() - i.to_i64() * 9000) }
 
     // A key: from the search field to the rows, with all plugins, and the core that ranks what they find.
     let keys: Vec<u64> = []

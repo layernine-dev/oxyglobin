@@ -7,3 +7,18 @@ test "a private file is replaced as a whole" {
         assert std.sys.Fs.read_text("/a")? == "two"
     }
 }
+
+priv fn mode_after_writing(path: str) -> u16 needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(path, "old")?
+    write_private(path, "new")?
+    std.sys.Fs.stat(path)?.mode % 512
+}
+
+test "a private file is only for the user, also if others could read it before" {
+    provide { std.sys.Host } {
+        let folder = std.r#test.TempDir.with_prefix("oxyglobin")?
+        let mode = mode_after_writing("${folder.path()}/usage") ?? 0
+        std.r#test.TempDir.close(move folder)?
+        assert mode == 384
+    }
+}

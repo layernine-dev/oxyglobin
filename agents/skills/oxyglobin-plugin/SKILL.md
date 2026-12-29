@@ -103,7 +103,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `query` is empty when the panel opens, and `offer` then adds everything. Return early unless the row belongs on the
   opening screen.
 - `offer` scores: 1000 for the exact title, 800 to 900 for its start, 700 to 800 for the start of another word, 600 to 700 for
-  initials, less for the rest. It adds this to the item's own `score`. Items with `learn` gain up to 300.
+  initials, less for the rest. It adds this to the item's own `score`. Items with `learn` gain up to 300 for being picked often, and up to
+  600 more when the user types the same words as when they picked it before. The app does both, and the plugin needs nothing but `learn`.
 - A direct answer to the query, like a sum, uses a `score` of 2000 or more, and a fallback one below 0.
 - For an order of your own, such as biggest first, do not use `offer`, because it adds the points of the match. Filter with
   `title.lower().contains(…)`, set `score` yourself and `push`.
@@ -605,7 +606,7 @@ Tests must not change the user's Mac: no `cast.shell`, `cast.open` or `cast.copy
   through `std.enc.push_percent(mut url, text, .Component)` before it is in a link.
 - **Confirm.** Deleting, sending, buying and quitting take a second Enter, as in `system.blood`, unless the user
   asked for one.
-- **Keep secrets out.** No keys or passwords in the source, in an `id` with `learn` (it is saved to disk) or in a toast. Read them
+- **Keep secrets out.** No keys or passwords in the source, in an `id` with `learn` (it is saved to disk, with what was typed) or in a toast. Read them
   from the Keychain: `/usr/bin/security find-generic-password -s <service> -w`. A free key that the user pastes in can also be in a file saved
   with `cast.write_private`.
 - **Never lose data.** If a file exists but cannot be read, say so and do not save over it. Save with `std.sys.Fs.write_atomic`.

@@ -62,24 +62,99 @@ test "scrolling stops at the ends" {
 
 test "items picked often and lately move up, and fade" {
     let u = Usage {}
-    u.pick("p/x", 1000)
+    u.pick("p/x", "", 1000)
     let l = List {}
     l.fill([row("y", 10), row("x", 10)], u, 1000)
     assert l.rows[0].item.id == "x"
     assert u.boost("p/x", 1000) > u.boost("p/x", 1000 + 10 * DAY)
     assert u.boost("p/x", 1000 + 90 * DAY) < 10
-    for _ in 0..500 { u.pick("p/x", 1000) }
+    for _ in 0..500 { u.pick("p/x", "", 1000) }
     assert u.boost("p/x", 1000) <= 300
 }
 
 test "usage survives a restart, and bad lines are skipped" {
     let u = Usage {}
-    u.pick("apps//Applications/Safari.app", 42)
-    u.pick("apps//Applications/Safari.app", 43)
+    u.pick("apps//Applications/Safari.app", "", 42)
+    u.pick("apps//Applications/Safari.app", "", 43)
     let again = Usage.from_text("junk\n${u.to_text()}x\ty\tz\n")
     assert again.picks.len() == 1
     let pick = again.picks.get("apps//Applications/Safari.app")?
     assert pick.count == 2 && pick.last == 43
+}
+
+/// What is first for `typed`, if both have a title that fits as well.
+priv fn first_of_two(u: Usage, typed: str, now: i64) -> str {
+    let l = List {}
+    let rows: Vec<Row> = [row("safari", 0), row("slack", 0)]
+    for r in mut rows { r.item.learn = true }
+    u.favor(mut rows, typed, now)
+    l.fill(move rows, u, now)
+    l.rows[0].item.id.clone()
+}
+
+test "what is always picked for the same words comes first for them" {
+    let u = Usage {}
+    for _ in 0..20 { u.pick("p/safari", "saf", 1000) }
+    assert first_of_two(u, "s", 1000) == "safari"
+    u.pick("p/slack", "s", 1000)
+    u.pick("p/slack", "S ", 1000) // Large letters and spaces do not count.
+    assert first_of_two(u, "s", 1000) == "slack"
+    assert first_of_two(u, "sa", 1000) == "safari" && first_of_two(u, "", 1000) == "safari"
+}
+
+test "one wrong pick does not change the order, and two do" {
+    let u = Usage {}
+    for _ in 0..10 { u.pick("p/slack", "s", 1000) }
+    u.pick("p/safari", "s", 1000)
+    assert first_of_two(u, "s", 1000) == "slack"
+    u.pick("p/safari", "s", 1000)
+    assert first_of_two(u, "s", 1000) == "safari"
+    u.pick("p/slack", "s", 1000)
+    assert first_of_two(u, "s", 1000) == "slack"
+}
+
+test "a habit fades, and is never worth more than an alias or an answer" {
+    let u = Usage {}
+    for _ in 0..500 { u.pick("p/x", "x", 1000) }
+    let rows: Vec<Row> = [row("x", 0)]
+    rows[0].item.learn = true
+    u.favor(mut rows, "x", 1000 + 90 * DAY)
+    assert rows[0].item.score == 150
+    rows[0].item.score = 1000 // The best match there is.
+    u.favor(mut rows, "x", 1000)
+    assert rows[0].item.score == 1600 && rows[0].item.score + u.boost("p/x", 1000) < 2000
+    assert (alias_score("x", "x") ?? 0) > 2000
+    let still: Vec<Row> = [row("x", 0)]
+    u.favor(mut still, "x", 1000)
+    assert still[0].item.score == 0 // Its plugin does not want it to be learned any more.
+}
+
+test "habits survive a restart, next to the lines of an older version" {
+    let u = Usage {}
+    u.pick("p/slack", "s", 42)
+    let again = Usage.from_text("7\t41\tp/old\ntyped\tx\ty\tz\tp/a\n${u.to_text()}")
+    assert again.picks.len() == 2 && again.picks.get("p/old")?.count == 7
+    assert again.habits.len() == 1 && first_of_two(again, "s", 42) == "slack"
+    assert again.to_text() == "7\t41\tp/old\n${u.to_text()}"
+}
+
+test "what is remembered stays small" {
+    let many = ""
+    for i in 0..1500 { many.push("1\t0\told/$i\n") }
+    let u = Usage.from_text(many) // An older version kept all of them.
+    for i in 0..1200 { u.pick("p/$i", "word $i", i.to_i64()) }
+    for i in 0..9 { u.pick("p/$i", "same", 2000 + i.to_i64()) }
+    u.pick("p/x", "a\tb", 3000)
+    u.pick("p/x", "a whole text that was pasted into the search field", 3000)
+    assert u.picks.len() == MOST_PICKS && u.habits.len() == MOST_WORDS
+    assert u.picks.contains("p/x") && !u.picks.contains("p/20") && !u.habits.contains("word 20")
+    assert (u.habits.lookup("same") ?? []).len() == MOST_RIVALS
+}
+
+test "too many items are dropped also when the clock was set back" {
+    let u = Usage {}
+    for i in 0..1200 { u.pick("p/$i", "word $i", 5000 - i.to_i64()) }
+    assert u.picks.len() == MOST_PICKS && u.habits.len() == MOST_WORDS
 }
 
 test "colors" {
