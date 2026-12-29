@@ -337,7 +337,15 @@ pub struct Item {
     preview: bool = false
     /// The query that lists what is inside this item, such as `"cb "`. Tab goes there. Without it, Tab goes to the next row.
     inside: str = ""
+    /// What a link may do with it, if it is in `Info.commands`: `oxyglobin://run/<plugin>/<id>`.
+    link: Link = .Select
 }
+
+/// Any web page can open a link, and nobody knows who made it. `Select` only shows the row, and the user has to press Enter.
+/// `Run` runs it at once: only for what does no harm when it comes unasked, and shows or changes nothing private. `Never` is for what
+/// cannot be undone.
+@derive(Copy, Eq, bind.Pack)
+pub enum Link { Select, Run, Never }
 
 /// How an icon moves. `Loader` shows a turning wheel in place of the icon, for work that takes an unknown time.
 /// `Spin` turns the icon around, and `Pulse` fades it out and in.

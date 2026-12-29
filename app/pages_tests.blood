@@ -228,6 +228,7 @@ test "after a short look elsewhere, typing goes on where it ended" {
     }
 }
 
+@tag("mac")
 test "a new plugin of the user waits until it is allowed, and one that ran before does not" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
@@ -264,6 +265,7 @@ test "a new plugin of the user waits until it is allowed, and one that ran befor
     }
 }
 
+@tag("mac")
 test "without readable settings no plugin of the user is allowed" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {

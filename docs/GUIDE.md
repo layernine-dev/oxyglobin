@@ -192,6 +192,28 @@ shows its icon for a moment when you first open its menu.
 If macOS does not follow, "Restart the Menu Bar" helps. Apple does not document these switches, so an update of macOS can break this. Then
 the plugin changes nothing. How they are stored comes from CapyBar, which is under the MIT license.
 
+### Links
+
+Shortcuts, scripts and other apps can open Oxyglobin with a link, such as with the action "Open URLs", or `open` in a terminal:
+
+| Link | What it does |
+|---|---|
+| `oxyglobin://open` | Opens the panel |
+| `oxyglobin://search?q=red%20panda` | Opens it with this text in the search field |
+| `oxyglobin://list/emoji` | Opens the list of a plugin's keyword. `?q=cat` searches it |
+| `oxyglobin://run/system/Toggle%20Dark%20Mode` | Runs a command of a plugin |
+
+To get the link of a command, select it, press `⌘K` and choose "Copy Link". For links of your own, write a space as `%20`, and other special
+characters in the same way: a `+` stays a plus. `open -g` leaves the app in front where it is, which is best for a command that needs no panel.
+
+Any web page can open such a link too, and most browsers only ask once. So a link can do less than you:
+
+- Most commands are only shown, and run when you press Enter. Only what does no harm runs at once, such as Toggle Dark Mode. Emptying the Trash,
+  shutting down and the like cannot be run by a link at all. The plugin decides which it is.
+- A text to search for is never run. If a plugin would look it up on the web, that waits until you press Enter or type.
+- For a moment after a link, Enter does nothing, in case you were typing in another app.
+- A link with a mistake in it does nothing, and Oxyglobin says so.
+
 ## Ask an AI for a plugin
 
 Start your agent in `~/.config/oxyglobin` and say what you want:

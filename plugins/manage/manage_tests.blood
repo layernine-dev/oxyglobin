@@ -206,6 +206,7 @@ test "the names in the store are the ones that the plugins have" {
     }
 }
 
+@tag("mac")
 test "a plugin that is made in the panel is allowed" {
     provide { std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Bundle, Manage } {
         std.sys.Fs.make_dir_all("/.config/oxyglobin/plugins/taken")?

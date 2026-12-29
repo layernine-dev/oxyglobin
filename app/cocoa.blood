@@ -60,6 +60,9 @@ pub extern service Cocoa {
     @objc("mainBundle") fn main_bundle(cls: cast.Id) -> cast.Id;
     @objc("resourcePath") fn resource_path(bundle: cast.Id) -> Option<cast.Id>;
     @objc("objectForInfoDictionaryKey:") fn info(bundle: cast.Id, key: cast.Id) -> Option<cast.Id>;
+    /// By names with dots between them, also through arrays.
+    @objc("valueForKeyPath:") fn value_at(object: cast.Id, path: cast.Id) -> Option<cast.Id>;
+    @objc("firstObject") fn first(array: cast.Id) -> Option<cast.Id>;
     @objc("privateFrameworksPath") fn frameworks_path(bundle: cast.Id) -> Option<cast.Id>;
     @objc("bundleWithPath:") fn bundle_at(cls: cast.Id, path: cast.Id) -> Option<cast.Id>;
     @objc("load") fn load(bundle: cast.Id) -> bool;

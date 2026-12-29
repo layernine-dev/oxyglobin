@@ -111,6 +111,17 @@ pub struct App {
     has_news: bool = false
     /// When to look there anyway.
     next_look: u64 = 0
+    /// Of the links that this app opens.
+    scheme: str = ""
+    /// A link that started the app waits here for the plugins.
+    early_link: str = ""
+    is_launched: bool = false
+    /// The text that a link put in the search field, until the user does something with it.
+    link_text: str = ""
+    /// Until when Enter does nothing, because it was meant for what was there before a link came.
+    link_until: u64 = 0
+    /// A link has taken the keyboard from the app in front.
+    has_come_forward: bool = false
 }
 
 @derive(Copy)
@@ -158,6 +169,8 @@ pub enum Event {
     DrawPopup
     /// Something in the folders of the plugins.
     FilesChanged
+    /// The `NSURL` of a link.
+    Linked(cast.Id)
 }
 
 @derive(Copy, Eq)
@@ -223,12 +236,14 @@ pub fn App.handle(mut a: App, event: Event) -> bool needs { Everything } {
         .DrawTile(view) => a.draw_tile(view)
         .DrawPopup => a.draw_popup()
         .FilesChanged => a.has_news = true // The next tick is soon.
+        .Linked(url) => a.open_link(cast.text_of(cast.Mac.url_text(url)))
     }
     true
 }
 
 /// The text in the search field has changed.
 priv fn App.typed(mut a: App) needs { Everything } {
+    a.link_text = ""
     if a.page is .Answer { a.page = .Search }
     if a.page is .Search { let _ = a.return_to_list(a.panel.query()) }
     a.marked = .None
@@ -284,6 +299,8 @@ priv fn App.launch(mut a: App) needs { Everything } {
     let _ = a.refresh()
     // Until something was run for the first time, this shows that it works. Later it would only be in the way after a login or an update.
     if !(std.sys.Fs.exists(a.usage_file) ?? false) { a.open() }
+    a.is_launched = true
+    if !a.early_link.is_empty() { a.open_link(std.mem.take(mut a.early_link)) }
 }
 
 // Plugins
@@ -503,6 +520,7 @@ priv fn App.tick(mut a: App) needs { Everything } {
     if a.waiting != waited { is_changed = true }
     a.watch_keys()
     a.update_bars()
+    a.step_back()
     match built {
         .Ready(source) => { if a.has(source.name, source.stamp) { a.say("${source.name} is ready") } else { a.say("${source.name} does not load") } }
         .Failed(name) => a.say("$name does not compile")
@@ -567,7 +585,7 @@ pub fn App.say(mut a: App, text: str) needs { Cocoa, cast.Mac, std.sys.Clock } {
 // Searching
 
 /// Goes on where the user was, if that is not long ago.
-priv fn App.open(mut a: App) needs { Everything } {
+pub fn App.open(mut a: App) needs { Everything } {
     let now = cast.seconds()
     let is_going_on = a.is_going_on(now)
     let is_back = a.pick_up(now)
@@ -612,7 +630,7 @@ pub fn App.search(mut a: App) needs { Everything } {
     if is_search { a.list.fill(move rows, a.usage, cast.seconds()) } else { a.list.fill(move rows, Usage {}, 0) }
     a.preview_key = "" // It may be about something that has changed.
     if !is_search { a.list.has_pane = false }
-    if !a.wanted.is_empty() {
+    if !a.wanted.is_empty() && !a.is_held() {
         a.fetch_at = std.sys.Clock.now() + TYPING
         a.wake(TYPING.to_f64() / 1_000_000_000.0)
     }
@@ -818,6 +836,15 @@ pub fn App.pick_at(mut a: App, position: u64) needs { Everything } {
 
 /// Does what Enter does to the selected row.
 priv fn App.pick(mut a: App) needs { Everything } {
+    let now = std.sys.Clock.now()
+    if now < a.link_until { return }
+    if a.is_held() {
+        a.link_text = ""
+        a.fetch_at = now
+        a.wake(0.0)
+        a.layout()
+        return
+    }
     if a.page is .Alias(target) {
         a.save_alias(target.clone())
         return

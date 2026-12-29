@@ -10,7 +10,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             commands: [
                 cast.Item { id: OPEN.clone(), title: "Clipboard History", subtitle: "cb", icon: "clipboard", inside: "cb " }
                 cast.Item { id: PLAIN.clone(), title: "Paste as Plain Text", subtitle: "Clipboard", icon: "textformat" }
-                cast.Item { id: CLEAR.clone(), title: "Clear Clipboard History", subtitle: "Clipboard", icon: "trash" }
+                cast.Item { id: CLEAR.clone(), title: "Clear Clipboard History", subtitle: "Clipboard", icon: "trash", link: .Never }
             ],
             keyword: "cb",
             settings: [

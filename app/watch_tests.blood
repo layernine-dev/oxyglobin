@@ -12,6 +12,7 @@ pub fn stop_waiting(stream: u64, info: u64, count: u64, paths: u64, flags: u64, 
     provide { std.Unsafe } { provide { Cocoa, Bell } { Bell.stop_loop(Cocoa.current_loop()) } }
 }
 
+@tag("mac")
 test "macOS tells about a saved file, also behind a link" {
     provide { std.Unsafe } {
         provide { std.sys.Host, Cocoa, cast.Mac, Dl, Bell } {
@@ -30,6 +31,7 @@ test "macOS tells about a saved file, also behind a link" {
     }
 }
 
+@tag("mac")
 test "the folders are looked at after news, and rarely without" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {

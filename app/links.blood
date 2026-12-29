@@ -1,0 +1,188 @@
+namespace oxyglobin
+
+/// What a link asks for. Anything can open one, also a web page, so nothing in here is from the user.
+@derive(Eq)
+pub enum Target {
+    Open
+    /// Has this in the search field.
+    Search(str)
+    /// The list of a plugin's keyword, with something typed.
+    List { plugin: str, text: str }
+    /// A row of `Info.commands`.
+    Run { plugin: str, id: str }
+}
+
+/// What is done about a link.
+@derive(Eq)
+pub enum LinkStep {
+    Open
+    /// Searches for the first text. The second one is what of it came from the link.
+    Type(str, str)
+    /// Shows this command, for the user to press Enter.
+    Offer { plugin: str, id: str }
+    Run { plugin: str, id: str }
+    /// Says why not.
+    Refuse(str)
+}
+
+/// The most bytes that a link, the text in it and the `id` in it may have.
+priv const LONGEST: u64 = 4096
+priv const LONGEST_TEXT: u64 = 1024
+priv const LONGEST_ID: u64 = 200
+
+/// For how long after a link Enter does nothing, in nanoseconds. The user may be typing in another app when the panel opens.
+priv const PAUSE: u64 = 700_000_000
+
+pub const FROM_LINK: str = "From a link"
+
+/// Reads `scheme://open`, `scheme://search?q=text`, `scheme://list/plugin`, `scheme://list/plugin?q=text` and
+/// `scheme://run/plugin/id`. `.None` for all else: nothing is repaired or left out.
+pub fn parse_link(link: str, scheme: str) -> Option<Target> {
+    let start = scheme.len() + 3
+    if scheme.is_empty() || link.len() > LONGEST || link.len() <= start { return .None }
+    for b in std.bytes.of_str(link) { if b <= ' ' || b > '~' || b == '#' { return .None } }
+    if link[..start].lower() != "$scheme://" { return .None }
+    let rest = link[start..].clone()
+    let end = rest.find("?") ?? rest.len()
+    let parts: Vec<str> = [p.clone() for p in rest[..end].clone().split("/")]
+    let has_text = end < rest.len()
+    let text = ""
+    if has_text {
+        let query = rest[end + 1..].clone()
+        if !query.starts_with("q=") || query.contains("&") { return .None }
+        text = decoded(query[2..], LONGEST_TEXT) ?? return .None
+    }
+    match parts[0] {
+        "open" => if parts.len() == 1 && !has_text { .Some(.Open) } else { .None }
+        "search" => if parts.len() == 1 && has_text { .Some(.Search(text)) } else { .None }
+        "list" => if parts.len() == 2 && is_plugin_name(parts[1]) { .Some(.List { plugin: parts[1].clone(), text }) } else { .None }
+        "run" => {
+            if parts.len() != 3 || has_text || !is_plugin_name(parts[1]) { return .None }
+            let id = decoded(parts[2], LONGEST_ID) ?? return .None
+            if id.is_empty() { return .None }
+            .Some(.Run { plugin: parts[1].clone(), id })
+        }
+        _ => .None
+    }
+}
+
+/// The text without its `%20`. `.None` if that is not text, is too long, or has characters in it that do not show.
+priv fn decoded(text: str, longest: u64) -> Option<str> {
+    let bytes = std.enc.percent_decode_bytes(std.bytes.of_str(text)) ?? return .None
+    if bytes.len() > longest { return .None }
+    let found = std.bytes.to_str(bytes.view_of()) ?? return .None
+    for c in found.chars() { if is_unseen(c) { return .None } }
+    .Some(found.clone())
+}
+
+/// Control characters, line ends, and what has a text read in another order than it is written.
+priv fn is_unseen(c: u32) -> bool {
+    c < 0x20 || (c >= 0x7F && c < 0xA0) || (c >= 0x2028 && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069) || c == 0x200E || c == 0x200F || c == 0xFEFF
+}
+
+/// The link that runs a command.
+pub fn command_link(scheme: str, plugin: str, id: str) -> str {
+    let out: Vec<u8> = []
+    let digits = std.bytes.of_str("0123456789ABCDEF")
+    for b in std.bytes.of_str(id) {
+        if std.text.is_ascii_alnum(b) || b == '-' || b == '_' || b == '.' {
+            out.push(b)
+        } else {
+            out.push('%')
+            out.push(digits[(b / 16).to_u64()])
+            out.push(digits[(b % 16).to_u64()])
+        }
+    }
+    "$scheme://run/$plugin/${std.bytes.to_str(out.view_of()) ?? ""}"
+}
+
+/// What to do about a link, with the plugins that are loaded.
+pub fn step_of(link: str, scheme: str, plugins: Vec<Plugin>) -> LinkStep {
+    let target = parse_link(link, scheme) ?? return .Refuse("This link does not work")
+    match target {
+        .Open => .Open
+        .Search(text) => .Type(text.clone(), text.clone())
+        .List { plugin, text } => {
+            for p in plugins {
+                if p.name == plugin && !p.info.keyword.is_empty() { return .Type("${p.info.keyword} $text", text.clone()) }
+            }
+            .Refuse(NOT_HERE.clone())
+        }
+        .Run { plugin, id } => {
+            for p in plugins {
+                if p.name != plugin { continue }
+                if p.command(id) is .Some(row) {
+                    return match row.item.link {
+                        .Select => .Offer { plugin: plugin.clone(), id: id.clone() }
+                        .Run => .Run { plugin: plugin.clone(), id: id.clone() }
+                        .Never => .Refuse("“${row.item.title}” cannot be run by a link")
+                    }
+                }
+            }
+            .Refuse(NOT_HERE.clone())
+        }
+    }
+}
+
+priv const NOT_HERE: str = "This link is for a plugin or command that is not here"
+
+pub fn App.open_link(mut a: App, link: str) needs { Everything } {
+    if !a.is_launched {
+        a.early_link = link.clone()
+        return
+    }
+    a.has_come_forward = true
+    let now = std.sys.Clock.now()
+    a.link_until = now + PAUSE
+    match step_of(link, a.scheme, a.plugins) {
+        .Open => if !a.panel.is_visible() { a.open() }
+        .Type(query, text) => {
+            a.leave_pages()
+            a.link_text = if text.is_empty() { "" } else { query.clone() }
+            a.set_query(query)
+            a.panel.show()
+        }
+        .Offer { plugin, id } => {
+            let found: Vec<Row> = []
+            for p in a.plugins { if p.name == plugin && p.command(id) is .Some(row) { found.push(row.clone()) } }
+            a.show_search()
+            a.show_answer(move found, 0, true)
+            a.note = FROM_LINK.clone()
+            a.panel.show()
+        }
+        .Run { plugin, id } => a.run(plugin, id)
+        .Refuse(why) => a.say(why)
+    }
+}
+
+/// Whether the open list has something to get from the web for a text that a link put there. That waits for the user, because the
+/// text, or the address with it, would go to someone.
+pub fn App.is_held(a: App) -> bool needs { Cocoa, cast.Mac } {
+    !a.link_text.is_empty() && a.page is .Search && !a.wanted.is_empty() && a.panel.query() == a.link_text
+}
+
+/// Gives the keyboard back to the app that had it before a link, once there is no window for it. Not right away: what the link ran may
+/// open another app.
+pub fn App.step_back(mut a: App) needs { Cocoa, cast.Mac } {
+    if !a.has_come_forward || a.panel.is_visible() || a.popup.is_some() { return }
+    a.has_come_forward = false
+    let _ = give_back_focus()
+}
+
+/// The link to a row, or nothing if it has none.
+pub fn App.link_to(a: App, row: Row) -> str {
+    if a.scheme.is_empty() { return "" }
+    for p in a.plugins {
+        if p.name == row.plugin && p.command(row.item.id) is .Some(command) && command.item.link != .Never {
+            return command_link(a.scheme, p.name, row.item.id)
+        }
+    }
+    ""
+}
+
+/// The first part of the links that macOS gives to this app, from its `Info.plist`. The development build has another one.
+pub fn own_scheme() -> str needs { Cocoa, cast.Mac } {
+    let types = Cocoa.info(Cocoa.main_bundle(Cocoa.ns_bundle()), cast.ns("CFBundleURLTypes")) ?? return ""
+    let schemes = Cocoa.value_at(types, cast.ns("@unionOfArrays.CFBundleURLSchemes")) ?? return ""
+    if Cocoa.first(schemes) is .Some(scheme) { cast.text_of(scheme) } else { "" }
+}

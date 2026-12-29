@@ -100,6 +100,14 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
   the user can give each one a shortcut and an alias.
 - To show something new in one, such as a progress bar, `offer` a row with the same `id` in `search`. It replaces the command.
 
+- A link can run a command: `oxyglobin://run/<plugin>/<id>`, from Shortcuts, a script or any web page. `link` in the item says what happens then:
+  - `.Select`, which is normal, only shows the row, and the user has to press Enter.
+  - `.Run` runs it at once. Only for what does no harm at any time, however often: nothing that deletes, sends, types or pastes, costs money,
+    or shows something private.
+  - `.Never` refuses. For what cannot be undone, also if it asks again before it does it.
+- A link only gets to `Info.commands`, never to a row from `search`, and `run` cannot tell that it came from one. A link can also type any text after
+  the keyword, so `search` must do nothing but find rows. Its `out.fetch` then waits until the user presses Enter or types.
+
 **Rows from `search`**
 - `out.offer(query, item)` adds the item if its title matches, and scores it. `out.items.push(item)` always adds it.
 - `query` is empty when the panel opens, and `offer` then adds everything. Return early unless the row belongs on the

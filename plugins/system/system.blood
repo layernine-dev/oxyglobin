@@ -1,6 +1,6 @@
 namespace system
 
-priv struct Command { name: str, icon: str, run: str }
+priv struct Command { name: str, icon: str, run: str, link: cast.Link = .Select }
 
 /// macOS asks before it restarts, shuts down or logs out.
 priv fn commands() -> Vec<Command> {
@@ -8,11 +8,11 @@ priv fn commands() -> Vec<Command> {
         Command { name: "Lock Screen", icon: "lock", run: "pmset displaysleepnow" }
         Command { name: "Sleep", icon: "moon", run: "pmset sleepnow" }
         Command { name: "Start Screen Saver", icon: "sparkles.tv", run: "open -a ScreenSaverEngine" }
-        Command { name: "Toggle Dark Mode", icon: "circle.lefthalf.filled", run: "osascript -e 'tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode'" }
-        Command { name: "Empty Trash", icon: "trash", run: "osascript -e 'tell application \"Finder\" to empty trash'" }
-        Command { name: "Restart", icon: "arrow.clockwise", run: "osascript -e 'tell application \"loginwindow\" to «event aevtrrst»'" }
-        Command { name: "Shut Down", icon: "power", run: "osascript -e 'tell application \"loginwindow\" to «event aevtrsdn»'" }
-        Command { name: "Log Out", icon: "rectangle.portrait.and.arrow.right", run: "osascript -e 'tell application \"loginwindow\" to «event aevtlogo»'" }
+        Command { name: "Toggle Dark Mode", icon: "circle.lefthalf.filled", run: "osascript -e 'tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode'", link: .Run }
+        Command { name: "Empty Trash", icon: "trash", run: "osascript -e 'tell application \"Finder\" to empty trash'", link: .Never }
+        Command { name: "Restart", icon: "arrow.clockwise", run: "osascript -e 'tell application \"loginwindow\" to «event aevtrrst»'", link: .Never }
+        Command { name: "Shut Down", icon: "power", run: "osascript -e 'tell application \"loginwindow\" to «event aevtrsdn»'", link: .Never }
+        Command { name: "Log Out", icon: "rectangle.portrait.and.arrow.right", run: "osascript -e 'tell application \"loginwindow\" to «event aevtlogo»'", link: .Never }
         Command { name: "System Settings", icon: "gear", run: "open -a 'System Settings'" }
     ]
 }
@@ -23,7 +23,7 @@ layer System: cast.Plugin needs { cast.Mac } {
         cast.Info {
             name: "System",
             about: "Sleep, dark mode, restart and more",
-            commands: [cast.Item { id: c.name.clone(), title: c.name.clone(), subtitle: "System", icon: c.icon.clone(), learn: true } for c in commands()],
+            commands: [cast.Item { id: c.name.clone(), title: c.name.clone(), subtitle: "System", icon: c.icon.clone(), learn: true, link: c.link } for c in commands()],
         }
     }
 

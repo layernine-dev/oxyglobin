@@ -528,6 +528,7 @@ priv fn App.action_rows(mut a: App, target: Row, query: str) -> Vec<Row> needs {
         row.caps = keys.caps()
         all.push(move row)
     }
+    if !a.link_to(target).is_empty() { all.push(action("link", "Copy Link", "link")) }
     if has_shortcut && key != toggle_row().key() { all.push(action("no keys", "Remove Shortcut", "minus.circle")) }
     if has_alias { all.push(action("no alias", "Remove Alias", "minus.circle")) }
 
@@ -558,9 +559,13 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
         .Search => {
             // An empty panel is only the search field.
             let is_loading = a.is_loading()
-            if a.list.rows.is_empty() && !is_loading { return .None }
+            let is_held = a.is_held()
+            if a.list.rows.is_empty() && !is_loading && !is_held { return .None }
             if a.menu().is_some() { hints.push(Hint { label: "Menu", caps: ["⌘", "D"] }) }
-            if a.list.rows.is_empty() { return .Some(Foot { note: LOADING.clone(), hints }) }
+            if a.list.rows.is_empty() {
+                if is_held { hints.push(Hint { label: "Look Up", caps: enter }) }
+                return .Some(Foot { note: if is_held { FROM_LINK.clone() } else { LOADING.clone() }, hints })
+            }
             if a.is_in_list() {
                 let is_pinned = a.list.selected < a.list.rows.len() && a.list.rows[a.list.selected].is_pinned
                 hints.push(Hint { label: if is_pinned { "Unpin" } else { "Pin" }, caps: ["⌘", "P"] })
@@ -568,7 +573,7 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
                 hints.push(Hint { label: "Settings", caps: ["⌘", ","] })
             }
             hints.push(Hint { label: "Actions", caps: ["⌘", "K"] })
-            hints.push(Hint { label: "Run", caps: enter })
+            hints.push(Hint { label: if is_held { "Look Up" } else { "Run" }, caps: enter })
         }
         .Answer => {
             hints.push(Hint { label: "Choose", caps: enter })
@@ -606,6 +611,8 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
     let note = match a.page {
         .Search => if a.is_loading() {
             LOADING.clone()
+        } else if a.is_held() {
+            FROM_LINK.clone()
         } else if a.list.columns > 0 && a.list.selected < a.list.rows.len() {
             a.list.rows[a.list.selected].item.title.clone() // The cells have no room for it.
         } else {
@@ -652,6 +659,11 @@ pub fn App.act(mut a: App, target: Row, id: str) needs { Everything } {
         "pin" => {
             a.go_back()
             a.toggle_pin(target)
+        }
+        "link" => {
+            a.go_back()
+            cast.copy(a.link_to(target))
+            a.say("Link copied")
         }
         "no keys" => a.remove_shortcut(target)
         "no alias" => {

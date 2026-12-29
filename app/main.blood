@@ -33,6 +33,7 @@ pub extern service Callbacks {
     @c_symbol("oxyglobin_bar_clicked") fn bar_clicked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
     @c_symbol("oxyglobin_menu_picked") fn menu_picked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
     @c_symbol("oxyglobin_files_changed") fn files_changed() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64, u64) -> ()>;
+    @c_symbol("oxyglobin_linked") fn linked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id, cast.Id) -> ()>;
     @c_symbol("oxyglobin_pop_up") fn pop_up() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
 }
 
@@ -91,6 +92,7 @@ priv fn start() needs { Cocoa, cast.Mac, Callbacks, Dl, std.Unsafe, std.sys.Env,
         popup_class: classes.popup,
         panel_class: classes.panel,
         updater: start_updater(),
+        scheme: own_scheme(),
     }
     Cocoa.set_delegate(app, delegate)
     let _ = Cocoa.set_ivar(delegate, c"state", std.hot.box_new<App>(move state))
@@ -128,6 +130,7 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"applicationDidFinishLaunching:"), Callbacks.launched().raw(), c"v@:@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"applicationWillTerminate:"), Callbacks.ending().raw(), c"v@:@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"applicationShouldHandleReopen:hasVisibleWindows:"), Callbacks.reopened().raw(), c"B@:@B")
+    let _ = Cocoa.add_method(delegate, Cocoa.sel(c"application:openURLs:"), Callbacks.linked().raw(), c"v@:@@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"tick:"), Callbacks.tick().raw(), c"v@:@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"heard:"), Callbacks.heard().raw(), c"v@:@")
     let _ = Cocoa.add_method(delegate, Cocoa.sel(c"frame:"), Callbacks.frame().raw(), c"v@:@")
@@ -416,6 +419,14 @@ pub fn on_menu_picked(this: cast.Id, command: u64, row: cast.Id) {
 @c_fn("oxyglobin_files_changed")
 pub fn on_files_changed(stream: u64, info: u64, count: u64, paths: u64, flags: u64, ids: u64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.FilesChanged) } }
+}
+
+/// Someone opened links of ours. More than one at a time is nothing that people do.
+@c_fn("oxyglobin_linked")
+pub fn on_linked(this: cast.Id, command: u64, app: cast.Id, urls: cast.Id) {
+    provide { std.Unsafe } {
+        provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { if Cocoa.first(urls) is .Some(url) { let _ = send(.Linked(url)) } }
+    }
 }
 
 /// The app is not lent out here, so it does its work while the menu is open.

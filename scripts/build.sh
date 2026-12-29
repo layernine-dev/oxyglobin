@@ -16,9 +16,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ "${RELEASE:-}" == 1 ]]; then
-    NAME="Oxyglobin" ID="dev.layernine.oxyglobin" EXECUTABLE="Oxyglobin"
+    NAME="Oxyglobin" ID="dev.layernine.oxyglobin" EXECUTABLE="Oxyglobin" SCHEME="oxyglobin"
 else
-    NAME="Oxyglobin Dev" ID="dev.layernine.oxyglobin.dev" EXECUTABLE="OxyglobinDev"
+    NAME="Oxyglobin Dev" ID="dev.layernine.oxyglobin.dev" EXECUTABLE="OxyglobinDev" SCHEME="oxyglobin-dev" # Links go to one app only.
 fi
 APP="dist/$NAME.app"
 RESOURCES="$APP/Contents/Resources"
@@ -72,6 +72,8 @@ cp packaging/Info.plist "$PLIST"
 plutil -replace CFBundleIdentifier -string "$ID" "$PLIST"
 plutil -replace CFBundleName -string "$NAME" "$PLIST"
 plutil -replace CFBundleExecutable -string "$EXECUTABLE" "$PLIST"
+plutil -replace CFBundleURLTypes.0.CFBundleURLName -string "$ID" "$PLIST"
+plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes -json "[\"$SCHEME\"]" "$PLIST" # All of them: with an index, it would add one.
 [[ -z "${APP_VERSION:-}" ]] || plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "$PLIST"
 plutil -replace CFBundleVersion -string "${BUILD_NUMBER:-1}" "$PLIST"
 if [[ -n "${SPARKLE_PUBLIC_ED_KEY:-}" ]]; then
