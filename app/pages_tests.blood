@@ -235,6 +235,7 @@ priv fn pinned(id: str) -> Choice {
 
 priv fn collected(a: App) -> Vec<str> { [r.item.id.clone() for r in a.list.collected] }
 
+@tag("mac")
 test "rows stay collected while the user searches the same list, and only there" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {

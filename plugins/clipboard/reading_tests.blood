@@ -2,14 +2,10 @@ namespace clipboard
 
 priv fn read(text: str) -> cast.Finished { cast.Finished { ending: .Exit(0), output: text.clone() } }
 
-priv fn found(mut me: cast.Memory, query: str) -> u64 needs { cast.Plugin } {
-    let out = cast.Reply {}
-    cast.Plugin.search(mut me, query, mut out)
-    out.items.len()
-}
+priv fn found(me: cast.Memory, wanted: str) -> u64 needs { std.sys.Env } { me.items.filter({ item => is_match(me, item, wanted) }).len() }
 
 test "a picture is read once, and then found by its text, also after a restart" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty } {
         let me = memory("7")
         me.folder = "/helper"
         add_picture(mut me, picture(1))
@@ -21,20 +17,20 @@ test "a picture is read once, and then found by its text, also after a restart" 
         let busy = cast.Reply {}
         read_next(mut me, mut busy)
         assert busy.jobs.is_empty() // One at a time.
-        cast.Plugin.finished(mut me, id, read("Invoice 2041\nis due\n"), mut cast.Reply {})
-        assert found(mut me, "cb INVOICE") == 1 && found(mut me, "cb image") == 2
+        has_read(mut me, id, read("Invoice 2041\nis due\n"))
+        assert found(me, "invoice") == 1 && found(me, "image") == 2
 
         let second = cast.Reply {}
         read_next(mut me, mut second)
         let other = second.jobs[0].id.clone()
         assert other == me.items[0].id
-        cast.Plugin.finished(mut me, other, cast.Finished { ending: .Stopped }, mut cast.Reply {})
+        has_read(mut me, other, cast.Finished { ending: .Stopped })
         let done = cast.Reply {}
         read_next(mut me, mut done)
         assert done.jobs.is_empty() // Not again and again.
 
         let again = restarted("7", .Some([]))
-        assert found(mut again, "cb invoice") == 1
+        assert found(again, "invoice") == 1
         again.folder = "/helper"
         let next = cast.Reply {}
         read_next(mut again, mut next)

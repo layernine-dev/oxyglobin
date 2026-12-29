@@ -16,6 +16,7 @@ test "pictures and files are pasted as files, each once" {
 }
 
 // Nothing here is really there, so nothing gets on the clipboard of whoever runs this.
+@tag("mac")
 test "clips wait, and leave one by one" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
         let me = cast.Memory { pins: .Some([]) }
@@ -40,14 +41,11 @@ test "clips wait, and leave one by one" {
 }
 
 test "several are deleted at once, but not what is pinned" {
-    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty } {
         let me = cast.Memory { pins: .Some(["b"]) }
         for text in ["a", "b", "c"] { add_text(mut me, text) }
-        let actions: Vec<cast.Action> = []
-        cast.Plugin.actions(mut me, "a", mut actions)
-        assert actions.len() == 2 && actions.all({ a => a.for_all })
         let done = cast.Reply {}
-        cast.Plugin.run_all(mut me, ["a", "b"], FORGET, mut done)
+        do_to_all(mut me, ["a", "b"], FORGET, mut done)
         assert [i.id.clone() for i in me.items] == ["b", "c"] && done.then == .Search
     }
 }

@@ -100,8 +100,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
         for i in 0..me.items.len() {
             let copied = me.items[me.items.len() - 1 - i].clone()
             age += 1
-            let text = if is_picture(copied.id) { "${copied.title}\n${text_in(me, copied.id) ?? ""}".lower() } else { copied.id.lower() } // Of files, the paths.
-            if !text.contains(wanted) { continue }
+            if !is_match(me, copied, wanted) { continue }
             copied.score = 1000 - age
             out.items.push(move copied)
         }
@@ -238,6 +237,12 @@ priv fn remember(mut me: cast.Memory) needs { cast.Mac, std.sys.Fs, std.sys.Env,
         }
     }
     add_text(mut me, text)
+}
+
+/// Whether `item` has `wanted` in it, which is in small letters. Of files, that is in the paths, and of pictures in what they say.
+pub fn is_match(me: cast.Memory, item: cast.Item, wanted: str) -> bool needs { std.sys.Env } {
+    let text = if is_picture(item.id) { "${item.title}\n${text_in(me, item.id) ?? ""}" } else { item.id.clone() }
+    text.lower().contains(wanted)
 }
 
 /// Whether the user does not want `text` in the history, because it has a key in it. Also if nobody knows what they want.

@@ -43,7 +43,7 @@ test "an item is deleted with its picture, but not a pinned one" {
         let id = me.items[0].id.clone()
         let actions: Vec<cast.Action> = []
         cast.Plugin.actions(mut me, id, mut actions)
-        assert actions.len() == 2
+        assert actions.len() == 2 && actions.all({ a => a.for_all })
         let done = cast.Reply {}
         cast.Plugin.act(mut me, id, FORGET, mut done)
         assert files() == 0 && me.items.len() == 1 && done.then == .Search
