@@ -16,6 +16,11 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
+# The folder of the runner on our Mac has a space in its path, and GitHub does not quote it.
+defaults:
+  run:
+    shell: bash -e "{0}"
+
 jobs:
   check:
     # On our own Mac, which starts at once. A pull request from a fork is code of someone else, so it gets a Mac of GitHub. As it can
