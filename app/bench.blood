@@ -1,0 +1,195 @@
+namespace oxyglobin
+
+/// Measures the core and the plugins without a window on the screen, for `scripts/bench.sh`, which also says what may be touched.
+/// The first argument is the folder with the libraries of the plugins. `$HOME` has to be an empty folder: it is filled with
+/// apps and copied texts that nobody has. Writes a line for each number: its name and nanoseconds, with a space between them.
+@c_fn("oxyglobin_bench")
+pub fn bench() -> u8 {
+    provide { std.Unsafe } {
+        provide { Cocoa, cast.Mac, Swap, Dl, Call, std.sys.Host } {
+            measure() catch {
+                WrongAnswer { what } => {
+                    std.sys.Stdio.eprintln("bench: $what")
+                    return 1
+                }
+                std.sys.IoError { .. } => {
+                    std.sys.Stdio.eprintln("bench: could not write")
+                    return 1
+                }
+            }
+        }
+    }
+    0
+}
+
+extern service Swap {
+    fn class_of(object: cast.Id) -> cast.Id = "object_getClass";
+    fn replace(class: cast.Id, name: u64, code: u64, types: std.ffi.CStr) -> u64 = "class_replaceMethod";
+    @objc("pasteboardWithName:") fn board_named(cls: cast.Id, name: cast.Id) -> cast.Id;
+    @c_symbol("oxyglobin_own_board") fn own_board_address() -> std.ffi.CFn<fn(cast.Id, u64) -> cast.Id>;
+}
+
+/// Stands in for the clipboard of the user, which nobody here may read. Nothing is ever put on it.
+@c_fn("oxyglobin_own_board")
+pub fn own_board(class: cast.Id, name: u64) -> cast.Id {
+    provide { std.Unsafe } { provide { Swap, cast.Mac } { Swap.board_named(class, cast.ns("dev.layernine.oxyglobin.bench")) } }
+}
+
+/// Without this check, a call that does nothing would look very fast.
+priv struct WrongAnswer { what: str }
+
+priv fn expect(is_right: bool, what: str) fails { WrongAnswer } { if !is_right { fail WrongAnswer { what: what.clone() } } }
+
+/// What is typed, letter by letter, and what has to be in the first row at the end.
+priv struct Word { text: str, first: str }
+
+priv fn words() -> Vec<Word> {
+    [
+        Word { text: "slack", first: "Slack" }
+        Word { text: "tool 17", first: "Tool 17" }
+        Word { text: "lock scr", first: "Lock Screen" }
+        Word { text: "12*(3+4)", first: "84" }
+        Word { text: "clip", first: "Clipboard History" }
+        Word { text: "example.com", first: "Open example.com" }
+        Word { text: "how tall is it", first: "Search Google for “how tall is it”" }
+    ]
+}
+
+priv const TOOLS: u64 = 200
+priv const HISTORY: u64 = 1000
+
+priv fn measure() needs { Everything, Swap, std.sys.Env, std.sys.Stdio } fails { WrongAnswer, std.sys.IoError } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    for i in 0..TOOLS { std.sys.Fs.make_dir_all("$home/Applications/Tool $i.app")? }
+    for name in ["Slack", "Safari", "Notes", "Calendar", "System Information"] { std.sys.Fs.make_dir_all("$home/Applications/$name.app")? }
+    write_history("$home/Library/Application Support/Oxyglobin/clipboard")?
+
+    let pool = Cocoa.pool_push()
+    let before = Swap.replace(Swap.class_of(cast.Mac.ns_pasteboard()), Cocoa.sel(c"generalPasteboard"), Swap.own_board_address().raw(), c"@@:")
+    expect(before != 0, "the clipboard of the user is still in reach")?
+    let a = unseen_app()
+    let folder = std.os.args()[0].clone()
+    for name in ["apps", "calc", "clipboard", "look", "manage", "snippets", "system", "web"] {
+        let known = cast.packed(cast.Known { pins: .Some([]), settings: .Some([]) })
+        let build = Build { name: name.clone(), origin: .BuiltIn, stamp: "", library: "$folder/$name.dylib", folder: "" }
+        let loaded = Plugin.load(build, known)
+        let .Some(plugin) = move loaded else { fail WrongAnswer { what: "the plugin $name does not load" } }
+        a.plugins.push(move plugin)
+    }
+    for i in 0..TOOLS { a.usage.pick("apps/$home/Applications/Tool $i.app", cast.seconds() - i.to_i64() * 9000) }
+
+    // A key: from the search field to the rows, with all plugins, and the core that ranks what they find.
+    let keys: Vec<u64> = []
+    for round in 0..120 {
+        let spent: u64 = 0
+        let count: u64 = 0
+        for word in words() {
+            for end in 1..=word.text.len() {
+                spent += type_in(mut a, word.text[..end].clone())
+                count += 1
+            }
+            if round == 0 { expect(a.list.rows.len() > 0 && a.list.rows[0].item.title == word.first, "“${word.text}” does not find “${word.first}”")? }
+        }
+        keys.push(spent / count)
+    }
+    report("key", keys)?
+
+    let opened: Vec<u64> = []
+    let searched: Vec<u64> = []
+    for _ in 0..25 {
+        opened.push(type_in(mut a, "cb "))
+        expect(a.list.rows.len() == HISTORY, "the clipboard history has ${a.list.rows.len()} items")?
+        searched.push(type_in(mut a, "cb needle"))
+        expect(a.list.rows.len() == HISTORY / 100, "${a.list.rows.len()} copied texts have the needle")?
+    }
+    report("clipboard_open", opened)?
+    report("clipboard_search", searched)?
+
+    // Deleting an item writes all the others down.
+    let saved: Vec<u64> = []
+    let file = "$home/Library/Application Support/Oxyglobin/clipboard/history.json"
+    for i in 0..25 {
+        let id = copied_text(i * 10 + 1)
+        let act = cast.packed(cast.Act { id: id.clone(), action: "forget" })
+        for p in mut a.plugins {
+            if p.name != "clipboard" { continue }
+            let start = std.perf.now_ns()
+            let reply = p.ask(cast.ACT, act)
+            saved.push(std.perf.now_ns() - start)
+            expect(reply.is_some(), "the clipboard plugin crashed")?
+        }
+        let written = std.sys.Fs.read_text(file) ?? ""
+        expect(written.len() > 3_900_000 && !written.contains(id), "the clipboard history was not saved")?
+    }
+    report("clipboard_save", saved)?
+    Cocoa.pool_pop(pool)
+}
+
+/// Types `text` in the search field, and gives the nanoseconds until the rows are there. Drawing them comes later.
+priv fn type_in(mut a: App, text: str) -> u64 needs { Everything } {
+    let pool = Cocoa.pool_push()
+    a.panel.set_query(text)
+    let start = std.perf.now_ns()
+    let _ = a.handle(.Typed)
+    let spent = std.perf.now_ns() - start
+    Cocoa.pool_pop(pool)
+    spent
+}
+
+/// The median, which a few slow ones do not change.
+priv fn report(name: str, move times: Vec<u64>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    times.sort()
+    std.sys.Stdio.write_out("$name ${times[times.len() / 2]}\n")?
+}
+
+/// Every tenth text is long, so that all of them together are 4 MB. One in a hundred has a needle, at its end.
+priv fn copied_text(i: u64) -> str {
+    let text = "Copied text $i "
+    let size: u64 = if i % 10 == 0 { 35_500 } else { 500 }
+    while text.len() < size { text.push("with Words of all kinds, ") }
+    if i % 100 == 50 { text.push("needle") }
+    text
+}
+
+@derive(std.Json)
+priv struct Copied { id: str, title: str, copied: i64 }
+
+/// As the clipboard plugin writes it.
+priv fn write_history(folder: str) needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let all: Vec<Copied> = []
+    for i in 0..HISTORY { all.push(Copied { id: copied_text(i), title: "Copied text $i", copied: cast.seconds() - (HISTORY - i).to_i64() * 60 }) }
+    std.sys.Fs.make_dir_all(folder)?
+    std.sys.write_text("$folder/history.json", std.json.encode(all))?
+}
+
+/// An app whose window never shows, with a real search field. It has no shortcuts and no timer, and saves nothing.
+priv fn unseen_app() -> App needs { Cocoa, cast.Mac } {
+    let none = cast.Id.from_address(0)
+    let _ = Cocoa.shared_application(Cocoa.ns_application()) // There are no windows without it.
+    let view = Cocoa.ns_view()
+    let panel = Panel {
+        window: floating_panel(Cocoa.ns_panel()),
+        box: make(view),
+        frame: make(view),
+        field: make(Cocoa.ns_text_field()),
+        list: make(view),
+        menu: make(view),
+        overlay_class: view,
+        theme: cast.Theme {},
+    }
+    App {
+        delegate: none,
+        panel,
+        toast: Toast { window: none, label: none },
+        builder: Builder { config: "/none", cache: "/none" },
+        built_in: "/none",
+        built_in_files: "/none",
+        installed: "/none",
+        usage_file: "/none/usage",
+        choices_file: "/none/settings.json",
+        common_modes: none,
+        tile_class: none,
+        popup_class: none,
+        panel_class: none,
+    }
+}

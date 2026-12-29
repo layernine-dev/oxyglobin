@@ -262,4 +262,5 @@ settings, so run one at a time. Your own build does not update itself. [`RELEASI
 | `examples/` | More plugins to learn from. Only their source is in the app |
 | `agents/` | What AI agents get. `build.sh` adds the source of all plugins, and Blood's own skill |
 
-`blood test` runs the tests, and `blood check` and `blood lint` the rest.
+`blood test` runs the tests, and `blood check` and `blood lint` the rest. `scripts/bench.sh` measures how fast and how large it all is, and
+fails over the limits in `scripts/bench.json`.
