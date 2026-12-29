@@ -367,6 +367,11 @@ pub extern service Cocoa {
     fn event_field(event: cast.Id, field: u32) -> i64 = "CGEventGetIntegerValueField";
     fn process_id() -> i32 = "getpid";
 
+    // Folders that are watched
+    fn new_watch(allocator: u64, callback: u64, context: u64, paths: cast.Id, since: u64, latency: f64, flags: u32) -> u64 = "FSEventStreamCreate";
+    fn set_watch_queue(stream: u64, queue: u64) = "FSEventStreamSetDispatchQueue";
+    fn start_watch(stream: u64) -> bool = "FSEventStreamStart";
+
     // Global hotkeys
     fn event_target() -> u64 = "GetEventDispatcherTarget";
     fn on_carbon_event(target: u64, handler: u64, count: u64, @ptr types: [EventType], context: cast.Id, installed: u64) -> i32 = "InstallEventHandler";

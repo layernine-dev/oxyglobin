@@ -32,6 +32,7 @@ pub extern service Callbacks {
     @c_symbol("oxyglobin_draw_popup") fn draw_popup() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
     @c_symbol("oxyglobin_bar_clicked") fn bar_clicked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
     @c_symbol("oxyglobin_menu_picked") fn menu_picked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
+    @c_symbol("oxyglobin_files_changed") fn files_changed() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64, u64) -> ()>;
     @c_symbol("oxyglobin_pop_up") fn pop_up() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
 }
 
@@ -85,6 +86,7 @@ priv fn start() needs { Cocoa, cast.Mac, Callbacks, Dl, std.Unsafe, std.sys.Env,
         choices_file: "$home/.config/oxyglobin/settings.json",
         tap_callback: Callbacks.tapped().raw(),
         common_modes: common_modes(),
+        watch_callback: Callbacks.files_changed().raw(),
         tile_class: classes.tile,
         popup_class: classes.popup,
         panel_class: classes.panel,
@@ -408,6 +410,12 @@ pub fn on_bar_clicked(this: cast.Id, command: u64, button: cast.Id) {
 @c_fn("oxyglobin_menu_picked")
 pub fn on_menu_picked(this: cast.Id, command: u64, row: cast.Id) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.MenuPicked(row)) } }
+}
+
+/// macOS says that something changed in the folders of the plugins.
+@c_fn("oxyglobin_files_changed")
+pub fn on_files_changed(stream: u64, info: u64, count: u64, paths: u64, flags: u64, ids: u64) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.FilesChanged) } }
 }
 
 /// The app is not lent out here, so it does its work while the menu is open.

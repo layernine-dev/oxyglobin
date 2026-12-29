@@ -1,0 +1,52 @@
+namespace oxyglobin
+
+extern service Bell {
+    @c_symbol("oxyglobin_bell") fn address() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64, u64) -> ()>;
+    fn run_loop(mode: cast.Id, seconds: f64, once: bool) -> i32 = "CFRunLoopRunInMode";
+    fn stop_loop(run_loop: cast.Id) = "CFRunLoopStop";
+}
+
+/// Ends `run_loop` early.
+@c_fn("oxyglobin_bell")
+pub fn stop_waiting(stream: u64, info: u64, count: u64, paths: u64, flags: u64, ids: u64) {
+    provide { std.Unsafe } { provide { Cocoa, Bell } { Bell.stop_loop(Cocoa.current_loop()) } }
+}
+
+test "macOS tells about a saved file, also behind a link" {
+    provide { std.Unsafe } {
+        provide { std.sys.Host, Cocoa, cast.Mac, Dl, Bell } {
+            let t = std.r#test.TempDir.with_prefix("oxyglobin")?
+            defer std.r#test.TempDir.close_quiet(move t)
+            std.sys.Fs.make_dir_all("${t.path()}/real/one")?
+            std.sys.Fs.symlink("${t.path()}/real", "${t.path()}/link")?
+            let pool = Cocoa.pool_push()
+            assert watch(["${t.path()}/link"], Bell.address().raw())
+            // The folder that was just made may still be news.
+            while Bell.run_loop(cast.ns("kCFRunLoopDefaultMode"), 1.0, false) == 2 {}
+            std.sys.write_text("${t.path()}/real/one/one.blood", "x")?
+            assert Bell.run_loop(cast.ns("kCFRunLoopDefaultMode"), 5.0, false) == 2 // Stopped, not out of time.
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+test "the folders are looked at after news, and rarely without" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            let second: u64 = 1_000_000_000
+            assert a.is_look_due(second)
+            a.note_look(second)
+            assert a.is_look_due(second * 2) // Nobody tells.
+            a.is_watching = true
+            a.note_look(second)
+            assert !a.is_look_due(second * 20) && a.is_look_due(second * 31)
+            let _ = a.handle(.FilesChanged)
+            assert a.is_look_due(second * 2)
+            a.note_look(second * 2)
+            assert !a.is_look_due(second * 3)
+            Cocoa.pool_pop(pool)
+        }
+    }
+}

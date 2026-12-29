@@ -102,8 +102,15 @@ pub struct App {
     updater: Option<cast.Id> = .None
     /// The folder with what macOS needs to let us use the files that the user allowed.
     unlocked: str = ""
-    /// When to look at the source of the plugins again.
+    /// When to look after builds, held keys and the menu bar again.
     next_refresh: u64 = 0
+    /// The function that macOS calls when something changes in the folders of the plugins.
+    watch_callback: u64 = 0
+    is_watching: bool = false
+    /// Something did change there.
+    has_news: bool = false
+    /// When to look there anyway.
+    next_look: u64 = 0
 }
 
 @derive(Copy)
@@ -149,6 +156,8 @@ pub enum Event {
     /// The view of an item.
     DrawTile(cast.Id)
     DrawPopup
+    /// Something in the folders of the plugins.
+    FilesChanged
 }
 
 @derive(Copy, Eq)
@@ -213,6 +222,7 @@ pub fn App.handle(mut a: App, event: Event) -> bool needs { Everything } {
         .MenuPicked(row) => a.pick_in_bar_menu(row)
         .DrawTile(view) => a.draw_tile(view)
         .DrawPopup => a.draw_popup()
+        .FilesChanged => a.has_news = true // The next tick is soon.
     }
     true
 }
@@ -268,6 +278,9 @@ priv fn App.launch(mut a: App) needs { Everything } {
     a.load_choices()
     a.use_unlocked()
     a.connect() // The way in works even if no plugin loads.
+    let _ = std.sys.Fs.make_dir_all(a.installed) ?? {} // It cannot be watched before it is there.
+    a.is_watching = watch(["${a.builder.config}/plugins", a.installed.clone()], a.watch_callback)
+    a.note_look(std.sys.Clock.now())
     let _ = a.refresh()
     // Until something was run for the first time, this shows that it works. Later it would only be in the way after a login or an update.
     if !(std.sys.Fs.exists(a.usage_file) ?? false) { a.open() }
@@ -480,7 +493,12 @@ priv fn App.tick(mut a: App) needs { Everything } {
     a.next_refresh = now + 400_000_000
     let built = a.builder.finish()
     let waited = a.waiting.clone()
-    let is_changed = a.refresh()
+    let is_changed = false
+    // After a build, the next plugin may be waiting for its turn.
+    if a.is_look_due(now) || !(built is .Nothing) {
+        a.note_look(now)
+        is_changed = a.refresh()
+    }
     for name in a.waiting { if !waited.contains(name) { a.say("There is a new plugin, “$name”. Open Oxyglobin to allow it") } }
     if a.waiting != waited { is_changed = true }
     a.watch_keys()
