@@ -324,6 +324,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 **Open, run, copy** (`kit/mac.blood`): `cast.open(path_or_url)`, `cast.shell(command)`, `cast.copy(text)`, `cast.clipboard()`,
 `cast.copy_image(path)`, `cast.clipboard_image()`, `cast.clipboard_to_pass_on()` (also private text, never keep or show it), `cast.clean_link(text)` (without tracking parameters), `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving), `cast.copy_files(paths)`, `cast.clipboard_files()`, `cast.front_app()`, `cast.full_path("~/x")`.
 `cast.is_put_back()` is true while the clipboard only has back what it had before a `Placing`. `cast.write_private(path, bytes)` (`kit/files.blood`) saves a file that only the user can read.
+`cast.has_secret(text)` (`kit/secrets.blood`) finds API keys, tokens and private keys. Ask it before you save or send what the user copied or
+typed. It knows no passwords. Never show or log what it found.
 `shell` does not wait and gives no output. AppleScript works through it: `osascript -e …`.
 
 **The output of a quick command.** This waits, so use it in `run`, or in `search` only if it takes milliseconds:

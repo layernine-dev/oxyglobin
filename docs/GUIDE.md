@@ -86,6 +86,9 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 `~/Library/Application Support/Oxyglobin/clipboard`. Only you can read it, but it is not encrypted. "Until Oxyglobin Quits" keeps texts off
 the disk.
 
+API keys, access tokens and private keys that you copy stay on the clipboard, but do not get into the history. It knows them by how they
+start and how long they are, so not every secret, and no passwords. "Skip Copied Keys and Tokens" in the settings turns this off.
+
 Of files it keeps only where they are, so one that you delete or move cannot be pasted any more.
 
 To type and paste into other apps, Oxyglobin needs a permission. The first emoji, snippet or clipboard item you pick asks for it: turn on

@@ -86,3 +86,13 @@ test "copied files are listed by name, found by path and kept" {
         assert shown.text == "/tmp/work/a.pdf\n/tmp/work/folder/" && shown.details[0].value == "2"
     }
 }
+
+test "a copied key stays out of the history, unless the user wants it there" {
+    let key = "gh${"p_"}a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+    let me = cast.Memory {}
+    assert is_kept_out(me, key) && !is_kept_out(me, "hello")
+    me.settings.insert("secrets", "on")
+    assert is_kept_out(me, "TOKEN=$key")
+    me.settings.insert("secrets", "off")
+    assert !is_kept_out(me, key)
+}

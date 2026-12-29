@@ -37,6 +37,15 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
                         cast.DropdownItem { id: "on", title: "On, takes out what only tracks you", icon: "checkmark.circle" }
                     ],
                 }
+                cast.Setting {
+                    id: "secrets",
+                    title: "Skip Copied Keys and Tokens",
+                    icon: "key",
+                    choices: [
+                        cast.DropdownItem { id: "on", title: "On, they stay out of the history", icon: "checkmark.circle" }
+                        cast.DropdownItem { id: "off", title: "Off", icon: "circle" }
+                    ],
+                }
             ],
             hotkeys: [cast.Hotkey { keys: "alt+shift+v", id: OPEN.clone() }, cast.Hotkey { keys: "alt+shift+cmd+v", id: PLAIN.clone() }],
             every: 0.5,
@@ -173,6 +182,7 @@ priv fn remember(mut me: cast.Memory) needs { cast.Mac, std.sys.Fs, std.sys.Env,
         return
     }
     let text = cast.clipboard() ?? ""
+    if is_kept_out(me, text) { return }
     let clean = cast.clean_link(text)
     if clean != text && me.setting("links") == "on" && cast.clipboard_image().is_none() {
         cast.copy(clean)
@@ -189,6 +199,9 @@ priv fn remember(mut me: cast.Memory) needs { cast.Mac, std.sys.Fs, std.sys.Env,
     }
     add_text(mut me, text)
 }
+
+/// Whether the user does not want `text` in the history, because it has a key in it. Also if nobody knows what they want.
+pub fn is_kept_out(me: cast.Memory, text: str) -> bool { me.setting("secrets") != "off" && cast.has_secret(text) }
 
 pub fn add_text(mut me: cast.Memory, text: str) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
     if text.trim().is_empty() || text.len() > 100_000 { return }
