@@ -130,6 +130,12 @@ test "a text from a link asks nothing of the web before the user does" {
             assert a.panel.query() == "cb word"
             a.wanted.push(Wanted { plugin: "cb", fetch: cast.Fetch { id: "word", url: "https://example.com" } })
             assert a.is_held() && a.fetch_at == 0
+            let fetches = std.mem.take(mut a.wanted)
+            assert !a.is_held()
+            a.sought.push(Sought { plugin: "cb", job: cast.Job { id: "word", path: "/x" } })
+            assert a.is_held() // A program could send the text too.
+            a.sought = []
+            a.wanted = fetches
             a.link_until = 0
             let _ = a.handle(.Pressed(.Enter))
             assert !a.is_held() && a.wanted.len() == 1 // Now on its way.

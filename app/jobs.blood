@@ -13,7 +13,12 @@ pub struct Working {
     is_stopped: bool = false
     /// When it was seen to have ended. 0 is not yet.
     ended_at: u64 = 0
+    /// The plugin asked for it in `search`, so it is of no use once a later search does not.
+    is_from_search: bool = false
 }
+
+/// A job that a plugin asked for in its last `search`.
+pub struct Sought { plugin: str, job: cast.Job }
 
 /// One of the two things that a program writes.
 pub struct Stream {
@@ -143,15 +148,28 @@ priv fn Working.result(w: Working) -> cast.Finished needs { Cocoa } {
     }
 }
 
-pub fn App.start_job(mut a: App, plugin: str, job: cast.Job) needs { Everything } {
+pub fn App.start_job(mut a: App, plugin: str, job: cast.Job, is_from_search: bool) needs { Everything } {
     if a.jobs.any({ w => w.plugin == plugin && w.id == job.id }) { return }
     let started = start_job(plugin, job, a.delegate, std.sys.Clock.now())
     if move started is .Some(working) {
+        working.is_from_search = is_from_search
         a.jobs.push(move working)
         a.wake(std.num.clamp(job.seconds, 0.1, 3600.0))
     } else {
         a.tell_finished(plugin, job.id, cast.Finished { ending: .Missing })
     }
+}
+
+/// Whether nobody waits for it any more, now that the last search asked for `sought`.
+pub fn Working.is_unwanted(w: Working, sought: Vec<Sought>) -> bool {
+    w.is_from_search && !sought.any({ s => s.plugin == w.plugin && s.job.id == w.id })
+}
+
+/// Stops what earlier searches asked for and the last one did not. True if something is still to be started.
+pub fn App.sort_out_jobs(mut a: App) -> bool needs { Cocoa, cast.Mac } {
+    let sought = a.sought.clone()
+    a.stop_jobs({ w => w.is_unwanted(sought) })
+    a.sought.any { s => !a.jobs.any({ w => w.plugin == s.plugin && w.id == s.job.id }) }
 }
 
 /// Without a word to the plugin.
@@ -197,4 +215,5 @@ pub fn App.check_jobs(mut a: App, now: u64) needs { Everything } {
 priv fn App.tell_finished(mut a: App, plugin: str, id: str, move got: cast.Finished) needs { Everything } {
     if !a.plugins.any({ p => p.name == plugin }) { return }
     a.obey_unasked(plugin, a.ask(plugin, cast.FINISHED, cast.packed(cast.Ended { id: id.clone(), got })))
+    a.layout() // It may no longer be loading.
 }

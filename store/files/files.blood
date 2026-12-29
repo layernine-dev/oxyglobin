@@ -1,0 +1,156 @@
+namespace files
+
+/// Whether a file is really here. One that is only in iCloud would be downloaded as soon as something reads it, and the panel would wait.
+pub service Disk { fn is_here(path: str) -> bool; }
+
+pub extern service Status { fn lstat(@ptr path: [u8], @ptr mut out: [u8]) -> i32 = "lstat"; }
+
+pub layer LiveDisk: Disk needs { Status } {
+    fn is_here(path: str) -> bool {
+        let name = std.bytes.of_str(path)
+        name.push(0)
+        let status: Vec<u8> = Vec.zeroed_u8(256) // `struct stat` has 144 bytes.
+        if Status.lstat(name, mut status) != 0 { return false }
+        status[119] & 0x40 == 0 // SF_DATALESS, 0x40000000 in `st_flags`, which is at 116.
+    }
+}
+
+/// Finds files by name, only behind its own keyword. Spotlight does the work, so nothing is stored and nothing runs in the background.
+layer Files: cast.Plugin needs { Disk, std.sys.Fs, std.sys.Env, std.sys.Clock, cast.Mac } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "File Search",
+            about: "Finds files by name",
+            commands: [cast.Item { id: OPEN.clone(), title: "Search Files", subtitle: "fi", icon: "doc.text.magnifyingglass", inside: LIST.clone() }],
+            keyword: "fi",
+            settings: [
+                cast.Setting {
+                    id: "where",
+                    title: "Where to Look",
+                    icon: "folder",
+                    choices: [cast.DropdownItem { id: "home", title: "Home Folder" }, cast.DropdownItem { id: EVERYWHERE.clone(), title: "Everywhere, with Library" }],
+                },
+            ],
+        }
+    }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        if !query.starts_with(LIST) { return }
+        let words = query[LIST.len()..].trim().clone()
+        let place = me.setting("where")
+        let id = "$place $words"
+        let now = cast.seconds()
+        me.vars.insert(WANTED.clone(), id.clone())
+        let is_answer = (me.vars.lookup(SHOWN) ?? "") == id
+        let age = now - (std.num.parse_i64(me.vars.lookup(SHOWN_AT) ?? "") ?? 0)
+        if !is_answer || age > FRESH { out.jobs.push(job(id, words, place == EVERYWHERE)) }
+        // Until the answer is there, what was found before still helps, if it fits.
+        if is_answer || !words.is_empty() { out.items = rows(me.kept<Vec<Found>>(FOUND) ?? [], words, is_answer, now) }
+        if is_answer && out.items.is_empty() {
+            let title: str = if me.vars.contains(FAILED) { "Spotlight did not answer" } else if words.is_empty() { "Type a part of a file name" } else { "No files found" }
+            out.items.push(cast.Item { id: "none", title, icon: "doc.text.magnifyingglass" })
+        }
+    }
+
+    fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) {
+        if (me.vars.lookup(WANTED) ?? "") != id { return }
+        me.keep(FOUND, found_in(got.output))
+        me.vars.insert(SHOWN.clone(), id.clone())
+        me.vars.insert(SHOWN_AT.clone(), "${cast.seconds()}")
+        if got.is_ok() { let _ = me.vars.remove(FAILED) } else { me.vars.insert(FAILED.clone(), "") }
+        out.then = .Search
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if !is_file(id) {
+            if id == OPEN { out.query = .Some(LIST.clone()) } else { out.then = .Stay }
+        } else if !cast.open(id) {
+            out.toast = "Could not open ${name_of(id)}"
+        }
+    }
+
+    fn preview(mut me: cast.Memory, id: str, mut out: cast.Preview) {
+        out.details.push(cast.Detail { label: "Where", value: folder_of(id, std.sys.Env.var("HOME") ?? "") })
+        let stat = std.sys.Fs.stat(id) ?? {
+            out.text = "It is no longer there"
+            return
+        }
+        let is_plain = stat.kind == .File
+        if is_plain { out.details.push(cast.Detail { label: "Size", value: cast.file_size(stat.len) }) }
+        out.details.push(cast.Detail { label: "Changed", value: cast.ago(cast.seconds() - stat.modified.ns / 1_000_000_000) })
+        if !is_plain { return }
+        if !Disk.is_here(id) {
+            out.text = "Not downloaded yet"
+        } else if is_picture(id) {
+            out.image = id.clone()
+        } else {
+            out.text = start_of(id)
+        }
+    }
+
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if !is_file(id) { return }
+        out.push(cast.Action { id: "show", title: "Show in Finder", icon: "folder" })
+        out.push(cast.Action { id: "paste", title: "Paste into the App in Front", icon: "doc.on.clipboard" })
+        out.push(cast.Action { id: "file", title: "Copy File", icon: "doc.on.doc" })
+        out.push(cast.Action { id: "path", title: "Copy Path", icon: "text.quote" })
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
+        match action {
+            "paste" => out.place = .Some(cast.Placing { content: .File(id.clone()) })
+            "file" => out.toast = if cast.copy_file(id) { "Copied" } else { "The file is no longer there" }
+            "path" => {
+                cast.copy(id)
+                out.toast = "Copied"
+            }
+            _ => if !cast.shell("open -R ${cast.quote(id)}") { out.toast = "Could not show the file" }
+        }
+    }
+}
+
+priv const LIST: str = "fi "
+/// The command. The `id` of a file is its path.
+priv const OPEN: str = "open"
+priv const EVERYWHERE: str = "everywhere"
+
+// In `me`
+
+/// The job that the last search wants.
+priv const WANTED: str = "wanted"
+/// The one that `FOUND` is from, and when it was done.
+priv const SHOWN: str = "shown"
+priv const SHOWN_AT: str = "shown at"
+priv const FOUND: str = "found"
+/// There if it did not get to its end.
+priv const FAILED: str = "failed"
+
+/// Seconds until the same words are looked up again.
+priv const FRESH: i64 = 10
+
+priv fn is_file(id: str) -> bool { id.starts_with("/") }
+
+/// The start of a text, or nothing if the file is something else.
+pub fn start_of(path: str) -> str needs { std.sys.Fs } {
+    let into = std.bytes.Bytes.new()
+    try {
+        let file = std.sys.Fs.open(path, .ReadNonBlock)?
+        let read = try std.sys.Fs.read_at(file, 0, 4000, mut into)
+        std.sys.Fs.close(move file)?
+        if read is .Err(_) { return "" }
+    } catch {
+        std.sys.IoError { .. } => return ""
+    }
+    let bytes = into.view_of()
+    if bytes.any({ b => b == 0 }) { return "" }
+    // The last letter may be cut.
+    let end = bytes.len()
+    if end == 4000 { while end > 0 && bytes[end - 1] >= 0x80 { end -= 1 } }
+    let text = std.bytes.to_str(bytes[..end]) ?? ""
+    if text.starts_with("%PDF") { "" } else { text }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Status } { provide { LiveDisk } { provide { Files } { cast.serve(state, op, input, mut out) } } }
+}

@@ -1,0 +1,121 @@
+namespace files
+
+/// A file that Spotlight found.
+@derive(Eq, bind.Pack)
+pub struct Found {
+    path: str
+    /// When it was opened or changed last, in seconds since 1970.
+    at: i64
+}
+
+/// Asks Spotlight, which has an index of all files anyway. A job, because a short word can take it a second.
+pub fn job(id: str, words: str, is_everywhere: bool) -> cast.Job {
+    cast.Job {
+        id: id.clone(),
+        path: "/bin/sh",
+        arguments: ["-c", SCRIPT.clone()],
+        variables: [
+            cast.Variable { name: "query", value: spotlight_query(words) }
+            cast.Variable { name: "keep", value: KEEP.clone() }
+            cast.Variable { name: "everywhere", value: if is_everywhere { "yes" } else { "" } }
+        ],
+    }
+}
+
+/// The newest come first, so what `head` cuts off is old.
+priv const SCRIPT: str = """
+set -- -attr kMDItemLastUsedDate -attr kMDItemFSContentChangeDate "$$query"
+[ -n "$$everywhere" ] || set -- -onlyin "$$HOME" "$$@"
+export LC_ALL=C
+/usr/bin/mdfind "$$@" | /usr/bin/awk "$$keep" | /usr/bin/sort -r | /usr/bin/head -n 2000
+"""
+
+/// For `awk`: makes `time, tab, path` of each line, and leaves out what nobody looks for. What is in iCloud Drive and other clouds is in
+/// `~/Library` too, so that stays.
+pub const KEEP: str = """
+{
+    at = match($$0, /   kMDItemLastUsedDate = [^=]*   kMDItemFSContentChangeDate = /)
+    if (!at) next
+    path = substr($$0, 1, at - 1)
+    if (path !~ "^/" || path ~ "/[.]" || path "/" ~ "/node_modules/") next
+    library = ENVIRON["HOME"] "/Library/"
+    if (!ENVIRON["everywhere"] && index(path "/", library) == 1) {
+        inside = substr(path, length(library) + 1)
+        if (inside !~ "^(Mobile Documents|CloudStorage)/[^/]+/.") next
+    }
+    used = substr($$0, at + 25, 19)
+    changed = substr($$0, at + RLENGTH, 19)
+    if (used !~ /^[0-9]/) used = ""
+    if (changed !~ /^[0-9]/) changed = ""
+    print (used > changed ? used : changed) "\\t" path
+}
+"""
+
+/// What Spotlight looks for: names with all of the words in them, or what was opened lately if there are none.
+pub fn spotlight_query(words: str) -> str {
+    let parts: Vec<str> = []
+    for word in words.split(" ") {
+        if word.is_empty() { continue }
+        let safe = word.replace("\\", "\\\\").replace("\"", "\\\"").replace("*", "\\*")
+        // Anywhere in the name takes too long for one or two letters, and finds almost everything.
+        parts.push(if std.text.grapheme_count(word) < 3 { "kMDItemFSName == \"$safe*\"cdw" } else { "kMDItemFSName == \"*$safe*\"cd" })
+    }
+    if parts.is_empty() { "kMDItemLastUsedDate >= $$time.now(-2592000)" } else { std.text.join(parts, " && ") }
+}
+
+/// Reads what the job wrote.
+pub fn found_in(output: str) -> Vec<Found> {
+    let all: Vec<Found> = []
+    for line in output.lines() {
+        let tab = line.find("\t") ?? continue
+        let time = line[..tab].clone().replace(" ", "T")
+        let at = std.time.parse_rfc3339("${time}Z") ?? std.time.Timestamp { ns: 0 }
+        all.push(Found { path: line[tab + 1..].clone(), at: at.ns / 1_000_000_000 })
+    }
+    all
+}
+
+pub fn name_of(path: str) -> str { path[(path.rfind("/") catch { std.NotFound { .. } => return path.clone() }) + 1..].clone() }
+
+/// The folder that a file is in, as people write it.
+pub fn folder_of(path: str, home: str) -> str {
+    let folder = path[..path.rfind("/") ?? 0].clone()
+    if folder.is_empty() { return "/" }
+    if !home.is_empty() && (folder == home || folder.starts_with("$home/")) { "~${folder[home.len()..]}" } else { folder }
+}
+
+/// Points for a name with all of the words in it. `.None` if one is missing.
+priv fn points(words: str, name: str) -> Option<i64> {
+    let stem = name[..name.rfind(".") ?? name.len()].clone()
+    let whole = std.num.max(cast.score(words, stem) ?? 0, cast.score(words, name) ?? 0)
+    let worst = std.i64.MAX
+    for word in words.split(" ") { if !word.is_empty() { worst = std.num.min(worst, cast.score(word, name) ?? return .None) } }
+    .Some(std.num.max(whole, worst))
+}
+
+/// More for what was used lately, but never so much that a part of a name beats the whole name.
+priv fn lately(at: i64, now: i64) -> i64 {
+    let days = (now - at) / 86_400
+    if days < 1 { 200 } else if days < 7 { 150 } else if days < 30 { 100 } else if days < 365 { 50 } else { 0 }
+}
+
+/// The best rows for the words, or the newest if there are none. If `is_answer`, Spotlight found these files for the same words. It
+/// takes `u` for `ü`, so they all count. If not, they are left over from the words before.
+pub fn rows(all: Vec<Found>, words: str, is_answer: bool, now: i64) -> Vec<cast.Item> {
+    let rows: Vec<cast.Item> = []
+    for i in 0..all.len() {
+        let name = name_of(all[i].path)
+        let score: i64 = if words.is_empty() { 1000 - i.to_i64() } else if points(words, name) is .Some(p) { p + lately(all[i].at, now) } else if is_answer { 200 + lately(all[i].at, now) } else { continue }
+        rows.push(cast.Item { id: all[i].path.clone(), title: name, icon: icon_of(all[i].path), preview: true, score })
+    }
+    rows.sort_by { x, y => y.score.cmp(x.score) }
+    rows[..std.num.min(rows.len(), 50)].to_vec()
+}
+
+/// The preview shows pictures. In the list, many large ones would hold up the panel, and those that are only in iCloud even more.
+priv fn icon_of(path: str) -> str { if is_picture(path) { "photo" } else { path.clone() } }
+
+pub fn is_picture(path: str) -> bool {
+    let name = path.lower()
+    [".png", ".jpg", ".jpeg", ".gif", ".heic", ".webp", ".tiff"].any({ e => name.ends_with(e) })
+}

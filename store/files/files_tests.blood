@@ -1,0 +1,121 @@
+namespace files
+
+layer SomeDisk: Disk { fn is_here(path: str) -> bool { !path.contains("cloud") } }
+
+priv fn searched(mut me: cast.Memory, query: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.search(mut me, query, mut out)
+    out
+}
+
+priv fn answered(mut me: cast.Memory, id: str, output: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply { then: .Stay }
+    cast.Plugin.finished(mut me, id, cast.Finished { ending: .Exit(0), output: output.clone() }, mut out)
+    out
+}
+
+priv fn seen(mut me: cast.Memory, id: str) -> cast.Preview needs { cast.Plugin } {
+    let out = cast.Preview {}
+    cast.Plugin.preview(mut me, id, mut out)
+    out
+}
+
+@tag("mac")
+test "files are found only behind the keyword, and not twice for the same words" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac, SomeDisk } {
+        provide { Files } {
+            let me = cast.Memory {}
+            for query in ["", "report", "fi"] {
+                let nothing = searched(mut me, query)
+                assert nothing.items.is_empty() && nothing.jobs.is_empty()
+            }
+            let first = searched(mut me, "fi rep")
+            assert first.items.is_empty() && first.jobs.len() == 1
+            assert answered(mut me, first.jobs[0].id, "2026-01-02 03:04:05\t/a/Report.pdf\n2026-01-01 00:00:00\t/a/Überreport").then == .Search
+            let second = searched(mut me, "fi rep")
+            assert second.jobs.is_empty() && second.items.len() == 2 && second.items[0].id == "/a/Report.pdf"
+            // The next letter filters what is there, until the answer to it comes.
+            let third = searched(mut me, "fi repo")
+            assert third.jobs.len() == 1 && third.items.len() == 2
+            assert searched(mut me, "fi zzz").items.is_empty()
+            assert answered(mut me, third.jobs[0].id, "").then == .Stay // Too late.
+            let last = searched(mut me, "fi zzz")
+            assert answered(mut me, last.jobs[0].id, "").then == .Search
+            assert searched(mut me, "fi zzz").items[0].id == "none"
+        }
+    }
+}
+
+test "the whole name comes first, then what was used lately" {
+    let now: i64 = 1_800_000_000
+    let year: i64 = 400 * 86_400
+    let all: Vec<Found> = [
+        Found { path: "/a/my old report about cars.txt", at: now - year }
+        Found { path: "/a/my new report about cars.txt", at: now - 60 }
+        Found { path: "/b/Report.pdf", at: now - year }
+    ]
+    let names: Vec<str> = [r.title.clone() for r in rows(all, "report", true, now)]
+    assert names == ["Report.pdf", "my new report about cars.txt", "my old report about cars.txt"]
+    assert rows(all, "cars new", true, now)[0].title.contains("new") && rows(all, "cars new", false, now).len() == 1
+    assert rows(all, "", true, now)[0].id == all[0].path // The order that they came in.
+    let many: Vec<Found> = [Found { path: "/a/report $i", at: 0 } for i in 0..200]
+    assert rows(many, "report", true, now).len() == 50
+}
+
+test "what Spotlight finds without the marks on the letters stays, but not what is left over" {
+    let all: Vec<Found> = [Found { path: "/a/Übung.txt", at: 0 }]
+    assert rows(all, "ubung", true, 0).len() == 1 && rows(all, "ubung", false, 0).is_empty()
+}
+
+test "words cannot break out of the question for Spotlight" {
+    assert spotlight_query("a\"b\\ *cd") == "kMDItemFSName == \"*a\\\"b\\\\*\"cd && kMDItemFSName == \"*\\*cd*\"cd"
+    assert spotlight_query("ab") == "kMDItemFSName == \"ab*\"cdw"
+    assert spotlight_query("  ").contains(">= $$time.now(")
+}
+
+/// What `awk` leaves of what Spotlight says.
+priv fn kept(input: str, everywhere: str) -> Vec<Found> needs { std.sys.Process } {
+    let command = std.sys.command("/usr/bin/env")
+    let words: Vec<str> = ["HOME=/h", "everywhere=$everywhere", "LC_ALL=C", "input=$input", "keep=$KEEP", "/bin/sh", "-c", "printf '%s\\n' \"$$input\" | /usr/bin/awk \"$$keep\""]
+    for word in words { std.sys.arg(mut command, word) }
+    let done = std.sys.Process.run_status(command) ?? return []
+    found_in(done.stdout)
+}
+
+test "hidden folders and the Library are left out, but not iCloud Drive" {
+    provide { std.sys.Host } {
+        let none = "   kMDItemLastUsedDate = (null)   kMDItemFSContentChangeDate = 2025-01-01 00:00:00 +0000"
+        let used = "   kMDItemLastUsedDate = 2026-02-03 04:05:06 +0000   kMDItemFSContentChangeDate = 2025-01-01 00:00:00 +0000"
+        let paths: Vec<str> = [
+            "/h/a = b.txt", "/h/.config/x", "/h/Library", "/h/Library/Mail/x", "/h/Library/Mobile Documents/com~apple~CloudDocs/c.txt",
+            "/h/p/node_modules/x/y.js", "second line of a name", "/h/Library/Mobile Documents/com~apple~CloudDocs",
+        ]
+        let input = std.text.join([if p.contains("c.txt") { "$p$used" } else { "$p$none" } for p in paths], "\n")
+        let mine = kept(input, "")
+        assert [f.path.clone() for f in mine] == ["/h/a = b.txt", "/h/Library/Mobile Documents/com~apple~CloudDocs/c.txt"]
+        assert mine[0].at == 1_735_689_600 && mine[1].at > mine[0].at
+        assert kept(input, "yes").any({ f => f.path == "/h/Library/Mail/x" }) && !kept(input, "yes").any({ f => f.path.contains("/.") })
+    }
+}
+
+@tag("mac")
+test "the preview reads no file that is only in iCloud" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac, SomeDisk } {
+        provide { Files } {
+            for (path, text) in [("/a/note.txt", "Hello"), ("/cloud/note.txt", "Hello"), ("/a/x.png", "Hello"), ("/a/tool", "a\0b")] {
+                std.sys.Fs.make_dir_all(folder_of(path, ""))?
+                std.sys.write_text(path, text)?
+            }
+            let me = cast.Memory {}
+            assert seen(mut me, "/a/note.txt").text == "Hello" && seen(mut me, "/a/note.txt").details[0].value == "/a"
+            assert seen(mut me, "/cloud/note.txt").text == "Not downloaded yet"
+            assert seen(mut me, "/a/x.png").image == "/a/x.png" && seen(mut me, "/a/tool").text.is_empty()
+            assert seen(mut me, "/a/gone").text.contains("no longer")
+        }
+    }
+}
+
+test "a folder in the home folder is written with ~" {
+    assert folder_of("/Users/me/a/b.txt", "/Users/me") == "~/a" && folder_of("/Users/me/b.txt", "/Users/me") == "~"
+    assert folder_of("/Users/meg/b.txt", "/Users/me") == "/Users/meg" && folder_of("/b", "") == "/"
+}

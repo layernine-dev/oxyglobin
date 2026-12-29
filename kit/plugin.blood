@@ -422,7 +422,8 @@ pub struct Reply {
     /// Closes the panel, if this is from `run`, `act`, `input` or `answered`, and puts something where the cursor is. If it is
     /// open at another time, nothing is placed.
     place: Option<Placing> = .None
-    /// Programs to run to their end. From all functions that can have `start`. `stop` stops these too.
+    /// Programs to run to their end. From all functions that can have `start`. `stop` stops these too. Also from `search`: then one
+    /// starts once the typing stops, and is stopped without a word when a later search does not ask for the same `id` again.
     jobs: Vec<Job> = []
     /// Opens the panel with a form. `answered` gets what the user says.
     ask: Option<Form> = .None

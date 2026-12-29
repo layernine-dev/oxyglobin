@@ -46,6 +46,8 @@ pub struct App {
     web: Web = Web {}
     /// What plugins want from the web since the last key, and when to get it.
     wanted: Vec<Wanted> = []
+    /// The jobs that the last search asked for, which start with it.
+    sought: Vec<Sought> = []
     fetch_at: u64 = 0
     /// When the next picture or icon has to move.
     frame_at: u64 = 0
@@ -479,6 +481,7 @@ priv fn App.tick(mut a: App) needs { Everything } {
     if a.fetch_at != 0 && now >= a.fetch_at {
         a.fetch_at = 0
         for w in std.mem.take(mut a.wanted) { a.fetch(w.plugin, w.fetch) }
+        for s in a.sought.clone() { a.start_job(s.plugin, s.job, true) }
         a.layout()
     }
     if a.frame_at != 0 && now >= a.frame_at {
@@ -549,10 +552,10 @@ priv fn App.fetch(mut a: App, plugin: str, f: cast.Fetch) needs { Everything } {
     if !a.web.start(a.delegate, f.url, .Answer { plugin: plugin.clone(), id: f.id.clone() }) { a.say("$plugin can only fetch https addresses") }
 }
 
-/// Whether the plugin whose keyword is typed waits for something from the web.
+/// Whether the plugin whose keyword is typed waits for something from the web, or for a job of its search.
 pub fn App.is_loading(a: App) -> bool needs { Cocoa, cast.Mac } {
     let owner = a.keyword_owner(a.panel.query())
-    !owner.is_empty() && (a.fetch_at != 0 || a.web.is_waiting(owner))
+    !owner.is_empty() && (a.fetch_at != 0 || a.web.is_waiting(owner) || a.jobs.any({ w => w.is_from_search && w.plugin == owner }))
 }
 
 priv fn App.downloaded(mut a: App, task: cast.Id, file: cast.Id) needs { Everything } {
@@ -602,6 +605,8 @@ pub fn App.hide(mut a: App) needs { Everything } {
     a.panel.forget_pictures() // They take a lot of memory.
     a.web.cancel_pictures()
     a.wanted = []
+    a.sought = []
+    let _ = a.sort_out_jobs()
     a.fetch_at = 0
     a.frame_at = 0
     a.leave_pages()
@@ -622,6 +627,7 @@ pub fn App.set_query(mut a: App, text: str) needs { Everything } {
 pub fn App.search(mut a: App) needs { Everything } {
     a.columns = 0
     a.wanted = []
+    a.sought = []
     a.fetch_at = 0
     let rows = a.page_rows()
     a.list.columns = a.columns
@@ -635,14 +641,15 @@ pub fn App.search(mut a: App) needs { Everything } {
     if is_search { a.list.fill(move rows, a.usage, cast.seconds()) } else { a.list.fill(move rows, Usage {}, 0) }
     a.preview_key = "" // It may be about something that has changed.
     if !is_search { a.list.has_pane = false }
-    if !a.wanted.is_empty() && !a.is_held() {
+    let has_jobs = a.sort_out_jobs()
+    if (has_jobs || !a.wanted.is_empty()) && !a.is_held() {
         a.fetch_at = std.sys.Clock.now() + TYPING
         a.wake(TYPING.to_f64() / 1_000_000_000.0)
     }
     a.layout()
 }
 
-/// How long after the last key plugins get what they want from the web, in nanoseconds.
+/// How long after the last key plugins get what they want from the web, and their jobs start, in nanoseconds.
 priv const TYPING: u64 = 250_000_000
 
 /// Shows the alias and the shortcut that a row has.
@@ -665,6 +672,7 @@ pub fn App.found_rows(mut a: App) -> Vec<Row> needs { Everything } {
         for f in one.reply.fetch {
             if !a.web.is_asked(one.plugin, f.id) { a.wanted.push(Wanted { plugin: one.plugin.clone(), fetch: f.clone() }) }
         }
+        for job in one.reply.jobs { a.sought.push(Sought { plugin: one.plugin.clone(), job: job.clone() }) }
     }
     let rows = rows_of(answers)
     let words = query.clone()
@@ -962,7 +970,7 @@ priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply, is_asked: bool) n
     if !reply.mark.is_empty() { a.mark(plugin, reply.mark) }
     for p in reply.start { a.start(plugin, p) }
     for line in reply.send { if program_at(a.programs, plugin, line.id) is .Some(at) { a.programs[at].write(line.text) } }
-    for job in reply.jobs { a.start_job(plugin, job) }
+    for job in reply.jobs { a.start_job(plugin, job, false) }
     match reply.overlay {
         .Keep => {}
         .Show { id, width, height } => a.show_overlay(plugin, id, width, height)

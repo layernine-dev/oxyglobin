@@ -83,6 +83,7 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 | Plugin | What it does |
 |---|---|
 | `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
+| `files` | `fi invoice 2026` finds files by name. See [File search](#file-search) |
 | `menubar` | Hides icons in the menu bar, and opens their menus from the panel. See [Menu bar icons](#menu-bar-icons) |
 
 ### Screen sharing
@@ -261,6 +262,18 @@ Any web page can open such a link too, and most browsers only ask once. So a lin
 - A text to search for is never run. If a plugin would look it up on the web, that waits until you press Enter or type.
 - For a moment after a link, Enter does nothing, in case you were typing in another app.
 - A link with a mistake in it does nothing, and Oxyglobin says so.
+
+### File search
+
+"File Search" is in "Get Plugins". `fi ` lists the files that you opened in the last 30 days, and typing searches all by name: whole names
+first, then what you used lately. The order of the words does not matter. One or two letters only find the starts of words. Files are never
+in the normal search.
+
+Enter opens one. `⌘K` has Show in Finder, Paste into the App in Front, Copy File and Copy Path.
+
+It asks the index of Spotlight, and keeps nothing itself. So it does not find what Spotlight leaves out, such as folders under System
+Settings > Spotlight > Search Privacy. It looks in your home folder with iCloud Drive, and skips hidden folders, `node_modules` and the rest of
+`~/Library`. "Where to Look" in its settings changes that to the whole Mac, with `~/Library`.
 
 ## Ask an AI for a plugin
 

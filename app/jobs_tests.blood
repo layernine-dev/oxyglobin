@@ -5,3 +5,16 @@ test "programs of the user are found before those of macOS" {
         == "/home/.local/bin:/opt/homebrew/bin:/usr/local/bin:/home/.local/share/mise/shims:/usr/bin:/bin"
     assert search_path("/home", "").ends_with(":/usr/bin:/bin:/usr/sbin:/sbin")
 }
+
+priv fn working(plugin: str, id: str, is_from_search: bool) -> Working {
+    let nothing = cast.Id.from_address(0)
+    let stream = Stream { pipe: nothing, handle: nothing }
+    Working { plugin: plugin.clone(), id: id.clone(), task: nothing, output: stream.clone(), errors: stream, until: 0, is_from_search }
+}
+
+test "a job of a search is wanted for as long as the search asks for it" {
+    let sought: Vec<Sought> = [Sought { plugin: "files", job: cast.Job { id: "find a", path: "/x" } }]
+    assert !working("files", "find a", true).is_unwanted(sought)
+    assert working("files", "find ab", true).is_unwanted(sought) && working("other", "find a", true).is_unwanted(sought)
+    assert !working("files", "run", false).is_unwanted(sought) // The user started it.
+}

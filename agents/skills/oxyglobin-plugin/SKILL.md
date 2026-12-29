@@ -232,6 +232,9 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
   runs a program to its end, and `finished` gets its output. Nothing waits for it. Give what the user typed as a variable or as an
   argument of its own, never as a part of a shell command.
 - It is stopped after `seconds`, 10 if you say nothing. `got.is_ok()` is false then, and `got.ending` says why. Tell the user.
+- From `search` too, for a list that a program finds: `mdfind`, `gh`, `brew`. Such a job starts when the user stops typing, and the app shows
+  "Loading…". Ask for it in each `search` until you have the answer, with an `id` that says what was asked. One that a later search does not ask for
+  is stopped. In `finished`, compare the `id` with what is wanted now, keep the answer in `me`, and set `out.then = .Search`. `files.blood` does this.
 - For more than half a second, show that it works: an overlay with `out.wheel(label, turned)` in `draw`, and `cast.wheel_width(label)` wide.
   `snippets.blood` does all of this.
 
@@ -330,6 +333,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`snippets.blood`](examples/snippets.blood) | What is typed in other apps, putting texts and files there, jobs with a wheel, and a form. `running.blood` has most of it, `matching.blood` finds the triggers, and `book.blood` reads TOML files |
 | [`emoji.blood`](examples/emoji.blood) | A long fixed list with a search of its own, in a grid, a dropdown, and typing into the app in front. The list is in `names.blood`: 90 KB, do not read all of it |
 | [`apps.blood`](examples/apps.blood) | Listing files, with their icons |
+| [`files.blood`](examples/files.blood) | A search that a program does, as a job of `search`, and pasting a file into the app in front. `finding.blood` has the ranking |
 | [`menubar.blood`](examples/menubar.blood) | Undoing its work in `stop`, a file that macOS protects, and a setting with a list of its own. `switches.blood` changes the settings of another program, and `menus.blood` reads and picks from the menus of other apps |
 | [`sketch.blood`](examples/sketch.blood) | A canvas that stands still, the mouse, and keeping a value between calls |
 | [`load.blood`](examples/load.blood) | A drawn item in the menu bar, and a chart below it with the mouse and scrolling |
