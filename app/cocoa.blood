@@ -84,6 +84,7 @@ pub extern service Cocoa {
     @objc("initWithContentRect:styleMask:backing:defer:") fn init_panel(panel: cast.Id, move rect: Rect, style: u64, backing: u64, lazy: bool) -> cast.Id;
     @objc("setLevel:") fn set_level(panel: cast.Id, level: i64);
     @objc("setCollectionBehavior:") fn set_collection_behavior(panel: cast.Id, behavior: u64);
+    @objc("setSharingType:") fn set_sharing(window: cast.Id, kind: u64);
     @objc("setOpaque:") fn set_opaque(panel: cast.Id, on: bool);
     @objc("setBackgroundColor:") fn set_background(panel: cast.Id, color: cast.Id);
     @objc("setHasShadow:") fn set_shadow(panel: cast.Id, on: bool);

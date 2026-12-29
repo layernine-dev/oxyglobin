@@ -409,18 +409,19 @@ priv fn App.setting_rows(a: App, only: str) -> Vec<Row> {
     let rows: Vec<Row> = []
     for p in a.plugins {
         if !only.is_empty() && p.name != only { continue }
-        for s in p.info.settings {
-            let title: str = if only.is_empty() { "${p.info.name}: ${s.title}" } else { s.title }
-            let row = action("$SETTING${p.name} ${s.id}", title, s.icon)
-            let current = a.current_choice(p.name, s)
-            for c in s.choices { if c.id == current { row.item.subtitle = c.title.clone() } }
-            rows.push(move row)
-        }
+        for s in p.info.settings { rows.push(a.setting_row(p.name, s, if only.is_empty() { "${p.info.name}: ${s.title}" } else { s.title })) }
     }
     rows
 }
 
-priv fn App.current_choice(a: App, plugin: str, s: cast.Setting) -> str {
+priv fn App.setting_row(a: App, plugin: str, s: cast.Setting, title: str) -> Row {
+    let row = action("$SETTING$plugin ${s.id}", title, s.icon)
+    let current = a.current_choice(plugin, s)
+    for c in s.choices { if c.id == current { row.item.subtitle = c.title.clone() } }
+    row
+}
+
+pub fn App.current_choice(a: App, plugin: str, s: cast.Setting) -> str {
     let wanted = ""
     for c in a.choices.chosen(plugin) { if c.setting == s.id { wanted = c.choice.clone() } }
     s.current(wanted)
@@ -428,6 +429,9 @@ priv fn App.current_choice(a: App, plugin: str, s: cast.Setting) -> str {
 
 /// The setting that a row with this `id` stands for.
 priv fn App.setting_of(a: App, id: str) -> Option<Changeable> {
+    for s in core_settings() {
+        if id == "$SETTING$CORE ${s.id}" { return .Some(Changeable { plugin: CORE.clone(), setting: s.clone(), current: a.current_choice(CORE, s) }) }
+    }
     for p in a.plugins {
         for s in p.info.settings {
             if id == "$SETTING${p.name} ${s.id}" { return .Some(Changeable { plugin: p.name.clone(), setting: s.clone(), current: a.current_choice(p.name, s) }) }
@@ -441,6 +445,7 @@ pub fn App.pick_setting(mut a: App, target: Changeable, choice: str) needs { Eve
     let title = ""
     for c in target.setting.choices { if c.id == choice { title = c.title.clone() } }
     a.choices.set_setting(target.plugin, target.setting.id, choice)
+    a.set_all_sharing()
     a.finish("${target.setting.title}: $title")
 }
 
@@ -457,9 +462,10 @@ priv fn App.changeable_rows(a: App) -> Vec<Row> {
     rows
 }
 
-/// Without a query only the way in and the plugins, because all of it at once is too much to read. Typing finds everything.
+/// Without a query only what the core has and the plugins, because all of it at once is too much to read. Typing finds everything.
 priv fn App.settings_rows(mut a: App, query: str) -> Vec<Row> needs { Everything } {
     let known: Vec<Row> = [toggle_row()]
+    for s in core_settings() { known.push(a.setting_row(CORE, s, s.title)) }
     for row in a.part_rows() { known.push(row.clone()) }
     if query.is_empty() { return known }
     for row in a.setting_rows("") { known.push(row.clone()) }
@@ -815,6 +821,7 @@ pub fn App.load_choices(mut a: App) needs { Everything } {
     a.is_choices_broken = loaded.is_none()
     a.choices = loaded ?? Choices {}
     if a.is_choices_broken { a.say("settings.json has a mistake in it, so your shortcuts and plugins are off") }
+    a.set_all_sharing()
 }
 
 pub fn App.save_choices(mut a: App) -> bool needs { Everything } {

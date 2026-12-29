@@ -299,6 +299,7 @@ pub fn App.open_popup(mut a: App, plugin: str, id: str, under: str, wanted_width
 priv fn App.new_popup(a: App) -> Popup needs { Cocoa, cast.Mac } {
     let window = floating_panel(a.panel_class)
     Cocoa.set_delegate(window, a.delegate)
+    a.set_sharing(window)
     let view = make(a.popup_class)
     add_tracking(view)
     let glass = set_glass(window, view, POPUP_RADIUS)

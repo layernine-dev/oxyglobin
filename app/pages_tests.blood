@@ -194,9 +194,9 @@ test "the settings start with the way in and the plugins, and typing finds the r
             let a = no_app()
             a.choices.off.push(SwitchedOff { plugin: "zz", title: "Zz" })
             a.show_settings()
-            assert [r.item.title.clone() for r in a.list.rows] == ["Open Oxyglobin", "cb", "em", "Zz"]
-            assert a.list.rows[1].item.subtitle == "On" && a.list.rows[3].item.subtitle == "Off"
-            a.change(a.list.rows[1].clone())
+            assert [r.item.title.clone() for r in a.list.rows] == ["Open Oxyglobin", "Hide in Screenshots and Screen Sharing", "cb", "em", "Zz"]
+            assert a.list.rows[2].item.subtitle == "On" && a.list.rows[4].item.subtitle == "Off"
+            a.change(a.list.rows[2].clone())
             assert a.page is .Part(_) && [r.item.title.clone() for r in a.list.rows] == ["Turn cb Off", "Open cb"]
             assert a.list.rows[1].item.subtitle == "No shortcut" && a.as_found(a.list.rows[1]).item.subtitle.is_empty()
             a.set_query("open")
@@ -206,7 +206,7 @@ test "the settings start with the way in and the plugins, and typing finds the r
             a.set_query("open em")
             assert a.list.rows.len() == 1 && a.list.rows[0].key() == "em/open"
             a.set_query("")
-            a.change(a.list.rows[3].clone())
+            a.change(a.list.rows[4].clone())
             assert [r.item.title.clone() for r in a.list.rows] == ["Turn Zz On"]
             Cocoa.pool_pop(pool)
         }

@@ -32,6 +32,7 @@ pub fn App.show_overlay(mut a: App, plugin: str, id: str, wanted_width: f64, wan
     if !is_there {
         let window = floating_panel(Cocoa.ns_panel())
         Cocoa.set_ignores_mouse(window, true)
+        a.set_sharing(window)
         let view = make(a.panel.overlay_class)
         let _ = set_glass(window, view, height / 2.0)
         cast.Mac.release(view) // The window has it now.

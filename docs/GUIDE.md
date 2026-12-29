@@ -79,6 +79,16 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 | `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
 | `menubar` | Hides icons in the menu bar, and opens their menus from the panel. See [Menu bar icons](#menu-bar-icons) |
 
+### Screen sharing
+
+"Hide in Screenshots and Screen Sharing" in Settings asks macOS to leave out the panel, its messages, and what plugins show at the bottom of the
+screen or below the menu bar. It is off at first. You still see all of it yourself.
+
+Do not rely on it for secrets. It is a request, and macOS does not promise that apps follow it: people report that newer ways of recording, on
+macOS 15.4 and later, still show such windows. On macOS 27.3 it worked in our test with screenshots and with the way of recording that Apple gives
+to apps, but not every app was tried. So try it once with the app that you share with. It never covers the items in the menu bar, windows
+that a plugin makes itself, text that is already in another app, or a camera.
+
 ### Which plugins may run
 
 A plugin runs inside Oxyglobin, with its permissions, so it could read what you type. Two checks are made before one is loaded:
@@ -286,7 +296,7 @@ open "dist/Oxyglobin Dev.app"
 ```
 
 That makes "Oxyglobin Dev", which macOS takes for another app than Oxyglobin: each keeps its own permissions. They share your plugins and
-settings, so run one at a time. Your own build does not update itself. [`RELEASING.md`](RELEASING.md) has the steps for a release.
+settings, so run one at a time. Its links start with `oxyglobin-dev://`. Your own build does not update itself. [`RELEASING.md`](RELEASING.md) has the steps for a release.
 
 ## Layout
 

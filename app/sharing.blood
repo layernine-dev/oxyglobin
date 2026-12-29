@@ -1,0 +1,34 @@
+namespace oxyglobin
+
+priv const HIDE: str = "hide from sharing"
+
+/// What the user can change about the core. Plugins have `Info.settings`.
+pub fn core_settings() -> Vec<cast.Setting> {
+    [
+        cast.Setting {
+            id: HIDE.clone(),
+            title: "Hide in Screenshots and Screen Sharing",
+            icon: "eye.slash",
+            choices: [
+                cast.DropdownItem { id: "no", title: "No", icon: "eye" }
+                cast.DropdownItem { id: "yes", title: "Yes, Where macOS Allows It", icon: "eye.slash" }
+            ],
+        }
+    ]
+}
+
+/// Also hidden while nobody knows what the user chose.
+pub fn App.is_private(a: App) -> bool { a.is_choices_broken || a.current_choice(CORE, core_settings()[0]) == "yes" }
+
+/// Asks macOS to leave a window out of pictures of the screen, or not to.
+pub fn App.set_sharing(a: App, window: cast.Id) needs { Cocoa } {
+    Cocoa.set_sharing(window, if a.is_private() { 0 } else { 1 }) // None, and read only, which is normal.
+}
+
+/// The same for every window that is there. New ones ask for themselves.
+pub fn App.set_all_sharing(a: App) needs { Cocoa } {
+    a.set_sharing(a.panel.window)
+    a.set_sharing(a.toast.window)
+    for o in a.overlays { a.set_sharing(o.window) }
+    if a.popup is .Some(p) { a.set_sharing(p.window) }
+}
