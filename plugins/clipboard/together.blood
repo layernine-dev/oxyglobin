@@ -1,0 +1,89 @@
+namespace clipboard
+
+/// Puts the item `id` on the clipboard, and pastes it.
+pub fn paste_one(id: str, mut out: cast.Reply) needs { cast.Mac, std.sys.Env } {
+    if is_picture(id) {
+        if cast.copy_image(id) { out.paste = true } else { out.toast = "This picture is gone" }
+    } else if files_of(id) is .Some(paths) {
+        paste_files(paths, mut out)
+    } else {
+        cast.copy(id)
+        out.paste = true
+    }
+}
+
+priv fn paste_files(paths: Vec<str>, mut out: cast.Reply) needs { cast.Mac } {
+    if cast.copy_files(paths) { out.paste = true } else { out.toast = if paths.len() == 1 { "This file is gone" } else { "One of these files is gone" } }
+}
+
+/// Pastes all of them at once: texts as one text, and pictures and files as files. The clipboard cannot hold both, so if there are
+/// texts and others, it pastes the first and has the rest wait for `paste_next`.
+pub fn paste_all(mut me: cast.Memory, ids: Vec<str>, mut out: cast.Reply) needs { cast.Mac, std.sys.Env } {
+    let texts: u64 = 0
+    for id in ids { if is_text(id) { texts += 1 } }
+    if texts == ids.len() {
+        cast.copy(joined(ids, separator(me.setting("between"))))
+        out.paste = true
+    } else if texts == 0 && ids.len() > 1 {
+        paste_files(paths_of(ids), mut out)
+        // The history has these pictures already, and not as files of its own folder.
+        if out.paste && ids.any({ id => is_picture(id) }) { me.vars.insert("count", "${cast.clipboard_count()}") }
+    } else {
+        wait_for(mut me, ids[1..].to_vec())
+        paste_one(ids[0], mut out)
+        if out.paste && ids.len() > 1 { out.toast = waiting_text(ids.len() - 1) }
+    }
+}
+
+priv fn is_text(id: str) -> bool needs { std.sys.Env } { !is_picture(id) && files_of(id).is_none() }
+
+/// The files of all that are pictures or files, each once.
+pub fn paths_of(ids: Vec<str>) -> Vec<str> {
+    let all: Vec<str> = []
+    for id in ids { for path in files_of(id) ?? [id.clone()] { if !all.contains(path) { all.push(path.clone()) } } }
+    all
+}
+
+/// What the user chose to have between texts. A new line, if nobody knows.
+pub fn separator(choice: str) -> str {
+    match choice {
+        "empty line" => "\n\n"
+        "space" => " "
+        "comma" => ", "
+        "tab" => "\t"
+        "nothing" => ""
+        _ => "\n"
+    }
+}
+
+/// `texts` as one. Whole lines are often copied with the new line at their end, which `between` replaces.
+pub fn joined(texts: Vec<str>, between: str) -> str {
+    let out = ""
+    for i in 0..texts.len() {
+        let is_last = i + 1 == texts.len()
+        let is_cut = !is_last && !between.is_empty() && texts[i].ends_with("\n")
+        out.push(if is_cut { texts[i][..texts[i].len() - 1] } else { texts[i] })
+        if !is_last { out.push(between) }
+    }
+    out
+}
+
+/// Has these wait for `paste_next`, in place of those that wait now. Only in memory.
+pub fn wait_for(mut me: cast.Memory, ids: Vec<str>) { me.keep("waiting", ids) }
+
+pub fn waiting(me: cast.Memory) -> Vec<str> { me.kept<Vec<str>>("waiting") ?? [] }
+
+/// Pastes the first of those that wait.
+pub fn paste_next(mut me: cast.Memory, mut out: cast.Reply) needs { cast.Mac, std.sys.Env } {
+    let ids = waiting(me)
+    if ids.is_empty() {
+        out.toast = "No clip waits. Collect some with ⇧↩ in the history, and press ⌘K"
+        return
+    }
+    wait_for(mut me, ids[1..].to_vec())
+    paste_one(ids[0], mut out)
+    if out.paste { out.toast = if ids.len() == 1 { "That was the last one" } else { "${ids.len() - 1} left" } }
+}
+
+/// The command and not its keys, because the user can change those.
+pub fn waiting_text(count: u64) -> str { if count == 1 { "“Paste Next Clip” pastes the one that waits" } else { "“Paste Next Clip” pastes the $count that wait, one per press" } }

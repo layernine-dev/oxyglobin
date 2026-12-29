@@ -46,7 +46,7 @@ priv fn no_app() -> App needs { Cocoa, cast.Mac, Mute } {
             folder: "",
             entry: Mute.address().raw(),
             state: 0,
-            info: cast.Info { name: word.clone(), keyword: word.clone(), commands: [cast.Item { id: "open", title: "Open $word" }] },
+            info: cast.Info { name: word.clone(), keyword: word.clone(), commands: [cast.Item { id: "open", title: "Open $word" }], collects: word == "cb" },
             known: [],
         })
     }
@@ -223,6 +223,58 @@ test "after a short look elsewhere, typing goes on where it ended" {
             a.set_aside()
             let now = cast.seconds()
             assert a.is_going_on(now + GO_ON - 1) && !a.is_going_on(now + GO_ON)
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+/// A row that is always in the list of `cb`.
+priv fn pinned(id: str) -> Choice {
+    Choice { plugin: "cb", id: id.clone(), title: id.clone(), subtitle: "", icon: "", learn: false, alias: "", keys: .None, is_pinned: true, is_in_list: true }
+}
+
+priv fn collected(a: App) -> Vec<str> { [r.item.id.clone() for r in a.list.collected] }
+
+test "rows stay collected while the user searches the same list, and only there" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            for id in ["one", "two", "three"] { a.choices.items.push(pinned(id)) }
+            assert !a.collect_selected() // Not on the first page.
+            a.show_query("cb ")
+            assert [r.item.id.clone() for r in a.list.rows] == ["one", "two", "three"]
+            a.select("cb/two")
+            assert a.collect_selected() && a.selected_key() == "cb/three"
+            a.set_query("cb one")
+            assert a.collect_selected() && collected(a) == ["two", "one"]
+
+            // The actions are for both, and Esc comes back to them.
+            a.show_actions()
+            let titles: Vec<str> = [r.item.title.clone() for r in a.list.rows]
+            assert titles == ["Run 2 Collected", "Take Out of the Collected"]
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "search:cb one" && collected(a) == ["two", "one"]
+            a.set_aside()
+            assert a.list.collected.is_empty() && a.pick_up(cast.seconds()) && collected(a) == ["two", "one"]
+
+            // Nothing is found, but Enter still has something to do.
+            a.set_query("cb nothing")
+            assert a.list.rows.is_empty() && a.foot() is .Some(foot) && foot.note == "2 collected"
+            a.set_query("cb one")
+
+            a.pick_at(0) // A click lets go of it again.
+            assert collected(a) == ["two"]
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "search:cb one" && a.list.collected.is_empty()
+
+            let _ = a.collect_selected()
+            a.show_query("em ")
+            assert a.list.collected.is_empty() && !a.collect_selected()
+            let _ = a.handle(.Pressed(.Escape))
+            assert collected(a) == ["one"]
+            a.set_query("o")
+            assert a.list.collected.is_empty()
             Cocoa.pool_pop(pool)
         }
     }

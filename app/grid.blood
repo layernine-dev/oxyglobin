@@ -33,7 +33,7 @@ pub fn Panel.draw_grid(p: Panel, l: List, now: u64) needs { Cocoa, cast.Mac } {
     for i in l.first..l.end(p.visible(l), 0) {
         let position = i - l.first
         let number: str = if l.is_numbered && position < 9 { "${position + 1}" } else { "" }
-        p.draw_cell(l.rows[i], cell_area(position, l.columns, width, height), i == l.selected, number, now)
+        p.draw_cell(l.shown(i), cell_area(position, l.columns, width, height), i == l.selected, number, now)
     }
 }
 
@@ -60,6 +60,7 @@ priv fn Panel.draw_cell(p: Panel, row: Row, area: Rect, selected: bool, number: 
         }
     }
     if !number.is_empty() { draw_badge(number, area.x + 5.0, area.y + 5.0) }
+    if row.place > 0 { let _ = p.draw_place(row.place, area.x + area.width - 4.0, area.y + area.height - 14.0) }
     if row.is_pinned {
         let badge = Rect { x: area.x + area.width - 22.0, y: area.y + 4.0, width: 18.0, height: 18.0 }
         draw_symbol("pin.circle.fill", badge, if is_web(icon) { Cocoa.white(Cocoa.ns_color()) } else { Cocoa.with_alpha(strong, 0.6) }, 13.0)

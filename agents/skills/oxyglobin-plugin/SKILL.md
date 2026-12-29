@@ -75,6 +75,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | `start` | Once, at load | Load data here |
 | `search` | Every keystroke, and when the panel opens | Holds up the panel: stay under a few milliseconds |
 | `run` | An item is picked, or a hotkey is pressed | Gets only the item's `id`, so put what it needs in the `id` |
+| `run_all` | Enter or an action, after the user collected rows with `⇧↩` | Only with `Info.collects`. Gets all their `id`s, in the order of the user |
 | `preview` | An item with `preview: true` is selected | Once for each selection, so it may take some 20 ms |
 | `actions` | `⌘K` is pressed on an item, and on each key in that menu | Quick, like `search` |
 | `act` | One of those actions is picked | Gets the `id` of the item and of the action |
@@ -153,6 +154,13 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `⌘K` on a row opens a menu with Run, shortcut, alias and pin. `actions` adds what else can be done with the item, and `act` does it:
   Copy, Delete, Show in Finder. Enter stays the one thing that people want most.
 - `out` in `act` works as in `run`. After a change to the list, set `out.then = .Search`.
+
+**Collected rows**
+- `collects: true` in `info` lets the user collect rows in the list of the keyword, with `⇧↩`. The app numbers them, keeps them while the
+  user searches for more, and says how many there are. Use it if people want to paste, open or delete several at once.
+- Enter then calls `run_all` with all the `id`s and an empty `action`, not `run`. So write both.
+- An action with `for_all: true` is offered for them too, and `run_all` gets its `id` as `action`. For a single row it still goes to `act`.
+- Do something sensible with any mix of rows, and say so if some cannot be done. `together.blood` pastes texts as one, and files as files.
 
 **Pins**
 - The user can pin any row with `⌘P`. There is nothing to do for it: the app puts pinned rows first, saves them, and shows them even
@@ -306,6 +314,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`define.blood`](examples/define.blood) | A web request with a loader, and reading JSON |
 | [`timer.blood`](examples/timer.blood) | `tick`, time, rows that change while the panel is open, an icon that pulses at the right, and text with a menu in the menu bar |
 | [`clipboard.blood`](examples/clipboard.blood) | A keyword, a hotkey, previews, pins, pictures, pasting into the app in front and watching something in the background |
+| [`together.blood`](examples/together.blood) | Its third part: what Enter does with rows that were collected |
 | [`history.blood`](examples/history.blood) | The other half of it: a setting, and keeping a list on disk for some days |
 | [`snippets.blood`](examples/snippets.blood) | What is typed in other apps, putting texts and files there, jobs with a wheel, and a form. `running.blood` has most of it, `matching.blood` finds the triggers, and `book.blood` reads TOML files |
 | [`emoji.blood`](examples/emoji.blood) | A long fixed list with a search of its own, in a grid, a dropdown, and typing into the app in front. The list is in `names.blood`: 90 KB, do not read all of it |

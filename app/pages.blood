@@ -131,6 +131,7 @@ pub fn App.enter(mut a: App, move page: Page) needs { Cocoa, cast.Mac } {
     let was_recording = a.page is .Record(_)
     a.stop_canvas()
     a.page = page
+    a.list.collected = [] // Esc brings them back, with the page that has them.
     a.note = ""
     a.marked = .None
     a.unsure = .None
@@ -164,6 +165,7 @@ priv fn App.restore(mut a: App, place: Place) needs { Everything } {
         a.layout()
         return
     }
+    a.list.collected = place.list.collected.clone()
     a.search()
     if place.list.selected < place.list.rows.len() { selected = place.list.rows[place.list.selected].key() }
     a.select(selected)
@@ -194,6 +196,58 @@ pub fn App.show_actions(mut a: App) needs { Everything } {
     let row = a.list.rows[a.list.selected].clone()
     if !row.plugin.is_empty() { a.open_page(.Actions(move row), "") }
 }
+
+// Collecting rows
+
+/// Whether the rows of the list that is open can be collected.
+priv fn App.can_collect(a: App) -> bool needs { Cocoa, cast.Mac } {
+    if !(a.page is .Search) { return false }
+    let owner = a.keyword_owner(a.panel.query())
+    a.plugins.any({ p => p.name == owner && p.info.collects })
+}
+
+/// Collects `row`, or lets go of it if it is collected already.
+pub fn App.collect(mut a: App, row: Row) needs { Cocoa, cast.Mac } {
+    if row.plugin.is_empty() || !a.can_collect() { return }
+    a.list.collect(row)
+    Cocoa.redraw(a.panel.list, true)
+}
+
+/// The same for the selected row, and goes on to the next one. False if there is nothing to collect here.
+pub fn App.collect_selected(mut a: App) -> bool needs { Everything } {
+    if a.page.clone() is .Actions(target) && a.can_collect_from_actions() {
+        a.go_back()
+        a.collect(target)
+        return true
+    }
+    if !a.can_collect() || a.list.selected >= a.list.rows.len() { return false }
+    a.collect(a.list.rows[a.list.selected].clone())
+    if a.list.selected + 1 < a.list.rows.len() { a.list.move_by(1, a.panel.visible(a.list)) }
+    true
+}
+
+pub fn App.let_go_of_all(mut a: App) needs { Cocoa } {
+    a.list.collected = []
+    Cocoa.redraw(a.panel.list, true)
+}
+
+/// Has the plugin do something with all that is collected. `action` is one of its own, or empty for Enter.
+pub fn App.run_collected(mut a: App, action: str) needs { Everything } {
+    let rows = std.mem.take(mut a.list.collected)
+    if rows.is_empty() { return }
+    Cocoa.redraw(a.panel.list, true)
+    a.learn(rows)
+    let collected = cast.Collected { ids: [r.item.id.clone() for r in rows], action: action.clone() }
+    a.obey(rows[0].plugin, a.ask(rows[0].plugin, cast.RUN_ALL, cast.packed(collected)))
+}
+
+/// Whether the actions are for a row of a list that can be collected.
+priv fn App.can_collect_from_actions(a: App) -> bool {
+    a.came_from({ page => page is .Search }) && a.plugins.any({ p => p.name == a.back[a.back.len() - 1].owner && p.info.collects })
+}
+
+/// What was collected in the list that the actions are for.
+priv fn App.collected_before(a: App) -> Vec<Row> { if a.page is .Actions(_) && !a.back.is_empty() { a.back[a.back.len() - 1].list.collected.clone() } else { [] } }
 
 /// Shows the page of the plugin that `row` stands for. False if it is something else.
 priv fn App.open_part(mut a: App, row: Row) -> bool needs { Everything } {
@@ -488,14 +542,24 @@ priv fn App.action_rows(mut a: App, target: Row, query: str) -> Vec<Row> needs {
     let key = target.key()
     let all: Vec<Row> = []
     let from_settings = a.came_from { page => page is .Settings || page is .Part(_) }
+    let collected = a.collected_before()
     if !from_settings {
-        all.push(action("run", "Run", "return"))
+        all.push(action("run", if collected.is_empty() { "Run" } else { "Run ${collected.len()} Collected" }, "return"))
         for p in mut a.plugins {
             if p.name != target.plugin { continue }
-            for one in p.actions(target.item.id) { all.push(action("$OWN${one.id}", one.title, one.icon)) }
+            for one in p.actions(target.item.id) { if one.for_all || collected.is_empty() { all.push(action("$OWN${one.id}", one.title, one.icon)) } }
         }
         if !target.plugin.is_empty() { for row in a.setting_rows(target.plugin) { all.push(row.clone()) } }
     }
+
+    if a.can_collect_from_actions() {
+        let is_in = collected.any { r => r.key() == key }
+        let row = action("collect", if is_in { "Take Out of the Collected" } else { "Collect" }, if is_in { "minus.circle" } else { "plus.circle" })
+        row.caps = ["⇧", "↩"]
+        all.push(move row)
+    }
+    // The rest is about one row.
+    if !collected.is_empty() { return matching(all, query) }
 
     let shortcut = action("keys", "Set Shortcut", "keyboard")
     for s in a.shortcuts {
@@ -530,7 +594,10 @@ priv fn App.action_rows(mut a: App, target: Row, query: str) -> Vec<Row> needs {
     }
     if has_shortcut && key != toggle_row().key() { all.push(action("no keys", "Remove Shortcut", "minus.circle")) }
     if has_alias { all.push(action("no alias", "Remove Alias", "minus.circle")) }
+    matching(all, query)
+}
 
+priv fn matching(all: Vec<Row>, query: str) -> Vec<Row> {
     let rows: Vec<Row> = []
     for row in all {
         let points = cast.score(query, row.item.title) ?? continue
@@ -558,17 +625,20 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
         .Search => {
             // An empty panel is only the search field.
             let is_loading = a.is_loading()
-            if a.list.rows.is_empty() && !is_loading { return .None }
+            if a.list.rows.is_empty() && !is_loading && a.list.collected.is_empty() { return .None }
             if a.menu().is_some() { hints.push(Hint { label: "Menu", caps: ["⌘", "D"] }) }
-            if a.list.rows.is_empty() { return .Some(Foot { note: LOADING.clone(), hints }) }
-            if a.is_in_list() {
+            if a.list.rows.is_empty() && a.list.collected.is_empty() { return .Some(Foot { note: LOADING.clone(), hints }) }
+            if !a.list.collected.is_empty() {
+                hints.push(Hint { label: "Cancel", caps: esc })
+            } else if a.is_in_list() {
                 let is_pinned = a.list.selected < a.list.rows.len() && a.list.rows[a.list.selected].is_pinned
                 hints.push(Hint { label: if is_pinned { "Unpin" } else { "Pin" }, caps: ["⌘", "P"] })
             } else {
                 hints.push(Hint { label: "Settings", caps: ["⌘", ","] })
             }
+            if a.can_collect() { hints.push(Hint { label: "Collect", caps: ["⇧", "↩"] }) }
             hints.push(Hint { label: "Actions", caps: ["⌘", "K"] })
-            hints.push(Hint { label: "Run", caps: enter })
+            hints.push(Hint { label: if a.list.collected.is_empty() { "Run" } else { "Run ${a.list.collected.len()}" }, caps: enter })
         }
         .Answer => {
             hints.push(Hint { label: "Choose", caps: enter })
@@ -606,6 +676,8 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
     let note = match a.page {
         .Search => if a.is_loading() {
             LOADING.clone()
+        } else if !a.list.collected.is_empty() {
+            "${a.list.collected.len()} collected"
         } else if a.list.columns > 0 && a.list.selected < a.list.rows.len() {
             a.list.rows[a.list.selected].item.title.clone() // The cells have no room for it.
         } else {
@@ -613,7 +685,7 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
         }
         .Settings => "Settings"
         .Part(plugin) => "Settings › ${a.title_of(plugin)}"
-        .Actions(target) => target.item.title.clone()
+        .Actions(target) => if a.collected_before().is_empty() { target.item.title.clone() } else { "${a.collected_before().len()} collected" }
         .Setting(target) => target.setting.title.clone()
         .Form(asking) => asking.form.title.clone()
         .Canvas(shown) => a.name_of(shown.plugin)
@@ -640,8 +712,9 @@ pub fn App.act(mut a: App, target: Row, id: str) needs { Everything } {
     match id {
         "run" => {
             a.go_back() // The plugin may leave the panel as it was.
-            a.run_row(target)
+            if a.list.collected.is_empty() { a.run_row(target) } else { a.run_collected("") }
         }
+        "collect" => { let _ = a.collect_selected() }
         "keys" => a.open_page(.Record(target.clone()), "")
         "alias" => a.open_page(.Alias(target.clone()), a.choices.alias(target.key()))
         "reset keys" => {
@@ -666,6 +739,10 @@ pub fn App.act(mut a: App, target: Row, id: str) needs { Everything } {
             }
             if !id.starts_with(OWN) { return }
             a.go_back() // As with "run".
+            if !a.list.collected.is_empty() {
+                a.run_collected(id[OWN.len()..])
+                return
+            }
             let act = cast.Act { id: target.item.id.clone(), action: id[OWN.len()..].clone() }
             a.obey(target.plugin, a.ask(target.plugin, cast.ACT, cast.packed(act)))
         }
@@ -827,6 +904,7 @@ pub fn App.key_down(mut a: App, event: cast.Id) -> bool needs { Everything } {
     if a.page is .Canvas(_) { return a.key_on_canvas(event, keys.key, true) }
     if a.marked is .Some(at) { if keys.modifiers == 0 && a.key_in_menu(keys, at) { return true } }
     a.number_at = 0
+    if keys.modifiers == SHIFT && (keys.key == ENTER || keys.key == KEYPAD_ENTER) { return a.collect_selected() }
     if keys.modifiers != CMD { return false }
     let digit = digit_of(keys.key)
     if digit != 0 {

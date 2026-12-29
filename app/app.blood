@@ -566,6 +566,10 @@ pub fn App.search(mut a: App) needs { Everything } {
     let rows = a.page_rows()
     a.list.columns = a.columns
     let is_search = a.page is .Search
+    if !a.list.collected.is_empty() {
+        let owner = a.keyword_owner(a.panel.query())
+        a.list.collected.retain { r => r.plugin == owner } // What was collected in another list is of no use here.
+    }
     for row in mut rows { a.decorate(mut row) }
     if is_search { a.list.fill(move rows, a.usage, cast.seconds()) } else { a.list.fill(move rows, Usage {}, 0) }
     a.preview_key = "" // It may be about something that has changed.
@@ -755,6 +759,8 @@ priv fn App.press(mut a: App, key: Key) -> bool needs { Everything } {
 priv fn App.escape(mut a: App) needs { Everything } {
     if a.page is .Form(asking) && asking.was_closed {
         a.hide()
+    } else if a.page is .Search && !a.list.collected.is_empty() {
+        a.let_go_of_all()
     } else if !a.back.is_empty() {
         a.go_back()
     } else if !(a.page is .Search) || !a.panel.query().is_empty() {
@@ -764,12 +770,12 @@ priv fn App.escape(mut a: App) needs { Everything } {
     }
 }
 
-/// Picks the row at `position` on the screen.
+/// Picks the row at `position` on the screen. While the user collects rows, it is one more, or one less.
 pub fn App.pick_at(mut a: App, position: u64) needs { Everything } {
     let at = a.list.first + position
     if at >= a.list.rows.len() { return }
     a.list.selected = at
-    a.pick()
+    if a.page is .Search && !a.list.collected.is_empty() { a.collect(a.list.rows[at].clone()) } else { a.pick() }
 }
 
 /// Does what Enter does to the selected row.
@@ -780,6 +786,10 @@ priv fn App.pick(mut a: App) needs { Everything } {
     }
     if a.page.clone() is .Form(asking) {
         a.answer(asking)
+        return
+    }
+    if a.page is .Search && !a.list.collected.is_empty() {
+        a.run_collected("")
         return
     }
     if a.list.selected >= a.list.rows.len() { return }
@@ -801,11 +811,15 @@ pub fn App.run_row(mut a: App, row: Row) needs { Everything } {
         a.hide()
         return
     }
-    if row.item.learn {
-        a.usage.pick(row.key(), cast.seconds())
-        std.sys.write_text(a.usage_file, a.usage.to_text()) catch { std.sys.IoError { .. } => a.say("Could not save what you use most") }
-    }
+    a.learn([row.clone()])
     a.run(row.plugin, row.item.id)
+}
+
+/// Remembers that the user picked these, as far as their plugin wants it to.
+pub fn App.learn(mut a: App, rows: Vec<Row>) needs { Everything } {
+    if !rows.any({ r => r.item.learn }) { return }
+    for row in rows { if row.item.learn { a.usage.pick(row.key(), cast.seconds()) } }
+    std.sys.write_text(a.usage_file, a.usage.to_text()) catch { std.sys.IoError { .. } => a.say("Could not save what you use most") }
 }
 
 priv fn App.press_hotkey(mut a: App, id: u32) needs { Everything } {

@@ -29,6 +29,7 @@ It has no Dock icon. The goblin in the menu bar opens the panel, and plugins can
 | `⌘1` to `⌘9` | Run that row. Hold `⌘` to see the numbers |
 | `⌘K` | What you can do with the row: its own actions, such as Show in Finder, and its shortcut, alias and pin |
 | `⌘P` | Pin the row to the top, or unpin it |
+| `⇧↩` | Collect the row, in lists such as Clipboard History. Then `Enter` runs all that are collected, and `Esc` lets go of them |
 | `⌘,` | Settings |
 | `Esc` | One step back: the page before, an empty search, closed |
 
@@ -88,6 +89,14 @@ the disk.
 
 API keys, access tokens and private keys that you copy stay on the clipboard, but do not get into the history. It knows them by how they
 start and how long they are, so not every secret, and no passwords. "Skip Copied Keys and Tokens" in the settings turns this off.
+
+**Several at once:** `⇧↩` collects the selected item and goes on to the next one. The number at its right says in which order they are pasted.
+You can search for something else in between, and `⇧↩` again takes an item out. `Enter` pastes all of them, each on a new line, or
+with what you choose under "Between Collected Texts" in the settings. Pictures and files are pasted together as files. An app cannot take
+those and texts at the same time, so if you collected both, the first is pasted and the others wait.
+
+"Paste Later, One per Press" in the `⌘K` menu has all of them wait. Then each `⌃⌥V` pastes the next one, such as into the fields of a form.
+What waits is forgotten when Oxyglobin quits. "Delete from History" there works for all that you collected too.
 
 Of files it keeps only where they are, so one that you delete or move cannot be pasted any more.
 
@@ -226,7 +235,7 @@ Save it, and it is compiled and loaded in a second or two. If it does not compil
 that did keeps running, and the panel has a row that shows the error. If it crashes, it is started again.
 
 - **Everything a plugin can do** is in [`kit/plugin.blood`](../kit/plugin.blood): rows for what is typed, actions for `⌘K`, keywords, global hotkeys, a
-  timer, what is typed in other apps, keys that are held, forms, programs that keep running or give an answer, an overlay on the screen, the menu bar, typing into other apps, previews, grids, dropdowns, settings, web requests, progress bars, loaders and moving icons, themes, lists inside lists, and pages that it draws itself, such as a game. [`kit/mac.blood`](../kit/mac.blood) opens things, runs shell
+  timer, what is typed in other apps, keys that are held, rows that are collected, forms, programs that keep running or give an answer, an overlay on the screen, the menu bar, typing into other apps, previews, grids, dropdowns, settings, web requests, progress bars, loaders and moving icons, themes, lists inside lists, and pages that it draws itself, such as a game. [`kit/mac.blood`](../kit/mac.blood) opens things, runs shell
   commands and uses the clipboard. Beyond that, a plugin can call any macOS API.
 - **It can be a menu bar app**, as simple or as large as you like: text with a menu, a drawing, any view of macOS in a popup, or a whole app
   of its own, such as one in SwiftUI. [`timer`](../examples/timer), [`load`](../examples/load) and [`scratch`](../examples/scratch) are the first

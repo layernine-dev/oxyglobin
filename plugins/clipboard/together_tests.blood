@@ -1,0 +1,53 @@
+namespace clipboard
+
+test "texts are joined with what the user wants between them" {
+    assert joined(["a", "b", "c"], separator("line")) == "a\nb\nc"
+    assert joined(["a\n", "b\n"], separator("")) == "a\nb\n" // No empty line in between.
+    assert joined(["a\n", "b"], separator("comma")) == "a, b"
+    assert joined(["a\n", "b"], separator("nothing")) == "a\nb"
+    assert joined(["only"], separator("empty line")) == "only"
+}
+
+test "pictures and files are pasted as files, each once" {
+    provide { std.sys.Env.Empty } {
+        let picture = "${folder()}/1-2.png"
+        assert paths_of([picture.clone(), "\0files\0/a\0/b", "\0files\0/b"]) == [picture, "/a", "/b"]
+    }
+}
+
+// Nothing here is really there, so nothing gets on the clipboard of whoever runs this.
+test "clips wait, and leave one by one" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
+        let me = cast.Memory { pins: .Some([]) }
+        let gone = "${folder()}/gone.png"
+        let none = cast.Reply {}
+        cast.Plugin.run(mut me, NEXT, mut none)
+        assert !none.paste && none.toast.starts_with("No clip")
+
+        let later = cast.Reply {}
+        cast.Plugin.run_all(mut me, [gone.clone(), "hello", "there"], LATER, mut later)
+        assert !later.paste && later.toast.contains("3") && waiting(me).len() == 3
+        let next = cast.Reply {}
+        cast.Plugin.run(mut me, NEXT, mut next)
+        assert next.toast == "This picture is gone" && waiting(me) == ["hello", "there"]
+
+        // Texts and pictures do not fit on the clipboard together.
+        cast.Plugin.run_all(mut me, [gone, "text"], "", mut cast.Reply {})
+        assert waiting(me) == ["text"]
+        cast.Plugin.run(mut me, CLEAR_ALL, mut cast.Reply {})
+        assert waiting(me).is_empty()
+    }
+}
+
+test "several are deleted at once, but not what is pinned" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
+        let me = cast.Memory { pins: .Some(["b"]) }
+        for text in ["a", "b", "c"] { add_text(mut me, text) }
+        let actions: Vec<cast.Action> = []
+        cast.Plugin.actions(mut me, "a", mut actions)
+        assert actions.len() == 2 && actions.all({ a => a.for_all })
+        let done = cast.Reply {}
+        cast.Plugin.run_all(mut me, ["a", "b"], FORGET, mut done)
+        assert [i.id.clone() for i in me.items] == ["b", "c"] && done.then == .Search
+    }
+}

@@ -37,6 +37,17 @@ test "a row is selected by its key and scrolled to" {
     assert l.selected == 3
 }
 
+test "rows are collected in the order of the user, whatever is found then" {
+    let l = five()
+    l.collect(l.rows[2].clone())
+    l.collect(l.rows[0].clone())
+    l.collect(l.rows[4].clone())
+    l.fill([row("e", 9), row("x", 5), row("a", 3)], Usage {}, 0)
+    assert l.shown(0).place == 3 && l.shown(1).place == 0 && l.shown(2).place == 2
+    l.collect(row("c", 0)) // Again lets go of it, and the others move up.
+    assert l.collected.len() == 2 && l.shown(2).place == 1 && l.shown(0).place == 2
+}
+
 test "a jump stops at the ends" {
     let l = five()
     l.jump_by(3, 3)

@@ -1,7 +1,7 @@
 namespace clipboard
 
 /// Keeps the texts, pictures and files you copied, for as many days as the user wants. Enter pastes one into the app in front.
-/// `history.blood` has what is on disk.
+/// `history.blood` has what is on disk, and `together.blood` pastes several.
 layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     fn info() -> cast.Info {
         cast.Info {
@@ -10,6 +10,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             commands: [
                 cast.Item { id: OPEN.clone(), title: "Clipboard History", subtitle: "cb", icon: "clipboard", inside: "cb " }
                 cast.Item { id: PLAIN.clone(), title: "Paste as Plain Text", subtitle: "Clipboard", icon: "textformat" }
+                cast.Item { id: NEXT.clone(), title: "Paste Next Clip", subtitle: "Clipboard", icon: "text.insert" }
                 cast.Item { id: CLEAR.clone(), title: "Clear Clipboard History", subtitle: "Clipboard", icon: "trash" }
             ],
             keyword: "cb",
@@ -27,6 +28,19 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
                         cast.DropdownItem { id: "90", title: "90 Days", icon: "calendar" }
                     ],
                     normal: "7",
+                }
+                cast.Setting {
+                    id: "between",
+                    title: "Between Collected Texts",
+                    icon: "text.append",
+                    choices: [
+                        cast.DropdownItem { id: "line", title: "New Line", icon: "return" }
+                        cast.DropdownItem { id: "empty line", title: "Empty Line", icon: "paragraphsign" }
+                        cast.DropdownItem { id: "space", title: "Space", icon: "space" }
+                        cast.DropdownItem { id: "comma", title: "Comma and Space", icon: "list.bullet" }
+                        cast.DropdownItem { id: "tab", title: "Tab", icon: "arrow.right.to.line" }
+                        cast.DropdownItem { id: "nothing", title: "Nothing", icon: "circle.slash" }
+                    ],
                 }
                 cast.Setting {
                     id: "links",
@@ -47,8 +61,13 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
                     ],
                 }
             ],
-            hotkeys: [cast.Hotkey { keys: "alt+shift+v", id: OPEN.clone() }, cast.Hotkey { keys: "alt+shift+cmd+v", id: PLAIN.clone() }],
+            hotkeys: [
+                cast.Hotkey { keys: "alt+shift+v", id: OPEN.clone() }
+                cast.Hotkey { keys: "alt+shift+cmd+v", id: PLAIN.clone() }
+                cast.Hotkey { keys: "ctrl+alt+v", id: NEXT.clone() }
+            ],
             every: 0.5,
+            collects: true,
         }
     }
 
@@ -102,30 +121,28 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             return
         }
         if id == CLEAR_ALL {
+            wait_for(mut me, [])
             out.toast = if clear(mut me) { "History cleared" } else { NOT_SAVED }
             return
         }
-        if is_picture(id) {
-            if cast.copy_image(id) { out.paste = true } else { out.toast = "This picture is gone" }
-            return
-        }
-        if files_of(id) is .Some(paths) {
-            if cast.copy_files(paths) { out.paste = true } else { out.toast = if paths.len() == 1 { "This file is gone" } else { "One of these files is gone" } }
-            return
-        }
-        cast.copy(id)
-        out.paste = true
+        if id == NEXT { paste_next(mut me, mut out) } else { paste_one(id, mut out) }
+    }
+
+    fn run_all(mut me: cast.Memory, ids: Vec<str>, action: str, mut out: cast.Reply) {
+        if action.is_empty() { paste_all(mut me, ids, mut out) } else { do_to_all(mut me, ids, action, mut out) }
     }
 
     /// A pinned item stays, because the core would still show it.
     fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
-        if me.items.any({ item => item.id == id }) && !me.is_pinned(id) { out.push(cast.Action { id: "forget", title: "Delete from History", icon: "trash" }) }
+        if [OPEN, PLAIN, NEXT, CLEAR, CLEAR_ALL].any({ own => own == id }) { return }
+        out.push(cast.Action { id: LATER.clone(), title: "Paste Later, One per Press", icon: "text.insert", for_all: true })
+        if me.items.any({ item => item.id == id }) && !me.is_pinned(id) {
+            out.push(cast.Action { id: FORGET.clone(), title: "Delete from History", icon: "trash", for_all: true })
+        }
     }
 
     fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
-        forget(mut me, id)
-        if !save(me) { out.toast = NOT_SAVED.clone() }
-        out.then = .Search
+        do_to_all(mut me, [id.clone()], action, mut out)
     }
 
     fn preview(mut me: cast.Memory, id: str, mut out: cast.Preview) {
@@ -167,7 +184,23 @@ priv const OPEN: str = "\0open"
 priv const PLAIN: str = "\0plain"
 pub const CLEAR: str = "\0clear"
 priv const CLEAR_ALL: str = "\0clear all"
+priv const NEXT: str = "\0next"
+
+/// Of actions.
+priv const FORGET: str = "forget"
+priv const LATER: str = "later"
 priv const NOT_SAVED: str = "Could not delete it from the disk"
+
+priv fn do_to_all(mut me: cast.Memory, ids: Vec<str>, action: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env } {
+    if action == LATER {
+        wait_for(mut me, ids)
+        out.toast = waiting_text(ids.len())
+        return
+    }
+    for id in ids { if !me.is_pinned(id) { forget(mut me, id) } }
+    if !save(me) { out.toast = NOT_SAVED.clone() }
+    out.then = .Search
+}
 
 priv const BIGGEST: u64 = 40_000_000
 

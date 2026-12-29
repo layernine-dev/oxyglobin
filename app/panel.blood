@@ -285,7 +285,7 @@ pub fn Panel.draw(p: Panel, l: List, foot: Option<Foot>, preview: cast.Preview, 
     for i in 0..l.on_screen(p.theme.rows) {
         let at = l.first + i
         if at >= l.rows.len() { break }
-        let row = l.rows[at].clone()
+        let row = l.shown(at)
         if l.is_numbered && i < 9 { row.caps = ["⌘", "${i + 1}"] }
         if l.has_pane { row.item.subtitle = "" } // The title needs the room.
         p.draw_row(row, i, at == l.selected, width, now)
@@ -410,6 +410,18 @@ priv fn draw_tag(text: str, right: f64, middle: f64, color: cast.Id) -> f64 need
     left
 }
 
+/// Draws which one a row is among those that are collected, on a plate that ends at `right`. Returns where the plate starts.
+pub fn Panel.draw_place(p: Panel, place: u64, right: f64, middle: f64) -> f64 needs { Cocoa, cast.Mac } {
+    let look = attributes(11.5, 0.4, Cocoa.white(Cocoa.ns_color()))
+    let text = cast.ns("$place")
+    let size = Cocoa.text_size(text, look)
+    let area = Rect { x: right - tag_width(size.width), y: middle - CAP / 2.0, width: tag_width(size.width), height: CAP }
+    Cocoa.set_fill(p.accent())
+    Cocoa.fill(rounded(area, 0.0, CAP / 2.0))
+    Cocoa.draw_text(text, move centered(area, Size { width: size.width.ceil(), height: size.height }), look)
+    area.x
+}
+
 priv fn tag_width(text: f64) -> f64 { std.num.max(text.ceil() + 11.0, CAP) }
 
 priv fn Panel.draw_row(p: Panel, row: Row, position: u64, selected: bool, width: f64, now: u64) needs { Cocoa, cast.Mac } {
@@ -435,6 +447,7 @@ priv fn Panel.draw_row(p: Panel, row: Row, position: u64, selected: bool, width:
     }
 
     let right = width - 22.0
+    if row.place > 0 { right = p.draw_place(row.place, right, y + height / 2.0) - 10.0 }
     if row.is_pinned {
         draw_symbol("pin.fill", Rect { x: right - 12.0, y: y + (height - 12.0) / 2.0, width: 12.0, height: 12.0 }, weak, 11.0)
         right -= 22.0

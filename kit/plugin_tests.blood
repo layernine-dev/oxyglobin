@@ -38,6 +38,7 @@ layer Doer: Plugin {
     fn info() -> Info { Info { name: "Doer" } }
     fn actions(mut me: Memory, id: str, mut out: Vec<Action>) { out.push(Action { id: "copy", title: "Copy $id" }) }
     fn act(mut me: Memory, id: str, action: str, mut out: Reply) { out.toast = "$action $id" }
+    fn run_all(mut me: Memory, ids: Vec<str>, action: str, mut out: Reply) { out.toast = "$action ${std.text.join(ids, "+")}" }
 }
 
 test "actions are listed, and get the item that they are for" {
@@ -47,6 +48,13 @@ test "actions are listed, and get the item that they are for" {
         assert actions.len() == 1 && actions[0].title == "Copy x"
         let done = asked<Reply>(state, ACT, packed(Act { id: "two\nlines", action: "copy" })) ?? Reply {}
         assert done.toast == "copy two\nlines"
+    }
+}
+
+test "rows that were collected come in their order" {
+    provide { Doer } {
+        let done = asked<Reply>(started(Known {}), RUN_ALL, packed(Collected { ids: ["b", "a\nc"], action: "copy" })) ?? Reply {}
+        assert done.toast == "copy b+a\nc" && done.then == .Hide
     }
 }
 

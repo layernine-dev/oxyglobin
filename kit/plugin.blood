@@ -58,6 +58,9 @@ pub service Plugin {
     /// Runs last: when the plugin is turned off, removed or replaced, and when Oxyglobin quits. For putting back what it changed
     /// outside of Oxyglobin, and for saving. Quick, and not after a crash or a power cut, so `start` has to cope with that.
     fn stop(mut me: Memory) {}
+    /// Runs in place of `run` when the user has collected rows with `⇧↩`: `ids` has all of them, in the order in which they were
+    /// collected. Only with `Info.collects`. `action` is empty for Enter, or the `id` of an `Action` with `for_all`.
+    fn run_all(mut me: Memory, ids: Vec<str>, action: str, mut out: Reply) {}
 }
 
 /// What the plugin remembers between calls. Gone when it is reloaded.
@@ -118,6 +121,8 @@ pub struct Info {
     /// Seconds between calls to `tick`. 0 is never.
     every: f64 = 0.0
     theme: Option<Theme> = .None
+    /// Lets the user collect rows in the list of the keyword, to do something with all of them at once: `Plugin.run_all`.
+    collects: bool = false
 }
 
 @derive(bind.Pack)
@@ -371,9 +376,11 @@ pub struct Action {
     title: str
     /// As in `Item`.
     icon: str = "bolt"
+    /// Can also be done with all rows that the user has collected. Then `Plugin.run_all` gets it, not `Plugin.act`.
+    for_all: bool = false
 }
 
-/// What `search`, `run`, `act`, `tick`, `fetched`, `input`, `held`, `heard`, `typed`, `finished` and `answered` answer.
+/// What `search`, `run`, `run_all`, `act`, `tick`, `fetched`, `input`, `held`, `heard`, `typed`, `finished` and `answered` answer.
 @derive(bind.Pack)
 pub struct Reply {
     /// From `search`, the rows to add. From `run`, `act` and `tick`, rows to show instead of the current ones. Esc goes back
@@ -473,7 +480,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 19
+pub const ABI: u32 = 20
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0
@@ -511,6 +518,8 @@ pub const FINISHED: u32 = 21
 /// Its input is a packed `Answers`.
 pub const ANSWERED: u32 = 22
 pub const STOP: u32 = 23
+/// Its input is a packed `Collected`.
+pub const RUN_ALL: u32 = 24
 
 priv struct Session { me: Memory = Memory {}, reply: Vec<u8> = [] }
 
@@ -558,6 +567,10 @@ pub struct Ended { id: str, got: Finished }
 
 @derive(bind.Pack)
 pub struct Answers { id: str, answers: Vec<str> }
+
+/// The rows that the user collected, and what to do with them.
+@derive(bind.Pack)
+pub struct Collected { ids: Vec<str>, action: str }
 
 pub fn packed<T: bind.Pack>(value: T) -> Vec<u8> {
     let out: Vec<u8> = []
@@ -677,9 +690,10 @@ pub fn serve(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 needs { Plu
         }
         ANSWERED => { if unpacked<Answers>(input) is .Some(a) { Plugin.answered(mut s.me, a.id, a.answers, mut reply) } }
         STOP => Plugin.stop(mut s.me)
+        RUN_ALL => { if unpacked<Collected>(input) is .Some(c) { Plugin.run_all(mut s.me, c.ids, c.action, mut reply) } }
         _ => {}
     }
-    if [SEARCH, RUN, TICK, ACT, FETCHED, INPUT, HELD, HEARD, TYPED, FINISHED, ANSWERED].any({ o => o == op }) {
+    if [SEARCH, RUN, TICK, ACT, FETCHED, INPUT, HELD, HEARD, TYPED, FINISHED, ANSWERED, RUN_ALL].any({ o => o == op }) {
         s.reply = packed(reply)
     }
     let n = s.reply.len()

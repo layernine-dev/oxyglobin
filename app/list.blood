@@ -11,6 +11,8 @@ pub struct List {
     has_pane: bool = false
     /// How many rows are next to each other in a grid. 0 is a list.
     columns: u64 = 0
+    /// What the user wants to do something with at once, in that order. These rows may be found by another query.
+    collected: Vec<Row> = []
 }
 
 /// An item and the plugin it belongs to.
@@ -22,6 +24,8 @@ pub struct Row {
     /// The keys that run it, one text for each: `["⌥", "D"]`.
     caps: Vec<str> = []
     is_pinned: bool = false
+    /// Which one it is among those that are collected, from 1. 0 is none of them.
+    place: u64 = 0
 }
 
 pub fn Row.key(r: Row) -> str { "${r.plugin}/${r.item.id}" }
@@ -77,6 +81,22 @@ pub fn List.jump_by(mut l: List, step: i64, visible: u64) {
 pub fn List.select(mut l: List, key: str, visible: u64) {
     let at = l.rows.find_index { r => r.key() == key } ?? return
     l.move_by(at.to_i64() - l.selected.to_i64(), visible)
+}
+
+/// Collects `row` as the last one, or lets go of it.
+pub fn List.collect(mut l: List, row: Row) {
+    let count = l.collected.len()
+    l.collected.retain { r => r.key() != row.key() }
+    if l.collected.len() == count { l.collected.push(row.clone()) }
+}
+
+/// The row at `at` as it is drawn: with its place among those that are collected.
+pub fn List.shown(l: List, at: u64) -> Row {
+    let row = l.rows[at].clone()
+    if l.collected.is_empty() { return row }
+    let key = row.key()
+    if l.collected.find_index({ r => r.key() == key }) is .Some(place) { row.place = place + 1 }
+    row
 }
 
 /// `step` counts lines.
