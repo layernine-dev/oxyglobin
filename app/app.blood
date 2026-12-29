@@ -262,7 +262,8 @@ priv fn App.launch(mut a: App) needs { Everything } {
     a.load_choices()
     a.connect() // The way in works even if no plugin loads.
     let _ = a.refresh()
-    a.open() // So the first launch shows that it works.
+    // Until something was run for the first time, this shows that it works. Later it would only be in the way after a login or an update.
+    if !(std.sys.Fs.exists(a.usage_file) ?? false) { a.open() }
 }
 
 // Plugins
