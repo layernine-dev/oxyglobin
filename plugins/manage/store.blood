@@ -10,6 +10,7 @@ pub struct Offer {
     /// A zip file with `plugin.dylib` and `files/`. In a build of your own, its path.
     url: str
     /// Of the zip file. It also names the version. The list is a part of the signed app, so nobody can put another file in its place.
+    /// It has the hash of each file in there too, with which the core checks the plugin before it loads it.
     sha256: str
     bytes: u64
 }

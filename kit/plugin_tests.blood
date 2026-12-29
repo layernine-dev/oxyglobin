@@ -282,3 +282,14 @@ test "a plugin hears that it stops, and can ask for a file that macOS protects" 
         }
     }
 }
+
+/// Makes other plugins.
+layer Maker: Plugin {
+    fn info() -> Info { Info { name: "Maker" } }
+    fn run(mut me: Memory, id: str, mut out: Reply) { out.made = id.clone() }
+}
+
+test "a plugin can say that it made another, and nobody says so by accident" {
+    provide { Maker } { assert (asked<Reply>(started(Known {}), RUN, "dice") ?? Reply {}).made == "dice" }
+    provide { Finder } { assert (asked<Reply>(started(Known {}), RUN, "size") ?? Reply { made: "x" }).made.is_empty() }
+}

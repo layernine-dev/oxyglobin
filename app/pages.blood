@@ -463,18 +463,19 @@ priv fn App.setting_rows(a: App, only: str) -> Vec<Row> {
     let rows: Vec<Row> = []
     for p in a.plugins {
         if !only.is_empty() && p.name != only { continue }
-        for s in p.info.settings {
-            let title: str = if only.is_empty() { "${p.info.name}: ${s.title}" } else { s.title }
-            let row = action("$SETTING${p.name} ${s.id}", title, s.icon)
-            let current = a.current_choice(p.name, s)
-            for c in s.choices { if c.id == current { row.item.subtitle = c.title.clone() } }
-            rows.push(move row)
-        }
+        for s in p.info.settings { rows.push(a.setting_row(p.name, s, if only.is_empty() { "${p.info.name}: ${s.title}" } else { s.title })) }
     }
     rows
 }
 
-priv fn App.current_choice(a: App, plugin: str, s: cast.Setting) -> str {
+priv fn App.setting_row(a: App, plugin: str, s: cast.Setting, title: str) -> Row {
+    let row = action("$SETTING$plugin ${s.id}", title, s.icon)
+    let current = a.current_choice(plugin, s)
+    for c in s.choices { if c.id == current { row.item.subtitle = c.title.clone() } }
+    row
+}
+
+pub fn App.current_choice(a: App, plugin: str, s: cast.Setting) -> str {
     let wanted = ""
     for c in a.choices.chosen(plugin) { if c.setting == s.id { wanted = c.choice.clone() } }
     s.current(wanted)
@@ -482,6 +483,9 @@ priv fn App.current_choice(a: App, plugin: str, s: cast.Setting) -> str {
 
 /// The setting that a row with this `id` stands for.
 priv fn App.setting_of(a: App, id: str) -> Option<Changeable> {
+    for s in core_settings() {
+        if id == "$SETTING$CORE ${s.id}" { return .Some(Changeable { plugin: CORE.clone(), setting: s.clone(), current: a.current_choice(CORE, s) }) }
+    }
     for p in a.plugins {
         for s in p.info.settings {
             if id == "$SETTING${p.name} ${s.id}" { return .Some(Changeable { plugin: p.name.clone(), setting: s.clone(), current: a.current_choice(p.name, s) }) }
@@ -495,6 +499,7 @@ pub fn App.pick_setting(mut a: App, target: Changeable, choice: str) needs { Eve
     let title = ""
     for c in target.setting.choices { if c.id == choice { title = c.title.clone() } }
     a.choices.set_setting(target.plugin, target.setting.id, choice)
+    a.set_all_sharing()
     a.finish("${target.setting.title}: $title")
 }
 
@@ -511,9 +516,10 @@ priv fn App.changeable_rows(a: App) -> Vec<Row> {
     rows
 }
 
-/// Without a query only the way in and the plugins, because all of it at once is too much to read. Typing finds everything.
+/// Without a query only what the core has and the plugins, because all of it at once is too much to read. Typing finds everything.
 priv fn App.settings_rows(mut a: App, query: str) -> Vec<Row> needs { Everything } {
     let known: Vec<Row> = [toggle_row()]
+    for s in core_settings() { known.push(a.setting_row(CORE, s, s.title)) }
     for row in a.part_rows() { known.push(row.clone()) }
     if query.is_empty() { return known }
     for row in a.setting_rows("") { known.push(row.clone()) }
@@ -592,6 +598,7 @@ priv fn App.action_rows(mut a: App, target: Row, query: str) -> Vec<Row> needs {
         row.caps = keys.caps()
         all.push(move row)
     }
+    if !a.link_to(target).is_empty() { all.push(action("link", "Copy Link", "link")) }
     if has_shortcut && key != toggle_row().key() { all.push(action("no keys", "Remove Shortcut", "minus.circle")) }
     if has_alias { all.push(action("no alias", "Remove Alias", "minus.circle")) }
     matching(all, query)
@@ -625,10 +632,15 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
         .Search => {
             // An empty panel is only the search field.
             let is_loading = a.is_loading()
-            if a.list.rows.is_empty() && !is_loading && a.list.collected.is_empty() { return .None }
+            let is_held = a.is_held()
+            let is_collecting = !a.list.collected.is_empty()
+            if a.list.rows.is_empty() && !is_loading && !is_held && !is_collecting { return .None }
             if a.menu().is_some() { hints.push(Hint { label: "Menu", caps: ["⌘", "D"] }) }
-            if a.list.rows.is_empty() && a.list.collected.is_empty() { return .Some(Foot { note: LOADING.clone(), hints }) }
-            if !a.list.collected.is_empty() {
+            if a.list.rows.is_empty() && !is_collecting {
+                if is_held { hints.push(Hint { label: "Look Up", caps: enter }) }
+                return .Some(Foot { note: if is_held { FROM_LINK.clone() } else { LOADING.clone() }, hints })
+            }
+            if is_collecting {
                 hints.push(Hint { label: "Cancel", caps: esc })
             } else if a.is_in_list() {
                 let is_pinned = a.list.selected < a.list.rows.len() && a.list.rows[a.list.selected].is_pinned
@@ -638,7 +650,7 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
             }
             if a.can_collect() { hints.push(Hint { label: "Collect", caps: ["⇧", "↩"] }) }
             hints.push(Hint { label: "Actions", caps: ["⌘", "K"] })
-            hints.push(Hint { label: if a.list.collected.is_empty() { "Run" } else { "Run ${a.list.collected.len()}" }, caps: enter })
+            hints.push(Hint { label: if is_held { "Look Up" } else if is_collecting { "Run ${a.list.collected.len()}" } else { "Run" }, caps: enter })
         }
         .Answer => {
             hints.push(Hint { label: "Choose", caps: enter })
@@ -678,6 +690,8 @@ pub fn App.foot(a: App) -> Option<Foot> needs { Cocoa, cast.Mac } {
             LOADING.clone()
         } else if !a.list.collected.is_empty() {
             "${a.list.collected.len()} collected"
+        } else if a.is_held() {
+            FROM_LINK.clone()
         } else if a.list.columns > 0 && a.list.selected < a.list.rows.len() {
             a.list.rows[a.list.selected].item.title.clone() // The cells have no room for it.
         } else {
@@ -725,6 +739,11 @@ pub fn App.act(mut a: App, target: Row, id: str) needs { Everything } {
         "pin" => {
             a.go_back()
             a.toggle_pin(target)
+        }
+        "link" => {
+            a.go_back()
+            cast.copy(a.link_to(target))
+            a.say("Link copied")
         }
         "no keys" => a.remove_shortcut(target)
         "no alias" => {
@@ -879,10 +898,11 @@ pub fn App.load_choices(mut a: App) needs { Everything } {
     let loaded = Choices.load(a.choices_file)
     a.is_choices_broken = loaded.is_none()
     a.choices = loaded ?? Choices {}
-    if a.is_choices_broken { a.say("settings.json has a mistake in it, so your shortcuts are off") }
+    if a.is_choices_broken { a.say("settings.json has a mistake in it, so your shortcuts and plugins are off") }
+    a.set_all_sharing()
 }
 
-priv fn App.save_choices(mut a: App) -> bool needs { Everything } {
+pub fn App.save_choices(mut a: App) -> bool needs { Everything } {
     if a.is_choices_broken {
         a.say("Not saved: fix or delete ~/.config/oxyglobin/settings.json, then Reload Plugins")
         return false

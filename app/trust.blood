@@ -1,0 +1,185 @@
+namespace oxyglobin
+
+/// A plugin of the list in the app, `store.json`, and what has to be in its folder. The list is covered by the signature of
+/// the app, also in one that is signed for development or ad-hoc. So this holds where our Team ID would not: it knows the
+/// very version, the files that have no signature, and builds without a Developer ID.
+@derive(std.Json)
+pub struct Listed {
+    name: str
+    /// The name of the folder of this version.
+    sha256: str
+    contents: Vec<Content> = []
+}
+
+/// A file, by its path in the folder.
+@derive(std.Json)
+pub struct Content { path: str, sha256: str }
+
+/// Empty if there is no list, and then no installed plugin is loaded.
+pub fn read_list(path: str) -> Vec<Listed> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(path) ?? return []
+    std.json.decode<Vec<Listed>>(text) ?? []
+}
+
+priv const LIBRARY: str = "plugin.dylib"
+
+/// Whether `folder` has all that is listed, unchanged, and nothing else. The library is read last, because it is loaded
+/// right after this. That leaves a few milliseconds in which another program could still replace it.
+pub fn Listed.is_in(l: Listed, folder: str) -> bool needs { std.sys.Fs } {
+    let there = files_in(folder) ?? return false
+    if !there.contains(LIBRARY) || there.len() != l.contents.len() { return false }
+    for c in l.contents { if c.path != LIBRARY && !c.is_in(folder) { return false } }
+    l.contents.any({ c => c.path == LIBRARY && c.is_in(folder) })
+}
+
+priv fn Content.is_in(c: Content, folder: str) -> bool needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read("$folder/${c.path}") ?? return false
+    std.enc.hex_32(std.crypto.sha256(bytes)) == c.sha256
+}
+
+/// The paths of all files in `folder` and below. `.None` if something cannot be read, or is no plain file: a link could lead
+/// anywhere. The Finder leaves its `.DS_Store` in every folder that it shows, so that one does not count.
+priv fn files_in(folder: str) -> Option<Vec<str>> needs { std.sys.Fs } {
+    let found: Vec<str> = []
+    if gather(folder, "", mut found) { .Some(found) } else { .None }
+}
+
+priv fn gather(folder: str, inner: str, mut found: Vec<str>) -> bool needs { std.sys.Fs } {
+    for entry in std.sys.Fs.list("$folder/$inner") ?? return false {
+        let path = "$inner${entry.name}"
+        if entry.kind == .Dir {
+            if !gather(folder, "$path/", mut found) { return false }
+        } else if entry.kind != .File {
+            return false
+        } else if entry.name != ".DS_Store" {
+            found.push(path)
+        }
+    }
+    true
+}
+
+/// Changes when a file in `folder` does, without reading them all. Programs can set back when a file was saved, but not when it
+/// was last changed.
+priv fn seal_of(folder: str) -> str needs { std.sys.Fs } {
+    let seal = ""
+    for path in files_in(folder) ?? return "" {
+        let stat = std.sys.Fs.stat("$folder/$path") ?? return ""
+        seal.push("$path ${stat.inode} ${stat.len} ${stat.changed.ns}\n")
+    }
+    seal
+}
+
+/// The folder that the library is in.
+priv fn Build.version_folder(b: Build) -> str { b.library[..b.library.len() - LIBRARY.len() - 1].clone() }
+
+/// What the app knows about the plugins in `cast.installed_folder`.
+pub struct Installed {
+    listed: Vec<Listed> = []
+    /// Those that were checked, by the path of their library, and `seal_of` from then.
+    checked: Map<str, str> = Map.new()
+    /// Those that were taken away because something in them was changed.
+    removed: Vec<str> = []
+}
+
+@derive(Copy)
+pub enum Verdict {
+    Good
+    /// Another version than the one in the list, such as after an update of the app. The right one is on its way.
+    Outdated
+    /// Nobody knows it.
+    Unknown
+    /// It is not what was downloaded.
+    Changed
+}
+
+/// Whether a build may be loaded, or stay. Reads all of it only when something changed.
+pub fn Installed.judge(mut i: Installed, b: Build) -> Verdict needs { std.sys.Fs } {
+    let at = i.listed.find_index({ l => l.name == b.name && l.sha256 == b.stamp }) ?? {
+        return if i.listed.any({ l => l.name == b.name }) { .Outdated } else { .Unknown }
+    }
+    let folder = b.version_folder()
+    let seal = seal_of(folder)
+    if !seal.is_empty() && (i.checked.lookup(b.library) ?? "") == seal { return .Good }
+    let _ = i.checked.remove(b.library)
+    if !i.listed[at].is_in(folder) { return .Changed }
+    i.checked.insert(b.library.clone(), seal)
+    .Good
+}
+
+/// Takes a changed version away, so that the right one is downloaded in its place. Only once, or a mistake in the list would have
+/// it come again and again. False if it is still there.
+pub fn Installed.take_away(mut i: Installed, b: Build) -> bool needs { std.sys.Fs } {
+    if i.removed.contains(b.library) { return false }
+    i.removed.push(b.library.clone())
+    std.sys.Fs.remove_tree(b.version_folder()) ?? return false
+    true
+}
+
+// Plugins of the user
+
+/// What the ids of the rows about a plugin that is not allowed yet start with. Its name follows, which has no spaces.
+priv const ASK: str = "ask "
+priv const LOOK: str = "look "
+priv const ALLOW: str = "allow "
+priv const REFUSE: str = "refuse "
+
+/// The row that leads to the question.
+pub fn ask_row(name: str) -> Row {
+    Row { plugin: "", item: cast.Item { id: "$ASK$name", title: "Allow the new plugin “$name”?", subtitle: "It is not running", icon: "hand.raised" } }
+}
+
+/// Enter by habit only shows the files.
+priv fn answer_rows(name: str) -> Vec<Row> {
+    [
+        Row { plugin: "", item: cast.Item { id: "$LOOK$name", title: "Show “$name” in the Finder", subtitle: "Read it first", icon: "folder" } }
+        Row { plugin: "", item: cast.Item { id: "$ALLOW$name", title: "Allow “$name”", subtitle: "It can do all that Oxyglobin can", icon: "checkmark.shield" } }
+        Row { plugin: "", item: cast.Item { id: "$REFUSE$name", title: "Turn “$name” Off", subtitle: "Never ask", icon: "circle.slash" } }
+    ]
+}
+
+/// Enter on one of these rows. False if it is another.
+pub fn App.pick_about_new(mut a: App, id: str) -> bool needs { Everything } {
+    let space = id.find(" ") ?? return false
+    let name = id[space + 1..].clone()
+    let what = id[..space + 1]
+    if what == ASK {
+        a.show_answer(answer_rows(name), 0, true)
+        return true
+    }
+    if what == LOOK {
+        let _ = cast.open("${a.builder.config}/plugins/$name")
+    } else if what == ALLOW {
+        a.allow(name)
+    } else if what == REFUSE {
+        a.choices.switch(name, name)
+        if a.save_choices() { a.say("“$name” is off. The settings can turn it on") }
+        let _ = a.refresh()
+    } else {
+        return false
+    }
+    a.hide()
+    true
+}
+
+/// Has a plugin of the user compiled and loaded from now on, whatever changes in it.
+pub fn App.allow(mut a: App, name: str) needs { Everything } {
+    if !is_plugin_name(name) { return }
+    a.choices.allow(name)
+    let _ = a.save_choices()
+    let _ = a.refresh()
+}
+
+/// Leaves only the plugins that are allowed, and notes the others in `waiting`. When this version of the app runs for the
+/// first time, those that it compiled before are allowed: they ran already, so a question would protect from nothing.
+/// One that was never compiled is new, also then.
+pub fn App.keep_allowed(mut a: App, mut sources: Vec<Source>) needs { Everything } {
+    if a.choices.allowed.is_none() && !a.is_choices_broken {
+        let known: Vec<str> = [s.name.clone() for s in sources if a.builder.has_built(s.name)]
+        let is_new = !known.is_empty()
+        a.choices.allowed = .Some(known)
+        if is_new { let _ = a.save_choices() }
+    }
+    sources.retain { s => !a.choices.is_off(s.name) }
+    a.waiting = [s.name.clone() for s in sources if !a.choices.is_allowed(s.name)]
+    sources.retain { s => a.choices.is_allowed(s.name) }
+}

@@ -1,0 +1,80 @@
+namespace oxyglobin
+
+priv fn hash(text: str) -> str { std.enc.hex_32(std.crypto.sha256(std.bytes.of_str(text))) }
+
+/// A plugin that is installed as it was listed.
+priv fn dice() -> Installed needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("/i/dice/v2/files/sounds")?
+    std.sys.write_text("/i/dice/v2/plugin.dylib", "code")?
+    std.sys.write_text("/i/dice/v2/files/sounds/a.wav", "la")?
+    let contents: Vec<Content> = [Content { path: "files/sounds/a.wav", sha256: hash("la") }, Content { path: "plugin.dylib", sha256: hash("code") }]
+    Installed { listed: [Listed { name: "dice", sha256: "v2", contents }] }
+}
+
+priv fn build(name: str, version: str) -> Build {
+    Build { name: name.clone(), origin: .Installed, stamp: version.clone(), library: "/i/$name/$version/plugin.dylib", folder: "/i/$name/$version/files" }
+}
+
+test "an installed plugin is good while each file is the one in the list" {
+    provide { std.sys.MemFs } {
+        let i = dice()?
+        assert i.judge(build("dice", "v2")) is .Good
+        assert i.judge(build("dice", "v1")) is .Outdated && i.judge(build("other", "v2")) is .Unknown
+        std.sys.write_text("/i/dice/v2/files/.DS_Store", "x")?
+        assert i.judge(build("dice", "v2")) is .Good
+    }
+}
+
+test "a file that is changed, added or missing makes it bad" {
+    for (path, text) in [("plugin.dylib", "evil"), ("files/sounds/a.wav", "evil"), ("files/more", "")] {
+        provide { std.sys.MemFs } {
+            let i = dice()?
+            std.sys.write_text("/i/dice/v2/$path", text)?
+            assert i.judge(build("dice", "v2")) is .Changed
+        }
+    }
+    provide { std.sys.MemFs } {
+        let i = dice()?
+        std.sys.Fs.remove("/i/dice/v2/files/sounds/a.wav")?
+        assert i.judge(build("dice", "v2")) is .Changed
+    }
+    provide { std.sys.MemFs } {
+        let i = dice()?
+        std.sys.Fs.symlink("/elsewhere", "/i/dice/v2/files/link")?
+        assert i.judge(build("dice", "v2")) is .Changed
+    }
+}
+
+test "a change is noticed after the first check too, on a real disk" {
+    provide { std.sys.Host } {
+        let t = std.r#test.TempDir.with_prefix("oxyglobin")?
+        defer std.r#test.TempDir.close_quiet(move t)
+        let folder = "${t.path()}/dice/v1"
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.write_text("$folder/plugin.dylib", "code")?
+        let i = Installed { listed: [Listed { name: "dice", sha256: "v1", contents: [Content { path: "plugin.dylib", sha256: hash("code") }] }] }
+        let b = Build { library: "$folder/plugin.dylib", ..build("dice", "v1") }
+        assert i.judge(b) is .Good && i.judge(b) is .Good
+        std.sys.write_text("$folder/plugin.dylib", "evil")?
+        assert i.judge(b) is .Changed
+    }
+}
+
+test "a changed plugin makes room for a new download, but only once" {
+    provide { std.sys.MemFs } {
+        let i = dice()?
+        assert i.take_away(build("dice", "v2"))
+        assert !std.sys.Fs.exists("/i/dice/v2")? && std.sys.Fs.exists("/i/dice")?
+        assert !i.take_away(build("dice", "v2"))
+    }
+}
+
+test "the list is read as the build writes it, and without one nothing is known" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/store.json", "[{\"name\":\"dice\",\"title\":\"Dice\",\"sha256\":\"v2\",\"bytes\":3,\"contents\":[{\"path\":\"plugin.dylib\",\"sha256\":\"aa\"}]}]")?
+        let all = read_list("/store.json")
+        assert all.len() == 1 && all[0].sha256 == "v2" && all[0].contents[0].path == "plugin.dylib"
+        std.sys.write_text("/store.json", "[{")?
+        assert read_list("/store.json").is_empty() && read_list("/none").is_empty()
+    }
+}

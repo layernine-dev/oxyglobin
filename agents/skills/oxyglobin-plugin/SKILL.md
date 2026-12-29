@@ -21,9 +21,11 @@ Blood is new and changes often. Do not write it from memory: read the `blood` sk
    ```sh
    blood check plugins/<name> && blood test plugins/<name> && blood lint plugins/<name>
    ```
-4. If Oxyglobin is running (`pgrep -x Oxyglobin`), it has compiled the plugin too. `~/Library/Caches/Oxyglobin/<name>.log`
+4. A plugin with a new name waits until the user allows it: tell them to open Oxyglobin and pick "Allow the new plugin …?". Never write to
+   `settings.json` to get around that. Later changes need no new answer.
+5. If Oxyglobin is running (`pgrep -x Oxyglobin`), and the plugin is allowed, it has compiled it too. `~/Library/Caches/Oxyglobin/<name>.log`
    has the compiler's output, and a new `<name>-*.dylib` there means that it worked.
-5. Tell the user what to type or press, and what you could not test.
+6. Tell the user what to type or press, and what you could not test.
 
 Never edit `kit/` or the skills: the app overwrites them when it starts.
 
@@ -98,6 +100,14 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - Rows that are always there go in `Info.commands`, not in `search`. The app finds them by title and lists them in its settings, where
   the user can give each one a shortcut and an alias.
 - To show something new in one, such as a progress bar, `offer` a row with the same `id` in `search`. It replaces the command.
+
+- A link can run a command: `oxyglobin://run/<plugin>/<id>`, from Shortcuts, a script or any web page. `link` in the item says what happens then:
+  - `.Select`, which is normal, only shows the row, and the user has to press Enter.
+  - `.Run` runs it at once. Only for what does no harm at any time, however often: nothing that deletes, sends, types or pastes, costs money,
+    or shows something private.
+  - `.Never` refuses. For what cannot be undone, also if it asks again before it does it.
+- A link only gets to `Info.commands`, never to a row from `search`, and `run` cannot tell that it came from one. A link can also type any text after
+  the keyword, so `search` must do nothing but find rows. Its `out.fetch` then waits until the user presses Enter or types.
 
 **Rows from `search`**
 - `out.offer(query, item)` adds the item if its title matches, and scores it. `out.items.push(item)` always adds it.
@@ -298,12 +308,11 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `look` holds the theme.
 
 **Compiled plugins**
-- `cast.installed_folder()` has plugins that need no source and no Blood: `<name>/<version>/plugin.dylib`, and `files/` next to it, which
-  becomes `me.folder`. Oxyglobin loads one within a second after its folder is there, and drops it when the folder is gone. So a plugin
-  can install others. `store.blood` does, with a program that downloads, checks and unpacks.
-- To make one, take the newest `~/Library/Caches/Oxyglobin/<name>-*.dylib`, and the folder of the same name in `files/` there. Move the
-  complete `<version>` folder in place at once, and use another version name for each build.
-- It works only with the `ABI` that it was built for. One that does not load is ignored.
+- `cast.installed_folder()` has the plugins of "Get Plugins", which need no source and no Blood. Oxyglobin only loads those that are in its own
+  signed list, with exactly the files that the list names. So do not put anything there, and do not write to `me.folder`: a plugin that
+  changed is taken away and downloaded again.
+- A plugin of the user is always its source, in `~/.config/oxyglobin/plugins`. One that makes others for the user, as "New Plugin" does, sets
+  `out.made = name` in the same `run`, and the new one needs no question.
 
 ## Examples
 

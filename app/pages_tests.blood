@@ -214,9 +214,9 @@ test "the settings start with the way in and the plugins, and typing finds the r
             let a = no_app()
             a.choices.off.push(SwitchedOff { plugin: "zz", title: "Zz" })
             a.show_settings()
-            assert [r.item.title.clone() for r in a.list.rows] == ["Open Oxyglobin", "cb", "em", "Zz"]
-            assert a.list.rows[1].item.subtitle == "On" && a.list.rows[3].item.subtitle == "Off"
-            a.change(a.list.rows[1].clone())
+            assert [r.item.title.clone() for r in a.list.rows] == ["Open Oxyglobin", "Hide in Screenshots and Screen Sharing", "cb", "em", "Zz"]
+            assert a.list.rows[2].item.subtitle == "On" && a.list.rows[4].item.subtitle == "Off"
+            a.change(a.list.rows[2].clone())
             assert a.page is .Part(_) && [r.item.title.clone() for r in a.list.rows] == ["Turn cb Off", "Open cb"]
             assert a.list.rows[1].item.subtitle == "No shortcut" && a.as_found(a.list.rows[1]).item.subtitle.is_empty()
             a.set_query("open")
@@ -226,7 +226,7 @@ test "the settings start with the way in and the plugins, and typing finds the r
             a.set_query("open em")
             assert a.list.rows.len() == 1 && a.list.rows[0].key() == "em/open"
             a.set_query("")
-            a.change(a.list.rows[3].clone())
+            a.change(a.list.rows[4].clone())
             assert [r.item.title.clone() for r in a.list.rows] == ["Turn Zz On"]
             Cocoa.pool_pop(pool)
         }
@@ -296,6 +296,60 @@ test "rows stay collected while the user searches the same list, and only there"
             assert collected(a) == ["one"]
             a.set_query("o")
             assert a.list.collected.is_empty()
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+@tag("mac")
+test "a new plugin of the user waits until it is allowed, and one that ran before does not" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            a.toast = Toast.new(Classes { app: Cocoa.ns_view(), delegate: Cocoa.ns_view(), panel: Cocoa.ns_panel(), box: Cocoa.ns_view(), frame: Cocoa.ns_view(), list: Cocoa.ns_view(), menu: Cocoa.ns_view(), overlay: Cocoa.ns_view(), tile: Cocoa.ns_view(), popup: Cocoa.ns_view() })
+            std.sys.Fs.make_dir_all("/none")?
+            std.sys.write_text("/none/old-1.dylib", "")?
+            let sources: Vec<Source> = [Source { name: "old", stamp: "2" }, Source { name: "new", stamp: "1" }]
+            a.keep_allowed(mut sources)
+            assert sources.len() == 1 && sources[0].name == "old" && a.waiting == ["new"]
+
+            a.set_query("")
+            let row = a.list.rows[0].clone()
+            assert row.item.title.contains("“new”")
+            a.run_row(row)
+            assert a.page is .Answer && a.list.rows.len() == 3 && !a.choices.is_allowed("new")
+            a.run_row(a.list.rows[1].clone())
+            assert a.choices.is_allowed("new") && a.page is .Search
+            let .Some(saved) = Choices.load("/none/settings.json") else { assert false; return }
+            assert saved.is_allowed("new") && saved.is_allowed("old")
+
+            // From now on, having been compiled is not enough.
+            std.sys.write_text("/none/late-1.dylib", "")?
+            let later: Vec<Source> = [Source { name: "late", stamp: "1" }, Source { name: "new", stamp: "9" }]
+            a.keep_allowed(mut later)
+            assert later.len() == 1 && later[0].name == "new" && a.waiting == ["late"]
+            a.run_row(answer_rows("late")[2].clone())
+            let off: Vec<Source> = [Source { name: "late", stamp: "1" }]
+            a.keep_allowed(mut off)
+            assert off.is_empty() && a.waiting.is_empty() && a.choices.is_off("late")
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+@tag("mac")
+test "without readable settings no plugin of the user is allowed" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            a.is_choices_broken = true
+            std.sys.Fs.make_dir_all("/none")?
+            std.sys.write_text("/none/old-1.dylib", "")?
+            let sources: Vec<Source> = [Source { name: "old", stamp: "2" }]
+            a.keep_allowed(mut sources)
+            assert sources.is_empty() && a.waiting == ["old"] && a.choices.allowed.is_none()
             Cocoa.pool_pop(pool)
         }
     }

@@ -85,6 +85,31 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 | `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
 | `menubar` | Hides icons in the menu bar, and opens their menus from the panel. See [Menu bar icons](#menu-bar-icons) |
 
+### Screen sharing
+
+"Hide in Screenshots and Screen Sharing" in Settings asks macOS to leave out the panel, its messages, and what plugins show at the bottom of the
+screen or below the menu bar. It is off at first. You still see all of it yourself.
+
+Do not rely on it for secrets. It is a request, and macOS does not promise that apps follow it: people report that newer ways of recording, on
+macOS 15.4 and later, still show such windows. On macOS 27.3 it worked in our test with screenshots and with the way of recording that Apple gives
+to apps, but not every app was tried. So try it once with the app that you share with. It never covers the items in the menu bar, windows
+that a plugin makes itself, text that is already in another app, or a camera.
+
+### Which plugins may run
+
+A plugin runs inside Oxyglobin, with its permissions, so it could read what you type. Two checks are made before one is loaded:
+
+- **Plugins from "Get Plugins"** have to be, file by file, what belongs to your version of Oxyglobin. One that something else changed is
+  not loaded but downloaded again, and one that is not in the list is never loaded. After an update of the app the old versions wait until
+  the new ones are here, so that takes a connection.
+- **Plugins in `~/.config/oxyglobin/plugins`** are neither compiled nor loaded until you allow them. The opening page then has a row "Allow
+  the new plugin …?", which can show you the files first. Oxyglobin asks once for each name. Later changes to an allowed plugin just run, so that you
+  or an AI can work on it. What you make with "New Plugin" is allowed, and so is what already ran when this question was new.
+
+This notices a plugin that you did not put there: from an installer, a script or files that you copied. It does not stop a program that is after
+Oxyglobin itself and runs as you: that can change a plugin you allowed, what was compiled from it, or the list of allowed plugins in
+`settings.json`. Allowing a plugin is also no check of what it does.
+
 ### Clipboard
 
 "Keep History" sets how long the clipboard history stays: until Oxyglobin quits, or 1 to 90 days. It holds up to 1000 items, 4 MB of text (with that in pictures) and
@@ -198,6 +223,28 @@ shows its icon for a moment when you first open its menu.
 If macOS does not follow, "Restart the Menu Bar" helps. Apple does not document these switches, so an update of macOS can break this. Then
 the plugin changes nothing. How they are stored comes from CapyBar, which is under the MIT license.
 
+### Links
+
+Shortcuts, scripts and other apps can open Oxyglobin with a link, such as with the action "Open URLs", or `open` in a terminal:
+
+| Link | What it does |
+|---|---|
+| `oxyglobin://open` | Opens the panel |
+| `oxyglobin://search?q=red%20panda` | Opens it with this text in the search field |
+| `oxyglobin://list/emoji` | Opens the list of a plugin's keyword. `?q=cat` searches it |
+| `oxyglobin://run/system/Toggle%20Dark%20Mode` | Runs a command of a plugin |
+
+To get the link of a command, select it, press `⌘K` and choose "Copy Link". For links of your own, write a space as `%20`, and other special
+characters in the same way: a `+` stays a plus. `open -g` leaves the app in front where it is, which is best for a command that needs no panel.
+
+Any web page can open such a link too, and most browsers only ask once. So a link can do less than you:
+
+- Most commands are only shown, and run when you press Enter. Only what does no harm runs at once, such as Toggle Dark Mode. Emptying the Trash,
+  shutting down and the like cannot be run by a link at all. The plugin decides which it is.
+- A text to search for is never run. If a plugin would look it up on the web, that waits until you press Enter or type.
+- For a moment after a link, Enter does nothing, in case you were typing in another app.
+- A link with a mistake in it does nothing, and Oxyglobin says so.
+
 ## Ask an AI for a plugin
 
 Start your agent in `~/.config/oxyglobin` and say what you want:
@@ -240,7 +287,7 @@ pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
 }
 ```
 
-Save it, and it is compiled and loaded in a second or two. If it does not compile, the last version
+Save it, and it is compiled and loaded in a second or two. If you made the folder in another way, the panel asks first. If it does not compile, the last version
 that did keeps running, and the panel has a row that shows the error. If it crashes, it is started again.
 
 - **Everything a plugin can do** is in [`kit/plugin.blood`](../kit/plugin.blood): rows for what is typed, actions for `⌘K`, keywords, global hotkeys, a
@@ -270,7 +317,7 @@ open "dist/Oxyglobin Dev.app"
 ```
 
 That makes "Oxyglobin Dev", which macOS takes for another app than Oxyglobin: each keeps its own permissions. They share your plugins and
-settings, so run one at a time. Your own build does not update itself. [`RELEASING.md`](RELEASING.md) has the steps for a release.
+settings, so run one at a time. Its links start with `oxyglobin-dev://`. Your own build does not update itself. [`RELEASING.md`](RELEASING.md) has the steps for a release.
 
 ## Layout
 

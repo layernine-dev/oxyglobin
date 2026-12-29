@@ -1,0 +1,30 @@
+namespace oxyglobin
+
+/// How often to look at the plugin folders by itself, in nanoseconds: only for a change that macOS did not tell about.
+priv const FALLBACK: u64 = 30_000_000_000
+/// The same if macOS tells about none.
+priv const POLL: u64 = 400_000_000
+
+/// Has macOS call `callback` on the main thread soon after something changes in `folders` or below, which have to be there. False if
+/// it will not.
+pub fn watch(folders: Vec<str>, callback: u64) -> bool needs { Cocoa, cast.Mac, Dl, std.sys.Fs } {
+    let queue = Dl.dlsym(std.u64.MAX - 1, c"_dispatch_main_q") // Looks everywhere. It is the queue itself, not its address.
+    if queue == 0 { return false }
+    let paths = cast.Mac.array(cast.Mac.ns_array())
+    // macOS tells about the real place of a file, such as in a folder with dotfiles that a link leads to.
+    for folder in folders { cast.Mac.add_object(paths, cast.ns(std.sys.Fs.resolve(folder) ?? folder.clone())) }
+    // From now on. The first change is told at once, and what follows within 0.2 seconds together. Also when a folder itself is moved.
+    let stream = Cocoa.new_watch(0, callback, 0, paths, std.u64.MAX, 0.2, 2 | 4)
+    if stream == 0 { return false }
+    Cocoa.set_watch_queue(stream, queue)
+    Cocoa.start_watch(stream)
+}
+
+/// Whether to look at the plugin folders now, `now` being the time.
+pub fn App.is_look_due(a: App, now: u64) -> bool { a.has_news || now >= a.next_look }
+
+/// Notes that the folders were looked at. Before that happens, so that a change in the middle of it counts.
+pub fn App.note_look(mut a: App, now: u64) {
+    a.has_news = false
+    a.next_look = now + (if a.is_watching { FALLBACK } else { POLL })
+}

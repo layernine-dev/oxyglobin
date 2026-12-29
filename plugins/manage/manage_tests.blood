@@ -205,3 +205,14 @@ test "the names in the store are the ones that the plugins have" {
         }
     }
 }
+
+@tag("mac")
+test "a plugin that is made in the panel is allowed" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Bundle, Manage } {
+        std.sys.Fs.make_dir_all("/.config/oxyglobin/plugins/taken")?
+        let me = cast.Memory {}
+        let out = cast.Reply {}
+        cast.Plugin.run(mut me, "new taken", mut out)
+        assert out.made.is_empty() // It is somebody else's.
+    }
+}

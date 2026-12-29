@@ -36,6 +36,11 @@ pub fn Builder.sources(b: Builder) -> Vec<Source> needs { std.sys.Fs } {
     found
 }
 
+/// Whether a version of the plugin was compiled before, and so was loaded.
+pub fn Builder.has_built(b: Builder, name: str) -> bool needs { std.sys.Fs } {
+    (std.sys.Fs.list(b.cache) ?? []).any({ f => f.name.starts_with("$name-") && f.name.ends_with(".dylib") })
+}
+
 /// Changes whenever a source file, or one of `files/` or `helper/`, is saved, added or removed. `.None` if this is
 /// no package.
 priv fn stamp_of(folder: str) -> Option<str> needs { std.sys.Fs } {

@@ -1,0 +1,139 @@
+namespace oxyglobin
+
+priv fn asked_by(link: str) -> Option<Target> { parse_link(link, "oxyglobin") }
+
+test "a link says what it wants" {
+    assert asked_by("oxyglobin://open") == .Some(.Open)
+    assert asked_by("OxyGlobin://open") == .Some(.Open)
+    assert asked_by("oxyglobin://search?q=red%20panda") == .Some(.Search("red panda"))
+    assert asked_by("oxyglobin://search?q=a+b=c%26d%C3%A4") == .Some(.Search("a+b=c&dä"))
+    assert asked_by("oxyglobin://search?q=") == .Some(.Search(""))
+    assert asked_by("oxyglobin://list/emoji") == .Some(.List { plugin: "emoji", text: "" })
+    assert asked_by("oxyglobin://list/emoji?q=cat") == .Some(.List { plugin: "emoji", text: "cat" })
+    assert asked_by("oxyglobin://run/system/Toggle%20Dark%20Mode") == .Some(.Run { plugin: "system", id: "Toggle Dark Mode" })
+    assert asked_by("oxyglobin://run/files/a%2Fb") == .Some(.Run { plugin: "files", id: "a/b" })
+}
+
+test "all else is no link" {
+    let all: Vec<str> = [
+        "", "oxyglobin", "oxyglobin:", "oxyglobin://", "oxyglobin:open", "oxyglobin:///open", "https://open", "oxyglobin-dev://open", "xoxyglobin://open"
+        "oxyglobin://Open", "oxyglobin://open/", "oxyglobin://open?", "oxyglobin://open?q=a", "oxyglobin://open#a", "oxyglobin://me@open", "oxyglobin://open:80"
+        "oxyglobin://search", "oxyglobin://search?", "oxyglobin://search?q", "oxyglobin://search?Q=a", "oxyglobin://search?text=a", "oxyglobin://search/?q=a"
+        "oxyglobin://search?q=a&q=b", "oxyglobin://search?q=a&run=1", "oxyglobin://search?q=a#b"
+        "oxyglobin://search?q=a b", "oxyglobin://search?q=ä", "oxyglobin://search?q=a\nb"
+        "oxyglobin://search?q=%", "oxyglobin://search?q=%4", "oxyglobin://search?q=%zz", "oxyglobin://search?q=%+1", "oxyglobin://search?q=%FF"
+        "oxyglobin://search?q=%C3", "oxyglobin://search?q=%C0%AF", "oxyglobin://search?q=%ED%A0%80"
+        "oxyglobin://search?q=%00", "oxyglobin://search?q=a%0Ab", "oxyglobin://search?q=%1B", "oxyglobin://search?q=%7F", "oxyglobin://search?q=%C2%85"
+        "oxyglobin://search?q=%E2%80%A8", "oxyglobin://search?q=%E2%80%AE"
+        "oxyglobin://list", "oxyglobin://list/", "oxyglobin://list/a/b", "oxyglobin://list/..", "oxyglobin://list/a%62", "oxyglobin://list/Emoji"
+        "oxyglobin://run", "oxyglobin://run/a", "oxyglobin://run/a/", "oxyglobin://run//b", "oxyglobin://run/a/b/", "oxyglobin://run/a/b/c", "oxyglobin://run/a/b?q=c"
+        "oxyglobin://run/a/%0A", "oxyglobin://run/../b", "oxyglobin://delete/a/b"
+    ]
+    let read_anyway: Vec<str> = [link.clone() for link in all if asked_by(link).is_some()]
+    assert read_anyway == []
+    assert parse_link("://open", "") == .None
+}
+
+test "a link and what is in it can only be so long" {
+    let text = "a".repeat(1024)
+    assert asked_by("oxyglobin://search?q=$text") == .Some(.Search(text.clone()))
+    assert asked_by("oxyglobin://search?q=${text}a") == .None
+    // The decoded text counts, but the link has an end too.
+    assert asked_by("oxyglobin://search?q=${"%61".repeat(1024)}") == .Some(.Search(text.clone()))
+    assert asked_by("oxyglobin://search?q=${"%C3%A4".repeat(700)}") == .None
+    assert asked_by("oxyglobin://run/a/${"b".repeat(200)}").is_some()
+    assert asked_by("oxyglobin://run/a/${"b".repeat(201)}") == .None
+}
+
+test "the link to a command leads there" {
+    for id in ["open", "Toggle Dark Mode", "a/b?c#d%20&e", "ä 🎲", "x-1_2.3"] {
+        assert asked_by(command_link("oxyglobin", "some_one", id)) == .Some(.Run { plugin: "some_one", id: id.clone() })
+    }
+    assert command_link("oxyglobin", "system", "Log Out") == "oxyglobin://run/system/Log%20Out"
+}
+
+priv fn some_plugins() -> Vec<Plugin> {
+    let commands: Vec<cast.Item> = [
+        cast.Item { id: "plain", title: "Plain" }
+        cast.Item { id: "quick", title: "Quick", link: .Run }
+        cast.Item { id: "wipe", title: "Wipe", link: .Never }
+    ]
+    [
+        Plugin { name: "tools", origin: .BuiltIn, stamp: "", folder: "", entry: 0, state: 0, known: [], info: cast.Info { name: "Tools", commands, keyword: "t" } }
+        Plugin { name: "look", origin: .BuiltIn, stamp: "", folder: "", entry: 0, state: 0, known: [], info: cast.Info { name: "Look" } }
+    ]
+}
+
+priv fn tools_step(link: str) -> LinkStep { step_of(link, "oxyglobin", some_plugins()) }
+
+test "a command only runs from a link if its plugin says so" {
+    assert tools_step("oxyglobin://run/tools/plain") == .Offer { plugin: "tools", id: "plain" }
+    assert tools_step("oxyglobin://run/tools/quick") == .Run { plugin: "tools", id: "quick" }
+    assert tools_step("oxyglobin://run/tools/wipe") == .Refuse("“Wipe” cannot be run by a link")
+    for link in ["oxyglobin://run/tools/other", "oxyglobin://run/other/quick", "oxyglobin://run/look/quick", "oxyglobin://list/look", "oxyglobin://run/tools/%20quick"] {
+        assert tools_step(link) is .Refuse(_)
+    }
+}
+
+test "a link can open a list, and what it searches for is known to be from it" {
+    let plugins = some_plugins()
+    assert step_of("oxyglobin://list/tools?q=saw", "oxyglobin", plugins) == .Type("t saw", "saw")
+    assert step_of("oxyglobin://list/tools", "oxyglobin", plugins) == .Type("t ", "")
+    assert step_of("oxyglobin://search?q=t%20saw", "oxyglobin", plugins) == .Type("t saw", "t saw")
+    assert step_of("oxyglobin://nothing", "oxyglobin", plugins) is .Refuse(_)
+}
+
+/// `no_app` with links, something that hears its timers, and messages that do not show.
+priv fn linked_app() -> App needs { Cocoa, cast.Mac, Mute } {
+    let a = no_app()
+    let deaf = Cocoa.find_class(c"OxyglobinDeaf") ?? {
+        let made = Cocoa.new_class(Cocoa.ns_object(), c"OxyglobinDeaf", 0)
+        let _ = Cocoa.add_method(made, Cocoa.sel(c"tick:"), Mute.address().raw(), c"v@:@")
+        Cocoa.register_class(made)
+        made
+    }
+    a.delegate = make(deaf)
+    a.toast = Toast { window: floating_panel(Cocoa.ns_panel()), label: make(Cocoa.ns_text_field()) }
+    a.scheme = "oxyglobin"
+    a
+}
+
+@tag("mac")
+test "a link shows its command, and an Enter that was on its way does not run it" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = linked_app()
+            a.open_link("oxyglobin://run/cb/open")
+            assert a.early_link == "oxyglobin://run/cb/open" && a.page is .Search // The plugins are not there yet.
+            a.is_launched = true
+            a.open_link("oxyglobin://run/cb/open")
+            assert a.page is .Answer && a.note == FROM_LINK && a.selected_key() == "cb/open"
+            let _ = a.handle(.Pressed(.Enter))
+            assert cast.text_of(Cocoa.text(a.toast.label)).is_empty()
+            a.link_until = 0
+            let _ = a.handle(.Pressed(.Enter))
+            assert cast.text_of(Cocoa.text(a.toast.label)).starts_with("cb crashed") // It was asked, and answers nothing.
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+@tag("mac")
+test "a text from a link asks nothing of the web before the user does" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = linked_app()
+            a.is_launched = true
+            a.open_link("oxyglobin://list/cb?q=word")
+            assert a.panel.query() == "cb word"
+            a.wanted.push(Wanted { plugin: "cb", fetch: cast.Fetch { id: "word", url: "https://example.com" } })
+            assert a.is_held() && a.fetch_at == 0
+            a.link_until = 0
+            let _ = a.handle(.Pressed(.Enter))
+            assert !a.is_held() && a.wanted.len() == 1 // Now on its way.
+            Cocoa.pool_pop(pool)
+        }
+    }
+}

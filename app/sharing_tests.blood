@@ -1,0 +1,37 @@
+namespace oxyglobin
+
+extern service Look {
+    @objc("sharingType") fn sharing(window: cast.Id) -> u64;
+}
+
+@tag("mac")
+test "the windows are left out of pictures of the screen only if the user wants that" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute, Look } {
+            let pool = Cocoa.pool_push()
+            let a = linked_app()
+            std.sys.Fs.make_dir_all("/none")?
+            a.set_all_sharing()
+            assert Look.sharing(a.panel.window) == 1 && Look.sharing(a.toast.window) == 1
+            a.show_settings()
+            a.set_query("screen sharing")
+            a.change(a.list.rows[0].clone())
+            assert a.page is .Setting(_) && a.selected_key() == "/no"
+            if a.page.clone() is .Setting(target) { a.pick_setting(target, "yes") }
+            assert Look.sharing(a.panel.window) == 0 && Look.sharing(a.toast.window) == 0
+            let later = floating_panel(Cocoa.ns_panel())
+            a.set_sharing(later)
+            assert Look.sharing(later) == 0
+            // It is still so after a restart.
+            a.choices = Choices {}
+            a.load_choices()
+            assert a.is_private()
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+test "the choice is no until the user makes one" {
+    let s = core_settings()[0]
+    assert s.current("") == "no" && s.current("yes") == "yes"
+}

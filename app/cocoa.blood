@@ -60,6 +60,9 @@ pub extern service Cocoa {
     @objc("mainBundle") fn main_bundle(cls: cast.Id) -> cast.Id;
     @objc("resourcePath") fn resource_path(bundle: cast.Id) -> Option<cast.Id>;
     @objc("objectForInfoDictionaryKey:") fn info(bundle: cast.Id, key: cast.Id) -> Option<cast.Id>;
+    /// By names with dots between them, also through arrays.
+    @objc("valueForKeyPath:") fn value_at(object: cast.Id, path: cast.Id) -> Option<cast.Id>;
+    @objc("firstObject") fn first(array: cast.Id) -> Option<cast.Id>;
     @objc("privateFrameworksPath") fn frameworks_path(bundle: cast.Id) -> Option<cast.Id>;
     @objc("bundleWithPath:") fn bundle_at(cls: cast.Id, path: cast.Id) -> Option<cast.Id>;
     @objc("load") fn load(bundle: cast.Id) -> bool;
@@ -81,6 +84,7 @@ pub extern service Cocoa {
     @objc("initWithContentRect:styleMask:backing:defer:") fn init_panel(panel: cast.Id, move rect: Rect, style: u64, backing: u64, lazy: bool) -> cast.Id;
     @objc("setLevel:") fn set_level(panel: cast.Id, level: i64);
     @objc("setCollectionBehavior:") fn set_collection_behavior(panel: cast.Id, behavior: u64);
+    @objc("setSharingType:") fn set_sharing(window: cast.Id, kind: u64);
     @objc("setOpaque:") fn set_opaque(panel: cast.Id, on: bool);
     @objc("setBackgroundColor:") fn set_background(panel: cast.Id, color: cast.Id);
     @objc("setHasShadow:") fn set_shadow(panel: cast.Id, on: bool);
@@ -366,6 +370,11 @@ pub extern service Cocoa {
     fn event_flags(event: cast.Id) -> u64 = "CGEventGetFlags";
     fn event_field(event: cast.Id, field: u32) -> i64 = "CGEventGetIntegerValueField";
     fn process_id() -> i32 = "getpid";
+
+    // Folders that are watched
+    fn new_watch(allocator: u64, callback: u64, context: u64, paths: cast.Id, since: u64, latency: f64, flags: u32) -> u64 = "FSEventStreamCreate";
+    fn set_watch_queue(stream: u64, queue: u64) = "FSEventStreamSetDispatchQueue";
+    fn start_watch(stream: u64) -> bool = "FSEventStreamStart";
 
     // Global hotkeys
     fn event_target() -> u64 = "GetEventDispatcherTarget";

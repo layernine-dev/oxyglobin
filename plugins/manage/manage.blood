@@ -16,7 +16,7 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
                 agent_kit()
                 cast.Item { id: "update", title: "Check for Updates", subtitle: "Oxyglobin", icon: "arrow.down.circle" }
                 about()
-                cast.Item { id: "quit", title: "Quit Oxyglobin", subtitle: "Oxyglobin", icon: "xmark.circle" }
+                cast.Item { id: "quit", title: "Quit Oxyglobin", subtitle: "Oxyglobin", icon: "xmark.circle", link: .Never }
             ],
             settings: [
                 cast.Setting {
@@ -291,6 +291,7 @@ priv fn create(name: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, 
             return
         }
     }
+    out.made = "$name"
     let _ = cast.shell("open -t '$source'")
     out.toast = "Save the file and the plugin reloads"
 }
