@@ -1,0 +1,64 @@
+namespace calc
+
+priv fn found(mut me: cast.Memory, query: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.search(mut me, query, mut out)
+    out
+}
+
+@tag("mac")
+test "normal searches get no result" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Calc } {
+        let me = cast.Memory {}
+        for query in ["", "safari", "42", "-5", "5,5", "5 km", "to", "in", "time", "front-end", "100 usd", "note to self", "7 days in paradise", "5 ü in ö", "€ in ü", "5€ü to 😀", "15:00 köln in ñandú", "time in 東京", "é1 in é", "1é in €"] {
+            let out = found(mut me, query)
+            assert out.items.is_empty() && out.fetch.is_empty()
+        }
+    }
+}
+
+@tag("mac")
+test "a row for each kind, with its unit as an action" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Calc } {
+        let me = cast.Memory {}
+        assert found(mut me, "1000-10%").items[0].id == "900"
+        let item = found(mut me, "3 GB in MB").items[0].clone()
+        assert item.title == "3000 MB" && item.id == "3000\t3000 MB"
+        let actions: Vec<cast.Action> = []
+        cast.Plugin.actions(mut me, item.id, mut actions)
+        assert actions.len() == 1 && actions[0].title == "Copy “3000 MB”"
+        assert found(mut me, "12:00 utc in utc+1").items[0].title == "13:00 UTC+1"
+    }
+}
+
+@tag("mac")
+test "rates are asked for once, kept on disk, and work without a connection" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Calc } {
+        let me = cast.Memory {}
+        let first = found(mut me, "100 eur in usd")
+        // The address is always the same, so it says nothing about what was typed.
+        assert first.fetch.len() == 1 && first.fetch[0].url == RATES && first.items[0].motion == .Loader
+
+        let failed = cast.Reply {}
+        cast.Plugin.fetched(mut me, "rates", cast.Fetched { status: 0 }, mut failed)
+        let without = found(mut me, "100 eur in usd")
+        assert failed.then == .Search && without.fetch.is_empty() && without.items[0].title == "No exchange rates"
+        let again = cast.Reply {}
+        cast.Plugin.run(mut me, without.items[0].id, mut again)
+        assert again.fetch.len() == 1 && again.then == .Stay
+
+        let answer = r#"[{"date":"2026-12-29","base":"EUR","quote":"EUR","rate":1.0},{"date":"2026-12-29","base":"EUR","quote":"USD","rate":1.25}]"#
+        std.sys.write_text("/answer", answer)?
+        cast.Plugin.fetched(mut me, "rates", cast.Fetched { status: 200, file: "/answer" }, mut again)
+        let fresh = cast.Memory {}
+        let done = found(mut fresh, "100 eur in usd")
+        assert done.fetch.is_empty() && done.items[0].title == "125.00 USD" && done.items[0].subtitle == "100 EUR, rate of 2026-12-29"
+
+        // Old ones are shown while new ones are on their way.
+        let old: str = std.sys.Fs.read_text(rates_file())?
+        std.sys.write_text(rates_file(), "1000${old[old.find("\n")?..]}")?
+        let later = cast.Memory {}
+        let stale = found(mut later, "100 eur in usd")
+        assert stale.fetch.len() == 1 && stale.items[0].title == "125.00 USD"
+    }
+}

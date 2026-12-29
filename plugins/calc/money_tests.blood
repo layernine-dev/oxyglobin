@@ -1,0 +1,34 @@
+namespace calc
+
+priv const ANSWER: str = r#"[{"date":"2026-12-28","base":"EUR","quote":"BTC","rate":0.00002},{"date":"2026-12-29","base":"EUR","quote":"EUR","rate":1.0},{"date":"2026-12-24","base":"EUR","quote":"JPY","rate":150},{"date":"2026-12-29","base":"EUR","quote":"USD","rate":1.25},{"date":"2026-12-29","base":"EUR","quote":"AAVE","rate":0.01}]"#
+
+priv fn asked(query: str) -> str { if exchange(query) is .Some(e) { "${show(e.amount)} ${e.from} ${e.to}" } else { "none" } }
+
+test "codes, symbols and words" {
+    assert asked("100 usd to eur") == "100 USD EUR" && asked("100 € in $") == "100 EUR USD" && asked("100€ in $") == "100 EUR USD"
+    assert asked("$1,200.50 to GBP") == "1200.5 USD GBP" && asked("5,50 Euro in Franken") == "5.5 EUR CHF" && asked("chf 20 nach eur") == "20 CHF EUR"
+    assert asked("5 pounds to dollars") == "5 GBP USD" && asked("2*50 usd in yen") == "100 USD JPY"
+}
+
+test "what is no exchange shows nothing" {
+    for text in ["usd to eur", "100 usd", "100 usd to", "100 usd to usd", "100 usd to km", "100 all in one", "3 men in tub", "100 to eur", "eur in usd 5"] {
+        assert asked(text) == "none"
+    }
+}
+
+test "rates are kept as text, and the older day counts" {
+    let rates = rates_text(ANSWER, 1000)?
+    assert !rates.contains("AAVE")
+    let e = exchange("100 usd to jpy") ?? return
+    let answer = exchanged(e, rates) ?? Answer { result: "", title: "", subtitle: "" }
+    assert answer.result == "12000.00" && answer.title == "12000.00 JPY" && answer.subtitle == "100 USD, rate of 2026-12-24"
+    let small = exchange("1 jpy in btc") ?? return
+    assert (exchanged(small, rates) ?? return).title == "0.000000133333 BTC"
+    assert exchanged(e, "").is_none() && exchanged(exchange("1 usd in chf") ?? return, rates).is_none()
+}
+
+test "rates get old" {
+    let rates = rates_text(ANSWER, 100000)?
+    assert !is_old(rates, 100000) && !is_old(rates, 110000) && is_old(rates, 200000) && is_old(rates, 99000)
+    assert is_old("", 0) && is_old("nonsense\n", 0)
+}

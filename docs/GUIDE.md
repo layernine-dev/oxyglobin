@@ -69,7 +69,7 @@ These come with the app:
 | Plugin | What it does |
 |---|---|
 | `apps` | Finds and opens apps |
-| `calc` | `12*(3+4)/5`, `200 * 15%`, `2^10`. Enter copies the result |
+| `calc` | `12*(3+4)/5`, `1000-10%`, `5 km to mi`, `100 usd in eur`, `3pm pst in est`. Enter copies the result. See [Calculator](#calculator) |
 | `clipboard` | The texts, images and files you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers and text expanders copy. "Paste as Plain Text" (`⌥⇧⌘V`) pastes without fonts and colors. In Settings, "Clean Copied Links" takes parameters out of links that only track you. `cb foo` searches it, `cb image` lists the images |
 | `snippets` | Puts texts, files and the output of scripts in place of short words that you type in any app. `sn ` searches them. See [Snippets](#snippets) |
 | `system` | Lock, sleep, dark mode, empty the Trash, restart, shut down, log out |
@@ -84,6 +84,23 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 |---|---|
 | `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
 | `menubar` | Hides icons in the menu bar, and opens their menus from the panel. See [Menu bar icons](#menu-bar-icons) |
+
+### Calculator
+
+| Type | And get |
+|---|---|
+| `1000-10%`, `20% off 150`, `15% of 80` | 900, 120 and 12. `200 * 15%` is 30, and `150 - (10% + 10%)` is 120 |
+| `5 km to mi`, `72 F in C`, `5 ft 11 in in cm` | Lengths, weights, temperatures, volumes, areas, speeds, times, and data as in `100 Mbit/s in MB/s` |
+| `100 usd to eur`, `€20 in $` | Currencies, with the day that the rate is from |
+| `3pm pst in est`, `15:00 Berlin in Tokyo`, `15:00 in Tokyo`, `time in Tokyo` | Times in other places, with summer time. The day is today |
+
+`to`, `in` and `nach` all work, and so do German names, such as `3 Meilen nach km`. `5,5` is five and a half, but `1,200` is 1200. Enter copies
+the number, and `⌘K` can also copy it with its unit.
+
+`PST`, `CET` and the like stand for the time that people there have, so in summer they mean `PDT` and `CEST`. The row says which one it is.
+
+Exchange rates come from [Frankfurter](https://frankfurter.dev), which has them from central banks. While you type an exchange, Oxyglobin gets all
+rates if its own are older than six hours. It never sends what you typed. Without a connection it uses the last ones.
 
 ### Clipboard
 

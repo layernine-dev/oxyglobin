@@ -1,0 +1,281 @@
+namespace calc
+
+/// Where macOS keeps the time zones of the world, with all changes to summer time.
+priv const FOLDER: str = "/usr/share/zoneinfo"
+
+/// A place with its own time.
+pub enum Zone {
+    /// Where this Mac is.
+    Here
+    /// Always this many seconds ahead of UTC.
+    Fixed { ahead: i64, label: str }
+    /// Without a `label`, the short name of its time says what it is: `PDT`.
+    Place { rules: time.TimeZone, label: str }
+}
+
+/// What a zone has at one moment.
+priv struct Moment { at: std.time.DateTime, ahead: i64, label: str }
+
+priv fn Zone.moment(z: Zone, seconds: i64) -> Moment needs { std.sys.Clock } {
+    let now = std.time.Timestamp { ns: seconds * 1_000_000_000 }
+    let (ahead, label) = match z {
+        .Here => (std.sys.Clock.zone_offset(now) ?? 0, "local time")
+        .Fixed { ahead, label } => (ahead, label.clone())
+        .Place { rules, label } => {
+            let info = rules.offset_at(seconds)
+            (info.offset_secs.to_i64(), if label.is_empty() { info.abbrev.clone() } else { label.clone() })
+        }
+    }
+    Moment { at: std.time.at_offset(now, ahead), ahead, label }
+}
+
+/// When it is `minutes` after midnight in the zone, on the day that it is there at `now`.
+priv fn Zone.today_at(z: Zone, minutes: i64, now: i64) -> i64 needs { std.sys.Clock } {
+    let day = std.time.days_from_civil(z.moment(now).at.date)
+    let clock = day * 86400 + minutes * 60
+    // The clocks may change between now and then.
+    let guess = clock - z.moment(now).ahead
+    clock - z.moment(guess).ahead
+}
+
+/// `3pm pst in est`, `15:00 Berlin in Tokyo`, `15:00 in Tokyo` and `time in Tokyo`. `.None` if it is something else.
+pub fn clock_answer(query: str, now: i64) -> Option<Answer> needs { std.sys.Fs, std.sys.Clock } {
+    let text = query.lower().replace("?", "").trim()
+    for start in ["time in ", "current time in ", "what time is it in ", "zeit in ", "uhrzeit in ", "wie spät ist es in "] {
+        if text.starts_with(start) { return .Some(time_in(zone(text[start.len()..]) ?? return .None, now)) }
+    }
+    let typed = clock(text) ?? return .None
+    for (left, right) in splits(typed.rest) {
+        let from: Zone = if left.is_empty() { .Here } else { zone(left) ?? continue }
+        let to = zone(right) ?? continue
+        let moment = from.today_at(typed.minutes, now)
+        let (there, here) = (to.moment(moment), from.moment(moment))
+        let result = show_clock(there.at, typed.is_half_day)
+        let days = std.time.days_from_civil(there.at.date) - std.time.days_from_civil(here.at.date)
+        let subtitle = "${show_clock(here.at, typed.is_half_day)} ${here.label}"
+        if days != 0 { subtitle.push(", there it is ${show_day(there.at.date)}") }
+        return .Some(Answer { title: "$result ${there.label}", result, subtitle })
+    }
+    .None
+}
+
+priv fn time_in(z: Zone, now: i64) -> Answer needs { std.sys.Clock } {
+    let there = z.moment(now)
+    let ahead = there.ahead - Zone.Here.moment(now).ahead
+    let hours = cast.show_number(ahead.abs().to_f64() / 3600.0, 2)
+    let distance = if ahead == 0 { "same time as here" } else if ahead > 0 { "$hours h ahead" } else { "$hours h behind" }
+    let result = show_clock(there.at, false)
+    Answer { title: "$result ${there.label}", result, subtitle: "${show_day(there.at.date)}, $distance" }
+}
+
+priv fn show_clock(t: std.time.DateTime, is_half_day: bool) -> str {
+    if !is_half_day { return std.time.format_civil(t, "%H:%M") }
+    let hour = t.time.hour.to_u64()
+    "${(hour + 11) % 12 + 1}${std.time.format_civil(t, ":%M")} ${if hour < 12 { "AM" } else { "PM" }}"
+}
+
+priv fn show_day(d: std.time.Date) -> str { "${std.time.weekday_short(std.time.weekday(d))} ${std.time.format_date(d)}" }
+
+/// A time of day at the start of a text, with a space before the `rest`.
+priv struct Typed { minutes: i64, is_half_day: bool, rest: str }
+
+/// `3pm`, `3:30 pm`, `15:00` and `15 Uhr`. Not `15`, which can be anything.
+priv fn clock(text: str) -> Option<Typed> {
+    let end: u64 = 0
+    while end < text.len() && ((text.byte(end) >= '0' && text.byte(end) <= '9') || text.byte(end) == ':') { end += 1 }
+    let parts = text[..end].clone().split(":")
+    if parts.len() > 2 || parts[0].len() > 2 || (parts.len() == 2 && parts[1].len() != 2) { return .None }
+    let hours = std.num.parse_i64(parts[0]) ?? return .None
+    let minutes = if parts.len() == 2 { std.num.parse_i64(parts[1]) ?? return .None } else { 0 }
+    let rest = text[end..].trim()
+    let is_half_day = false
+    let is_time = parts.len() == 2
+    for word in ["am", "pm", "uhr"] {
+        if !rest.starts_with(word) || !(rest.len() == word.len() || rest[word.len()..].starts_with(" ")) { continue }
+        if word != "uhr" {
+            if hours < 1 || hours > 12 { return .None }
+            is_half_day = true
+            hours = hours % 12 + (if word == "pm" { 12 } else { 0 })
+        }
+        is_time = true
+        rest = rest[word.len()..].trim()
+        break
+    }
+    if !is_time || hours > 23 || minutes > 59 { return .None }
+    .Some(Typed { minutes: hours * 60 + minutes, is_half_day, rest: " $rest" })
+}
+
+/// The zone of a city, a country, `PST`, `UTC+2` or `Europe/Berlin`. The `name` is in small letters.
+pub fn zone(name: str) -> Option<Zone> needs { std.sys.Fs } {
+    let wanted = name.trim()
+    if wanted.is_empty() || wanted.len() > 40 || wanted.contains(",") || wanted.contains("=") || wanted.contains("\n") { return .None }
+    if ["here", "local", "local time", "hier"].any({ w => w == wanted }) { return .Some(.Here) }
+    if fixed(wanted) is .Some(z) { return .Some(z) }
+    if (try PLACES.find(",$wanted,")).ok() is .Some(at) {
+        let words = PLACES[at..PLACES.find_from("\n", at) ?? PLACES.len()].clone().split("=")
+        return place(words[2], words[1])
+    }
+    // The cities that zones are named after, and then the countries. In a country with several zones, the first is the one
+    // of the capital or most people, except in the large ones.
+    let zones = std.sys.Fs.read_text("$FOLDER/zone.tab") ?? return .None
+    for line in zones.lines() {
+        if line.starts_with("#") { continue }
+        let words = line.split("\t")
+        if words.len() < 3 { continue }
+        let parts = words[2].split("/")
+        let city = parts[parts.len() - 1].replace("_", " ")
+        if city.lower() == wanted || words[2].lower() == wanted { return place(words[2], city) }
+    }
+    for line in (std.sys.Fs.read_text("$FOLDER/iso3166.tab") ?? return .None).lines() {
+        let words = line.split("\t")
+        if line.starts_with("#") || words.len() != 2 || words[1].lower() != wanted { continue }
+        if ["US", "CA", "AU", "BR", "RU", "AQ"].any({ c => c == words[0] }) { return .None }
+        let at = zones.find("\n${words[0]}\t") ?? return .None
+        let columns = zones[at + 1..zones.find_from("\n", at + 1) ?? zones.len()].clone().split("\t")
+        return if columns.len() < 3 { .None } else { place(columns[2], words[1]) }
+    }
+    .None
+}
+
+priv fn place(file: str, label: str) -> Option<Zone> needs { std.sys.Fs } {
+    .Some(.Place { rules: time.load_from_dir(FOLDER, file) ?? return .None, label: label.clone() })
+}
+
+/// `UTC`, `UTC+5:30`, and the names that only summer time has.
+priv fn fixed(name: str) -> Option<Zone> {
+    let hours: i64 = match name {
+        "utc" | "gmt" => 0
+        "pdt" => -7
+        "mdt" => -6
+        "cdt" => -5
+        "edt" => -4
+        "bst" | "west" => 1
+        "cest" | "mesz" => 2
+        "eest" => 3
+        "aedt" => 11
+        "nzdt" => 13
+        _ => 99
+    }
+    let label = name.upper()
+    if hours != 99 { return .Some(.Fixed { ahead: hours * 3600, label }) }
+    if !(name.starts_with("utc+") || name.starts_with("utc-") || name.starts_with("gmt+") || name.starts_with("gmt-")) { return .None }
+    let parts = name[4..].clone().split(":")
+    let ahead = std.num.parse_u64(parts[0]) ?? return .None
+    let minutes: u64 = if parts.len() == 2 { std.num.parse_u64(parts[1]) ?? return .None } else { 0 }
+    if parts.len() > 2 || ahead > 14 || minutes > 59 { return .None }
+    let seconds = (ahead * 3600 + minutes * 60).to_i64()
+    .Some(.Fixed { ahead: if name.byte(3) == '-' { 0 - seconds } else { seconds }, label })
+}
+
+/// Names that macOS does not have for its zones, each between commas, then a label and the zone. `PST` and the like stand for
+/// the time that a place has, in summer too, because that is what people mean. Without a label, the row says which one it is.
+priv const PLACES: str = """
+,pst,pt,pacific,pacific time,==America/Los_Angeles
+,mst,mt,mountain time,==America/Denver
+,cst,ct,central time,==America/Chicago
+,est,et,eastern,eastern time,==America/New_York
+,akst,==America/Anchorage
+,hst,==Pacific/Honolulu
+,cet,mez,==Europe/Berlin
+,eet,==Europe/Helsinki
+,wet,==Europe/Lisbon
+,msk,==Europe/Moscow
+,ist,==Asia/Kolkata
+,sgt,=SGT=Asia/Singapore
+,hkt,==Asia/Hong_Kong
+,jst,==Asia/Tokyo
+,kst,==Asia/Seoul
+,aest,aet,==Australia/Sydney
+,awst,==Australia/Perth
+,nzst,==Pacific/Auckland
+,san francisco,sf,=San Francisco=America/Los_Angeles
+,la,=Los Angeles=America/Los_Angeles
+,san diego,=San Diego=America/Los_Angeles
+,seattle,=Seattle=America/Los_Angeles
+,portland,=Portland=America/Los_Angeles
+,las vegas,=Las Vegas=America/Los_Angeles
+,california,kalifornien,=California=America/Los_Angeles
+,salt lake city,=Salt Lake City=America/Denver
+,austin,=Austin=America/Chicago
+,dallas,=Dallas=America/Chicago
+,houston,=Houston=America/Chicago
+,texas,=Texas=America/Chicago
+,new orleans,=New Orleans=America/Chicago
+,minneapolis,=Minneapolis=America/Chicago
+,nyc,ny,=New York=America/New_York
+,boston,=Boston=America/New_York
+,washington,washington dc,=Washington=America/New_York
+,philadelphia,=Philadelphia=America/New_York
+,miami,=Miami=America/New_York
+,florida,=Florida=America/New_York
+,atlanta,=Atlanta=America/New_York
+,montreal,=Montreal=America/Toronto
+,ottawa,=Ottawa=America/Toronto
+,calgary,=Calgary=America/Edmonton
+,hawaii,=Hawaii=Pacific/Honolulu
+,mexiko,=Mexico=America/Mexico_City
+,rio,rio de janeiro,=Rio de Janeiro=America/Sao_Paulo
+,brasilia,=Brasilia=America/Sao_Paulo
+,argentinien,=Argentina=America/Argentina/Buenos_Aires
+,uk,united kingdom,great britain,england,scotland,großbritannien,=UK=Europe/London
+,irland,=Ireland=Europe/Dublin
+,lissabon,=Lisbon=Europe/Lisbon
+,deutschland,=Germany=Europe/Berlin
+,hamburg,=Hamburg=Europe/Berlin
+,munich,münchen,=Munich=Europe/Berlin
+,frankfurt,=Frankfurt=Europe/Berlin
+,cologne,köln,=Cologne=Europe/Berlin
+,österreich,=Austria=Europe/Vienna
+,wien,=Vienna=Europe/Vienna
+,schweiz,=Switzerland=Europe/Zurich
+,zürich,=Zurich=Europe/Zurich
+,geneva,genf,=Geneva=Europe/Zurich
+,bern,=Bern=Europe/Zurich
+,frankreich,=France=Europe/Paris
+,spanien,=Spain=Europe/Madrid
+,barcelona,=Barcelona=Europe/Madrid
+,italien,=Italy=Europe/Rome
+,rom,=Rome=Europe/Rome
+,milan,mailand,=Milan=Europe/Rome
+,niederlande,holland,the netherlands,=Netherlands=Europe/Amsterdam
+,belgien,=Belgium=Europe/Brussels
+,brüssel,=Brussels=Europe/Brussels
+,dänemark,=Denmark=Europe/Copenhagen
+,kopenhagen,=Copenhagen=Europe/Copenhagen
+,schweden,=Sweden=Europe/Stockholm
+,norwegen,=Norway=Europe/Oslo
+,finnland,=Finland=Europe/Helsinki
+,polen,=Poland=Europe/Warsaw
+,warschau,=Warsaw=Europe/Warsaw
+,krakow,krakau,=Krakow=Europe/Warsaw
+,prag,=Prague=Europe/Prague
+,czechia,tschechien,=Czechia=Europe/Prague
+,griechenland,=Greece=Europe/Athens
+,athen,=Athens=Europe/Athens
+,bukarest,=Bucharest=Europe/Bucharest
+,kiev,kiew,=Kyiv=Europe/Kyiv
+,moskau,=Moscow=Europe/Moscow
+,türkei,turkey,=Türkiye=Europe/Istanbul
+,tel aviv,=Tel Aviv=Asia/Jerusalem
+,kairo,=Cairo=Africa/Cairo
+,kapstadt,cape town,=Cape Town=Africa/Johannesburg
+,südafrika,=South Africa=Africa/Johannesburg
+,uae,abu dhabi,=UAE=Asia/Dubai
+,indien,=India=Asia/Kolkata
+,mumbai,=Mumbai=Asia/Kolkata
+,delhi,new delhi,=Delhi=Asia/Kolkata
+,bangalore,bengaluru,=Bangalore=Asia/Kolkata
+,bali,=Bali=Asia/Makassar
+,singapur,=Singapore=Asia/Singapore
+,hongkong,=Hong Kong=Asia/Hong_Kong
+,peking,beijing,=Beijing=Asia/Shanghai
+,shenzhen,=Shenzhen=Asia/Shanghai
+,tokio,=Tokyo=Asia/Tokyo
+,osaka,=Osaka=Asia/Tokyo
+,kyoto,=Kyoto=Asia/Tokyo
+,korea,south korea,südkorea,=South Korea=Asia/Seoul
+,hanoi,=Hanoi=Asia/Bangkok
+,canberra,=Canberra=Australia/Sydney
+,neuseeland,=New Zealand=Pacific/Auckland
+,wellington,=Wellington=Pacific/Auckland
+"""

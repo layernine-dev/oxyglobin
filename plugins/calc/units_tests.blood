@@ -1,0 +1,38 @@
+namespace calc
+
+priv fn converted(query: str) -> str { if convert(query) is .Some(a) { a.title } else { "none" } }
+
+test "each kind of unit" {
+    assert converted("5 km to mi") == "3.106856 mi" && converted("6 feet to m") == "1.8288 m"
+    assert converted("10 lbs in kg") == "4.535924 kg"
+    assert converted("72 F to C") == "22.222222 °C" && converted("-40 °C in °F") == "-40 °F" && converted("0 C to K") == "273.15 K"
+    assert converted("2 cups in ml") == "473.176473 ml" && converted("1 m³ in l") == "1000 l"
+    assert converted("1 ha in m2") == "10000 m²" && converted("100 sq ft to sqm") == "9.290304 m²"
+    assert converted("100 km/h in mph") == "62.137119 mph" && converted("10 m/s in km/h") == "36 km/h"
+    assert converted("90 min in h") == "1.5 h"
+    assert converted("3 GB in MB") == "3000 MB" && converted("1 GiB in MB") == "1073.741824 MB" && converted("100 Mbit/s in MB/s") == "12.5 MB/s"
+}
+
+test "German words and decimal commas" {
+    assert converted("5,5 km in m") == "5500 m" && converted("1,200 m in km") == "1.2 km"
+    assert converted("3 Meilen nach Kilometer") == "4.828032 km" && converted("2 Tage in Stunden") == "48 h"
+    assert converted("50 Quadratmeter in sq ft") == "538.195521 ft²"
+}
+
+test "in is a word and an inch" {
+    assert converted("5 in in cm") == "12.7 cm" && converted("5 cm in in") == "1.968504 in" && converted("5 in to in") == "5 in"
+}
+
+test "several parts, calculations and small results" {
+    assert converted("5 ft 11 in in cm") == "180.34 cm" && converted("1 h 30 min in s") == "5400 s"
+    assert converted("2*3 km in m") == "6000 m" && converted("5km to m") == "5000 m"
+    assert converted("1 mm in km") == "0.000001 km" && converted("1 inch in mi") == "0.0000157828 mi"
+}
+
+test "what is no conversion shows nothing" {
+    let texts = [
+        "5 km", "5 km to", "km to mi", "5 km to kg", "5 to 10", "5 km in the park", "back to m", "in 5 m", "20 C 5 C in F", "10 things in c", "", "to", " in ",
+        "1/0 km in m", "5 kg/s in g/s", "ü 5 in ü",
+    ]
+    for text in texts { assert converted(text) == "none" }
+}

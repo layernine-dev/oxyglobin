@@ -1,32 +1,35 @@
 namespace calc
 
-/// Something to work out, not a plain number or a word.
+/// Something to work out, not a plain number or a word. A sign in front makes no calculation.
 pub fn is_calculation(text: str) -> bool {
     let has_digit = false
     let has_operator = false
-    for b in std.bytes.of_str(text) {
+    for i in 0..text.len() {
+        let b = text.byte(i)
         if b >= '0' && b <= '9' { has_digit = true }
-        if b == '+' || b == '-' || b == '*' || b == '/' || b == '^' || b == '%' || b == '(' { has_operator = true }
+        if b == '*' || b == '/' || b == '^' || b == '%' || b == '(' || (i > 0 && (b == '+' || b == '-')) { has_operator = true }
     }
     has_digit && has_operator
 }
 
+/// Percent is what people mean by it: `1000 - 10%` is 900, `200 * 15%` is 30, `15% of 80` is 12 and `20% off 150` is 120.
+/// Percents that are added to each other stay percent, so `150 - (10% + 10%)` takes 20% off.
 pub fn evaluate(text: str) -> f64 fails { std.Malformed } {
-    let p = Parser { text: std.bytes.of_str(text) }
-    let value = p.sum()?
+    let p = Parser { text: std.bytes.of_str(text.lower()) }
+    let value = p.sum()?.number
     p.skip_spaces()
     if p.at < p.text.len() { fail std.Malformed { at: p.at } }
     // Division by zero, or a number too big for f64.
-    if value != value || value - value != 0.0 { fail std.Malformed { at: 0 } }
+    if !value.is_finite() { fail std.Malformed { at: 0 } }
     value
 }
 
 /// Up to 10 decimals, without the zeros at the end.
-pub fn show(value: f64) -> str {
-    let out = ""
-    std.text.push_f64_trimmed(mut out, value, 10)
-    if out == "-0" { "0" } else { out }
-}
+pub fn show(value: f64) -> str { cast.show_number(value, 10) }
+
+/// `10%` is the number 0.1, and remembers that it is a percentage until it is multiplied with something.
+@derive(Copy)
+priv struct Value { number: f64, is_percent: bool = false }
 
 priv struct Parser { text: Vec<u8>, at: u64 = 0, depth: u64 = 0 }
 
@@ -42,41 +45,73 @@ priv fn Parser.eat(mut p: Parser, symbol: u8) -> bool {
     found
 }
 
-priv fn Parser.sum(mut p: Parser) -> f64 fails { std.Malformed } {
+/// Moves past `word` if it is next, as a whole word.
+priv fn Parser.eat_word(mut p: Parser, word: str) -> bool {
+    p.skip_spaces()
+    let end = p.at + word.len()
+    if end > p.text.len() { return false }
+    for i in 0..word.len() { if p.text[p.at + i] != word.byte(i) { return false } }
+    if end < p.text.len() && p.text[end] >= 'a' && p.text[end] <= 'z' { return false }
+    p.at = end
+    true
+}
+
+priv fn Parser.sum(mut p: Parser) -> Value fails { std.Malformed } {
     let value = p.product()?
     loop {
-        if p.eat('+') { value += p.product()? } else if p.eat('-') { value -= p.product()? } else { return value }
+        let sign = if p.eat('+') { 1.0 } else if p.eat('-') { -1.0 } else { return value }
+        let next = p.product()?
+        value = if next.is_percent && !value.is_percent {
+            Value { number: value.number * (1.0 + sign * next.number) }
+        } else {
+            Value { number: value.number + sign * next.number, is_percent: value.is_percent && next.is_percent }
+        }
     }
 }
 
-priv fn Parser.product(mut p: Parser) -> f64 fails { std.Malformed } {
+priv fn Parser.product(mut p: Parser) -> Value fails { std.Malformed } {
     let value = p.signed()?
     loop {
-        if p.eat('*') { value *= p.signed()? } else if p.eat('/') { value /= p.signed()? } else { return value }
+        if p.eat('*') {
+            value = Value { number: value.number * p.signed()?.number }
+        } else if p.eat('/') {
+            value = Value { number: value.number / p.signed()?.number }
+        } else if value.is_percent && (p.eat_word("of") || p.eat_word("von")) {
+            value = Value { number: value.number * p.signed()?.number }
+        } else if value.is_percent && p.eat_word("off") {
+            value = Value { number: (1.0 - value.number) * p.signed()?.number }
+        } else {
+            return value
+        }
     }
 }
 
-priv fn Parser.signed(mut p: Parser) -> f64 fails { std.Malformed } {
+priv fn Parser.signed(mut p: Parser) -> Value fails { std.Malformed } {
     // Deep nesting would overflow the stack.
     p.depth += 1
     if p.depth > 200 { fail std.Malformed { at: p.at } }
-    let value = if p.eat('-') { -p.signed()? } else { p.power()? }
+    let value = if p.eat('-') {
+        let positive = p.signed()?
+        Value { number: -positive.number, is_percent: positive.is_percent }
+    } else {
+        p.power()?
+    }
     p.depth -= 1
     value
 }
 
-priv fn Parser.power(mut p: Parser) -> f64 fails { std.Malformed } {
+priv fn Parser.power(mut p: Parser) -> Value fails { std.Malformed } {
     let base = p.percent()?
-    if p.eat('^') { base.pow(p.signed()?) } else { base }
+    if p.eat('^') { Value { number: base.number.pow(p.signed()?.number) } } else { base }
 }
 
-priv fn Parser.percent(mut p: Parser) -> f64 fails { std.Malformed } {
+priv fn Parser.percent(mut p: Parser) -> Value fails { std.Malformed } {
     let value = p.atom()?
-    while p.eat('%') { value /= 100.0 }
+    while p.eat('%') { value = Value { number: value.number / 100.0, is_percent: true } }
     value
 }
 
-priv fn Parser.atom(mut p: Parser) -> f64 fails { std.Malformed } {
+priv fn Parser.atom(mut p: Parser) -> Value fails { std.Malformed } {
     if p.eat('(') {
         let value = p.sum()?
         if !p.eat(')') { fail std.Malformed { at: p.at } }
@@ -85,8 +120,9 @@ priv fn Parser.atom(mut p: Parser) -> f64 fails { std.Malformed } {
     let digits = ""
     while p.at < p.text.len() {
         let b = p.text[p.at]
-        if (b >= '0' && b <= '9') || b == '.' { digits.push_byte(b) } else if b != ',' { break }
+        if !((b >= '0' && b <= '9') || b == '.' || b == ',') { break }
+        digits.push_byte(b)
         p.at += 1
     }
-    std.num.parse_f64(digits)?
+    Value { number: cast.read_number(digits) ?? fail std.Malformed { at: p.at } }
 }

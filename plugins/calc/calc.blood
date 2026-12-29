@@ -1,22 +1,98 @@
 namespace calc
 
-/// Shows the result while you type a calculation. Enter copies it.
-layer Calc: cast.Plugin needs { cast.Mac } {
-    fn info() -> cast.Info { cast.Info { name: "Calculator", about: "Works out what you type" } }
+/// Shows the result while you type a calculation, a conversion or a question about the time. Enter copies it.
+layer Calc: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock, cast.Mac } {
+    fn info() -> cast.Info { cast.Info { name: "Calculator", about: "Works out what you type, and converts units, currencies and time zones" } }
 
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
-        if !is_calculation(query) { return }
-        let result = show(evaluate(query) ?? return)
-        out.items.push(cast.Item { id: result.clone(), title: result, subtitle: "Copy result", icon: "equal", score: 5000 })
+        if query.is_empty() || query.len() > 200 { return }
+        let worked_out: Option<f64> = if is_calculation(query) { (try evaluate(query)).ok() } else { .None }
+        if worked_out is .Some(value) {
+            let result = show(value)
+            out.items.push(cast.Item { id: result.clone(), title: result, subtitle: "Copy result", icon: "equal", score: 5000 })
+            return
+        }
+        if convert(query) is .Some(a) {
+            out.items.push(row(a, "ruler"))
+        } else if exchange(query) is .Some(e) {
+            show_exchange(mut me, e, mut out)
+        } else if clock_answer(query, cast.seconds()) is .Some(a) {
+            out.items.push(row(a, "clock"))
+        }
     }
 
     fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
-        cast.copy(id)
-        out.toast = "Copied $id"
+        if id == NO_RATES {
+            out.then = .Stay
+            out.fetch.push(cast.Fetch { id: "rates", url: RATES })
+            return
+        }
+        take(id.split("\t")[0], mut out)
+    }
+
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if id.contains("\t") { out.push(cast.Action { id: "whole", title: "Copy “${id.split("\t")[1]}”", icon: "doc.on.doc" }) }
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
+        let parts = id.split("\t")
+        take(parts[parts.len() - 1], mut out)
+    }
+
+    fn fetched(mut me: cast.Memory, id: str, got: cast.Fetched, mut out: cast.Reply) {
+        out.then = .Search
+        let now = cast.seconds()
+        let rates = rates_text(got.text() ?? "", now) ?? ""
+        if rate(rates, "USD").is_none() {
+            me.vars.insert("failed", "$now")
+            return
+        }
+        // Without the file they still count until the plugin is loaded again.
+        try {
+            std.sys.Fs.make_dir_all(cast.data_folder("calc"))?
+            cast.write_private(rates_file(), rates)?
+        } catch {
+            std.sys.IoError { .. } => out.toast = "Could not save the exchange rates"
+        }
+        me.vars.insert("rates", rates)
+    }
+}
+
+priv const NO_RATES: str = "no rates"
+
+/// Seconds until the rates are asked for again after a failure.
+priv const PAUSE: i64 = 300
+
+priv fn rates_file() -> str needs { std.sys.Env } { "${cast.data_folder("calc")}/rates.txt" }
+
+priv fn take(text: str, mut out: cast.Reply) needs { cast.Mac } {
+    cast.copy(text)
+    out.toast = "Copied $text"
+}
+
+/// The `id` has the result, and after a tab all of it.
+priv fn row(a: Answer, icon: str) -> cast.Item {
+    cast.Item { id: "${a.result}\t${a.title}", title: a.title.clone(), subtitle: a.subtitle.clone(), icon: icon.clone(), score: 5000 }
+}
+
+/// Uses the rates that are there, however old. The web is only asked while an exchange is typed, and a few times a day.
+priv fn show_exchange(mut me: cast.Memory, e: Exchange, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if !me.vars.contains("rates") { me.vars.insert("rates", std.sys.Fs.read_text(rates_file()) ?? "") }
+    let rates = me.vars.lookup("rates") ?? ""
+    let now = cast.seconds()
+    let failed = std.num.parse_i64(me.vars.lookup("failed") ?? "") ?? 0
+    let is_asking = is_old(rates, now) && (now < failed || now - failed > PAUSE)
+    if is_asking { out.fetch.push(cast.Fetch { id: "rates", url: RATES }) }
+    if exchanged(e, rates) is .Some(a) {
+        out.items.push(row(a, "arrow.left.arrow.right"))
+    } else if is_asking {
+        out.items.push(cast.Item { id: NO_RATES, title: "Getting exchange rates", icon: "arrow.left.arrow.right", motion: .Loader, score: 5000 })
+    } else if rates.is_empty() {
+        out.items.push(cast.Item { id: NO_RATES, title: "No exchange rates", subtitle: "Try again", icon: "wifi.slash", score: 5000 })
     }
 }
 
 @export("plugin")
 pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
-    provide { cast.Mac, Calc } { cast.serve(state, op, input, mut out) }
+    provide { std.sys.Host, cast.Mac, Calc } { cast.serve(state, op, input, mut out) }
 }

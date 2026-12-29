@@ -1,0 +1,56 @@
+namespace calc
+
+/// 2026-07-01 12:00 and 2026-01-15 12:00 in UTC.
+priv const SUMMER: i64 = 1782907200
+priv const WINTER: i64 = 1768478400
+
+priv fn told(query: str, now: i64) -> str needs { std.sys.Fs, std.sys.Clock } {
+    if clock_answer(query, now) is .Some(a) { "${a.title} | ${a.subtitle}" } else { "none" }
+}
+
+test "from zone to zone, in summer and winter" {
+    provide { std.sys.Host } {
+        assert told("3pm pst in est", WINTER) == "6:00 PM EST | 3:00 PM PST"
+        assert told("3pm pst in est", SUMMER) == "6:00 PM EDT | 3:00 PM PDT"
+        assert told("15:00 Berlin in Tokyo", WINTER) == "23:00 Tokyo | 15:00 Berlin"
+        assert told("15:00 Berlin in Tokyo", SUMMER) == "22:00 Tokyo | 15:00 Berlin"
+        assert told("20 Uhr München nach Tokio", WINTER) == "04:00 Tokyo | 20:00 Munich, there it is Fri 2026-01-16"
+        assert told("12:30 am utc to new york", WINTER) == "7:30 PM New York | 12:30 AM UTC, there it is Wed 2026-01-14"
+        assert told("12:00 utc in utc+5:30", WINTER) == "17:30 UTC+5:30 | 12:00 UTC"
+    }
+}
+
+test "the clocks change between now and the time that was typed" {
+    provide { std.sys.Host } {
+        // 2026-03-29, half past midnight in Berlin. At 2:00 it becomes 3:00.
+        let now: i64 = 1774740600
+        assert told("1:30 berlin in utc", now) == "00:30 UTC | 01:30 Berlin"
+        assert told("12:00 berlin in utc", now) == "10:00 UTC | 12:00 Berlin"
+        // The weeks in which only America has summer time: 2026-03-15.
+        assert told("9:00 new york in london", 1773576000) == "13:00 London | 09:00 New York"
+    }
+}
+
+test "the time in a place" {
+    provide { std.sys.Host } {
+        for query in ["time in Tokyo", "Zeit in Tokio", "what time is it in tokyo?"] { assert told(query, WINTER).starts_with("21:00 Tokyo | Thu 2026-01-15, ") }
+        assert told("time in India", WINTER).starts_with("17:30 India") && told("time in asia/tokyo", WINTER).starts_with("21:00 Tokyo")
+        assert told("15:00 in here", WINTER) == "15:00 local time | 15:00 local time"
+    }
+}
+
+test "every place has a zone that macOS knows" {
+    provide { std.sys.Host } {
+        for line in PLACES.lines() {
+            if line.is_empty() { continue }
+            assert zone(line[1..line.find_from(",", 1)?]).is_some()
+        }
+    }
+}
+
+test "what is no question about the time shows nothing" {
+    provide { std.sys.Host } {
+        let texts = ["time", "time in", "time in motion", "time in usa", "3pm", "3pm pst", "3 in tokyo", "15:00", "25:00 berlin in tokyo", "13pm pst in est", "3:5 utc in est", "3pm meeting in berlin", "3pmx in berlin", "10:30:15 utc in est"]
+        for text in texts { assert told(text, WINTER) == "none" }
+    }
+}
