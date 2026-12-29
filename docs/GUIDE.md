@@ -128,7 +128,7 @@ script = ["~/bin/volume", "up"]
 | A snippet has one of | |
 |---|---|
 | `text` | With `{{name}}` for each variable, `{{clipboard}}`, and `{{cursor}}` |
-| `image`, `file` | The path of a PNG picture, or of any file |
+| `image`, `file` | The path of a picture, or of any file |
 | `script`, `shell` | A program with its arguments, or a line for the shell. Its output is inserted: a text, or the path of a file that is then inserted itself. Without any output, only the trigger is deleted |
 
 | And it can have | |

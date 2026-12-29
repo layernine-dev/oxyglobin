@@ -37,6 +37,8 @@ priv const MOST_KEYS: u64 = 80
 
 /// Nanoseconds. A clipboard that is shared with another computer needs a moment to get there, and the app there reads it late.
 priv const BEFORE_PASTE: u64 = 100_000_000
+/// The window of another computer sends keys and a pasted text on different ways, so the text could overtake them.
+priv const AFTER_ERASE: u64 = 100_000_000
 priv const AFTER_PASTE: u64 = 200_000_000
 priv const BEFORE_RESTORE: u64 = 1_500_000_000
 
@@ -194,6 +196,13 @@ priv fn App.paste_current(mut a: App) needs { Everything } {
         return
     }
     press_key(DELETE_KEY, q.what.erase)
+    if q.what.way == .Paste && q.what.erase > 0 {
+        a.has_placed()
+        let moment = a.cursor.moment
+        a.placer.current = .Some(Queued { what: cast.Placing { erase: 0, ..q.what.clone() }, moment, ..q })
+        a.next_step(.Press, AFTER_ERASE)
+        return
+    }
     press_paste()
     a.has_placed()
     a.next_step(.Back, AFTER_PASTE)
@@ -266,7 +275,7 @@ priv fn clipboard_item(p: cast.Placing, for_a_moment: bool, target: str) -> Opti
         .Picture(path) => if target == "com.apple.MobileSMS" {
             cast.file_item(path, false) ?? return .None // It takes no pictures without a file.
         } else {
-            let png = cast.Mac.file_data(cast.Mac.ns_data(), cast.ns(path)) ?? return .None
+            let png = cast.png_of(path) ?? return .None
             let made = cast.Mac.autorelease(cast.Mac.init(cast.Mac.alloc(cast.Mac.ns_pasteboard_item())))
             let _ = cast.Mac.put_data(made, png, cast.ns("public.png"))
             made

@@ -210,7 +210,7 @@ pub struct Placing {
 pub enum Content {
     /// Empty is fine, to only delete.
     Text(str)
-    /// The path of a PNG file. Goes in as a picture, or as a file where only that works, as in Messages.
+    /// The path of a picture. Goes in as a PNG, or as a file where only that works, as in Messages.
     Picture(str)
     /// The path of any file, which goes in as if it was copied in the Finder.
     File(str)

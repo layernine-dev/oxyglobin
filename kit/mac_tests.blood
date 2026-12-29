@@ -4,3 +4,19 @@ test "quoted text stays one word" {
     assert quote("a b") == "'a b'"
     assert quote("it's; rm") == "'it'\\''s; rm'"
 }
+
+test "a picture that is no PNG becomes one" {
+    // The smallest GIF: one white pixel.
+    let gif: Vec<u8> = [
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0,
+        2, 2, 0x44, 1, 0, 0x3B,
+    ]
+    provide { std.sys.Host, Mac } {
+        let path = "/tmp/oxyglobin-test-picture"
+        write_private(path, gif)?
+        let png = png_of(path)
+        std.sys.Fs.remove(path)?
+        assert png.is_some() && png_of(path).is_none()
+        if png is .Some(data) { assert is_png(bytes_of(data)) }
+    }
+}

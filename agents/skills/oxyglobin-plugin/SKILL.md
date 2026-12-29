@@ -187,7 +187,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `out.toast` is a short message. It works with all of these.
 
 **Putting something where the cursor is**
-- `out.place = .Some(cast.Placing { content: .Text(text) })` types a short text and pastes a long one. `.Picture(png_path)` and
+- `out.place = .Some(cast.Placing { content: .Text(text) })` types a short text and pastes a long one. `.Picture(path)` and
   `.File(path)` paste those. After that the clipboard has again what it had before, and no clipboard history keeps what was placed.
 - `erase` deletes that many characters before the cursor first, `back` moves the cursor back after it, and `is_private` is for passwords.
   `way: .Paste` is for apps that lose typed keys, such as the window of another computer. `cast.front_app()` says which app it is.
@@ -314,7 +314,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 ## Recipes
 
 **Open, run, copy** (`kit/mac.blood`): `cast.open(path_or_url)`, `cast.shell(command)`, `cast.copy(text)`, `cast.clipboard()`,
-`cast.copy_image(png_path)`, `cast.clipboard_image()`, `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving), `cast.copy_files(paths)`, `cast.clipboard_files()`, `cast.front_app()`, `cast.full_path("~/x")`.
+`cast.copy_image(path)`, `cast.clipboard_image()`, `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving), `cast.copy_files(paths)`, `cast.clipboard_files()`, `cast.front_app()`, `cast.full_path("~/x")`.
 `cast.is_put_back()` is true while the clipboard only has back what it had before a `Placing`. `cast.write_private(path, bytes)` (`kit/files.blood`) saves a file that only the user can read.
 `shell` does not wait and gives no output. AppleScript works through it: `osascript -e …`.
 
