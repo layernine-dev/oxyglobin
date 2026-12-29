@@ -1,0 +1,114 @@
+namespace menubar
+
+/// What macOS has in System Settings > Menu Bar for one app.
+@derive(bind.Pack)
+pub struct Switch {
+    /// The bundle identifier of the app: `"com.example.app"`.
+    app: str
+    is_on: bool
+    /// Those of the programs that show its icons, if macOS says so. Often a helper of the app.
+    owners: Vec<str> = []
+}
+
+/// The switches under "Allow in the Menu Bar" in System Settings.
+pub service Switches {
+    /// `.None` if we may not read them, or if macOS has them in a form that we do not know. Then nothing may be written.
+    fn all() -> Option<Vec<Switch>>;
+    /// Turns the switches of these apps on or off. False if that did not work. macOS follows in a second or two.
+    fn turn(apps: Vec<str>, on: bool) -> bool;
+}
+
+/// How macOS 27 has them: one value in the settings of Control Center, itself a property list. That is an array in which each
+/// app is followed by what is known about it. Only `isAllowed` may change, because macOS throws away what it does not know.
+/// CapyBar found this out, see `files/CapyBar.license`.
+pub fn list_file() -> str needs { std.sys.Env } { "${std.sys.Env.var("HOME") ?? ""}$FOLDER.plist" }
+
+priv const FOLDER: str = "/Library/Group Containers/group.com.apple.controlcenter/Library/Preferences/group.com.apple.controlcenter"
+
+pub extern service Lists {
+    fn sync(domain: cast.Id, user: cast.Id, host: cast.Id) -> bool = "CFPreferencesSynchronize";
+    fn copy_value(key: cast.Id, domain: cast.Id, user: cast.Id, host: cast.Id) -> Option<cast.Id> = "CFPreferencesCopyValue";
+    fn set_value(key: cast.Id, value: cast.Id, domain: cast.Id, user: cast.Id, host: cast.Id) = "CFPreferencesSetValue";
+    @objc_class("NSPropertyListSerialization") fn ns_lists() -> cast.Id;
+    @objc("propertyListWithData:options:format:error:") fn decoded(cls: cast.Id, data: cast.Id, options: u64, format: u64, error: u64) -> Option<cast.Id>;
+    @objc("dataWithPropertyList:format:options:error:") fn encoded(cls: cast.Id, list: cast.Id, format: u64, options: u64, error: u64) -> Option<cast.Id>;
+    @objc_class("NSMutableDictionary") fn ns_dictionary() -> cast.Id;
+    @objc_class("NSArray") fn ns_array() -> cast.Id;
+    @objc_class("NSString") fn ns_string() -> cast.Id;
+    @objc_class("NSData") fn ns_data() -> cast.Id;
+    @objc_class("NSNumber") fn ns_number() -> cast.Id;
+    @objc("numberWithBool:") fn bool_number(cls: cast.Id, on: bool) -> cast.Id;
+    @objc("boolValue") fn is_true(number: cast.Id) -> bool;
+    @objc("isKindOfClass:") fn is_a(object: cast.Id, cls: cast.Id) -> bool;
+    @objc("objectForKey:") fn value(dictionary: cast.Id, key: cast.Id) -> Option<cast.Id>;
+    @objc("setObject:forKey:") fn put(dictionary: cast.Id, value: cast.Id, key: cast.Id);
+}
+
+pub layer LiveSwitches: Switches needs { Lists, cast.Mac, std.sys.Env } {
+    fn all() -> Option<Vec<Switch>> {
+        let list = read_list() ?? return .None
+        let found: Vec<Switch> = []
+        for i in 0..cast.Mac.count(list) / 2 {
+            let entry = cast.Mac.at(list, i * 2 + 1)
+            let is_on = flag(entry) ?? return .None
+            let app = bundle_of(cast.Mac.at(list, i * 2)) ?? continue
+            let owners: Vec<str> = []
+            if member(entry, "menuItemLocations", Lists.ns_array()) is .Some(places) {
+                for n in 0..cast.Mac.count(places) { if bundle_of(cast.Mac.at(places, n)) is .Some(owner) { owners.push(owner.clone()) } }
+            }
+            found.push(Switch { app, is_on, owners })
+        }
+        .Some(found)
+    }
+
+    fn turn(apps: Vec<str>, on: bool) -> bool {
+        // Fresh, because macOS adds apps to it at any time.
+        let list = read_list() ?? return false
+        let is_changed = false
+        for i in 0..cast.Mac.count(list) / 2 {
+            let entry = cast.Mac.at(list, i * 2 + 1)
+            let was_on = flag(entry) ?? return false
+            let app = bundle_of(cast.Mac.at(list, i * 2)) ?? continue
+            if was_on == on || !apps.contains(app) { continue }
+            Lists.put(entry, Lists.bool_number(Lists.ns_number(), on), cast.ns(ALLOWED))
+            is_changed = true
+        }
+        if !is_changed { return true }
+        let data = Lists.encoded(Lists.ns_lists(), list, 200, 0, 0) ?? return false // 200 is binary.
+        Lists.set_value(cast.ns(KEY), data, domain(), cast.ns(USER), cast.ns(HOST))
+        Lists.sync(domain(), cast.ns(USER), cast.ns(HOST))
+    }
+}
+
+priv const KEY: str = "trackedApplications"
+priv const ALLOWED: str = "isAllowed"
+priv const USER: str = "kCFPreferencesCurrentUser"
+priv const HOST: str = "kCFPreferencesAnyHost"
+
+priv fn domain() -> cast.Id needs { cast.Mac, std.sys.Env } { cast.ns("${std.sys.Env.var("HOME") ?? ""}$FOLDER") }
+
+/// All of it, to be changed in place.
+priv fn read_list() -> Option<cast.Id> needs { Lists, cast.Mac, std.sys.Env } {
+    if !Lists.sync(domain(), cast.ns(USER), cast.ns(HOST)) { return .None }
+    let data = cast.Mac.autorelease(Lists.copy_value(cast.ns(KEY), domain(), cast.ns(USER), cast.ns(HOST)) ?? return .None)
+    if !Lists.is_a(data, Lists.ns_data()) { return .None }
+    let list = Lists.decoded(Lists.ns_lists(), data, 1, 0, 0) ?? return .None // 1 has everything in it mutable but the texts.
+    if !Lists.is_a(list, Lists.ns_array()) || cast.Mac.count(list) % 2 != 0 { return .None }
+    .Some(list)
+}
+
+priv fn member(of: cast.Id, name: str, cls: cast.Id) -> Option<cast.Id> needs { Lists, cast.Mac } {
+    if !Lists.is_a(of, Lists.ns_dictionary()) { return .None }
+    let found = Lists.value(of, cast.ns(name)) ?? return .None
+    if Lists.is_a(found, cls) { .Some(found) } else { .None }
+}
+
+priv fn flag(entry: cast.Id) -> Option<bool> needs { Lists, cast.Mac } {
+    .Some(Lists.is_true(member(entry, ALLOWED, Lists.ns_number()) ?? return .None))
+}
+
+/// `{bundle: {_0: "com.example.app"}}`. Others are programs without an app around them.
+priv fn bundle_of(place: cast.Id) -> Option<str> needs { Lists, cast.Mac } {
+    let bundle = member(place, "bundle", Lists.ns_dictionary()) ?? return .None
+    .Some(cast.text_of(member(bundle, "_0", Lists.ns_string()) ?? return .None))
+}

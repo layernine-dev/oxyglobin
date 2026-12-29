@@ -1,0 +1,324 @@
+namespace menubar
+
+/// Hides the icons of apps in the menu bar, and has their menus in the panel. It uses the switches that macOS has for this, and
+/// turns on again what it turned off when it stops.
+layer MenuBar: cast.Plugin needs { Switches, Menus, std.sys.Fs, std.sys.Env, std.sys.Clock, cast.Mac } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Menu Bar Icons",
+            about: "Hides icons in the menu bar",
+            keyword: "menu",
+            commands: [
+                cast.Item { id: "apps", title: "Hide Menu Bar Icons", subtitle: "Menu Bar Icons", icon: "menubar.rectangle" }
+                cast.Item { id: "menus", title: "Open a Hidden Menu", subtitle: "menu", icon: "filemenu.and.selection", inside: LIST.clone() }
+                cast.Item { id: "restart", title: "Restart the Menu Bar", subtitle: "If it does not hide or show an icon", icon: "arrow.clockwise" }
+            ],
+            settings: [cast.Setting { id: "apps", title: "Hidden Apps", icon: "eye.slash" }],
+            every: 3.0,
+        }
+    }
+
+    fn start(mut me: cast.Memory) {
+        let saved = std.sys.Fs.read_text(hidden_file()) ?? ""
+        let apps: Vec<str> = [line.clone() for line in saved.lines() if !line.is_empty()]
+        me.keep(HIDDEN, apps)
+        hide_again(mut me)
+    }
+
+    /// The file still says what to hide the next time.
+    fn stop(mut me: cast.Memory) { if !hidden(me).is_empty() { let _ = Switches.turn(hidden(me), true) } }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        let is_list = query.starts_with(LIST)
+        if query.trim().is_empty() { return }
+        for app in hidden(me) {
+            let name = name_of(app)
+            let inside = "$LIST$name: "
+            if query.starts_with(inside) && Menus.is_running(owners_of(me, app)) {
+                add_entries(mut me, app, query[inside.len()..].trim(), mut out)
+                return
+            }
+            let words = if is_list { query[LIST.len()..].trim() } else { query }
+            if cast.score(words, name).is_none() || !Menus.is_running(owners_of(me, app)) { continue }
+            out.offer(words, cast.Item { id: "$OPEN$app", title: name, subtitle: "In the menu bar", icon: Menus.path_of(app), learn: true, inside })
+        }
+        let _ = me.vars.remove(READ)
+        if is_list && out.items.is_empty() {
+            out.items.push(cast.Item { id: "apps", title: "Hide Menu Bar Icons", subtitle: "No hidden app with this name runs", icon: "menubar.rectangle" })
+        }
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id.starts_with(OPEN) {
+            open_menu(mut me, id[OPEN.len()..].clone(), mut out)
+        } else if id.starts_with(SWITCH) {
+            switch(mut me, id[SWITCH.len()..].clone(), mut out)
+        } else if id.starts_with(PICK) {
+            pick(me, id[PICK.len()..], mut out)
+        } else {
+            match id {
+                "allow" => out.unlock = list_file()
+                "menus" => out.query = .Some(LIST.clone())
+                "restart" => {
+                    let _ = cast.shell("killall MenuBarAgent")
+                    out.toast = "The menu bar starts again"
+                }
+                "wait" => out.then = .Stay
+                _ => out.items = app_rows(mut me)
+            }
+        }
+    }
+
+    /// The user allowed the file with the switches.
+    fn answered(mut me: cast.Memory, id: str, answers: Vec<str>, mut out: cast.Reply) {
+        hide_again(mut me)
+        out.items = app_rows(mut me)
+    }
+
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) {
+        if me.vars.remove(CLICK) is .Some(app) {
+            if !Menus.click(owners_of(me, app)) { out.toast = "${name_of(app)} did not open" }
+            return
+        }
+        if me.vars.contains(SHOWN) {
+            wait_for_icon(mut me, mut out)
+            return
+        }
+        if (std.num.parse_i64(me.vars.lookup(CHECK_AT) ?? "") ?? std.i64.MAX) <= cast.seconds() {
+            let _ = me.vars.remove(CHECK_AT)
+            let app = me.vars.lookup(CHECK) ?? ""
+            if hidden(me).contains(app) && Menus.is_shown(owners_of(me, app)) {
+                out.toast = "macOS did not hide it. “Restart the Menu Bar” helps"
+            }
+        }
+        hide_again(mut me)
+    }
+}
+
+/// What the ids of rows start with. The app follows.
+priv const OPEN: str = "open "
+priv const SWITCH: str = "switch "
+/// The number of an entry in `READ`, and its app.
+priv const PICK: str = "pick "
+
+/// The keyword, with which a query lists the hidden apps.
+priv const LIST: str = "menu "
+
+// In `me`
+
+/// The apps that the user wants to be hidden.
+priv const HIDDEN: str = "hidden"
+/// Those of them that were off when we last looked.
+priv const OFF: str = "off"
+/// The app whose menu was read last.
+priv const READ: str = "read"
+/// The app that is in the menu bar for a moment, so that macOS makes its icon.
+priv const SHOWN: str = "shown"
+priv const TRIES: str = "tries"
+/// The app to click when the panel is gone.
+priv const CLICK: str = "click"
+/// The app that should be gone from the menu bar by the next `tick`.
+priv const CHECK: str = "check"
+/// When that is, in seconds.
+priv const CHECK_AT: str = "check at"
+/// The switches as they were read last.
+priv const KNOWN: str = "known"
+priv const ENTRIES: str = "entries"
+
+priv const SETTINGS_APP: str = "com.apple.systempreferences"
+
+priv fn hidden_file() -> str needs { std.sys.Env } { "${cast.data_folder("menubar")}/hidden" }
+
+pub fn hidden(me: cast.Memory) -> Vec<str> { me.kept<Vec<str>>(HIDDEN) ?? [] }
+
+/// Saved first, so that nothing is ever off that a later start does not know about. False if that did not work.
+priv fn set_hidden(mut me: cast.Memory, move apps: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Env } {
+    try {
+        std.sys.Fs.make_dir_all(cast.data_folder("menubar"))?
+        cast.write_private(hidden_file(), std.bytes.of_str(std.text.join(apps, "\n")))?
+    } catch {
+        std.sys.IoError { .. } => return false
+    }
+    me.keep(HIDDEN, apps)
+    true
+}
+
+/// The app and the programs that show its icons.
+priv fn owners_of(me: cast.Memory, app: str) -> Vec<str> {
+    let owners: Vec<str> = [app.clone()]
+    for s in me.kept<Vec<Switch>>(KNOWN) ?? [] {
+        if s.app != app { continue }
+        for owner in s.owners { if !owners.contains(owner) { owners.push(owner.clone()) } }
+    }
+    owners
+}
+
+priv fn name_of(app: str) -> str needs { Menus } {
+    let path = Menus.path_of(app)
+    if !path.ends_with(".app") { return app.clone() }
+    path[(path.rfind("/") ?? 0) + 1..path.len() - 4].clone()
+}
+
+/// Turns off what should be hidden and is not: after a start, or because macOS made its switch anew. But if the user turned one on
+/// in System Settings, that counts.
+priv fn hide_again(mut me: cast.Memory) needs { Switches, std.sys.Fs, std.sys.Env, cast.Mac } {
+    let wanted = hidden(me)
+    if wanted.is_empty() { return }
+    let all = Switches.all() ?? return
+    me.keep(KNOWN, all)
+    let shown = me.vars.lookup(SHOWN) ?? ""
+    let on: Vec<str> = [s.app.clone() for s in all if s.is_on && s.app != shown && wanted.contains(s.app)]
+    if !on.is_empty() {
+        if cast.front_app() == SETTINGS_APP {
+            let off = me.kept<Vec<str>>(OFF) ?? []
+            wanted.retain { app => !(on.contains(app) && off.contains(app)) }
+            if wanted.len() != hidden(me).len() { let _ = set_hidden(mut me, wanted.clone()) }
+            on.retain { app => wanted.contains(app) }
+        }
+        if !on.is_empty() && !Switches.turn(on, false) { return }
+    }
+    me.keep(OFF, wanted)
+}
+
+/// Every app that can be hidden, by name.
+priv fn app_rows(mut me: cast.Memory) -> Vec<cast.Item> needs { Switches, Menus } {
+    let all = Switches.all() ?? {
+        return [cast.Item { id: "allow", title: "Allow Access to the Menu Bar Settings", subtitle: "macOS has you pick one file, once", icon: "lock.open" }]
+    }
+    me.keep(KNOWN, all)
+    let hidden = hidden(me)
+    let rows: Vec<cast.Item> = []
+    for s in all {
+        if s.app.starts_with("com.apple.") || s.app.starts_with("dev.layernine.oxyglobin") { continue }
+        let path = Menus.path_of(s.app)
+        if path.is_empty() { continue } // It is no longer installed.
+        let is_hidden = hidden.contains(s.app)
+        let state: str = if is_hidden { "Hidden" } else if s.is_on { "Shown" } else { "Turned off in System Settings" }
+        let mark: str = if s.is_on && !is_hidden { "eye" } else { "eye.slash" }
+        rows.push(cast.Item { id: "$SWITCH${s.app}", title: name_of(s.app), subtitle: state, icon: path, accessory: .Some(cast.Accessory { icon: mark }) })
+    }
+    rows.sort_by { x, y => x.title.lower().cmp(y.title.lower()) }
+    if rows.is_empty() { rows.push(cast.Item { id: "wait", title: "No app has an icon in the menu bar", icon: "menubar.rectangle" }) }
+    rows
+}
+
+/// Enter on one of these rows.
+priv fn switch(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Switches, Menus, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let apps = hidden(me)
+    let is_on = (Switches.all() ?? []).any { s => s.app == app && s.is_on }
+    let hides = is_on && !apps.contains(app)
+    apps.retain { a => a != app }
+    if hides { apps.push(app.clone()) }
+    if !set_hidden(mut me, apps) || !Switches.turn([app.clone()], !hides) { out.toast = "Could not change that" }
+    if hides {
+        me.vars.insert(CHECK.clone(), app.clone())
+        me.vars.insert(CHECK_AT.clone(), "${cast.seconds() + 3}")
+        out.again = 4.0
+    }
+    out.items = app_rows(mut me)
+}
+
+// The menus
+
+priv fn open_menu(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Switches, Menus } {
+    let owners = owners_of(me, app)
+    let name = name_of(app)
+    if !Menus.is_running(owners) {
+        out.toast = "$name is not running"
+        return
+    }
+    if !Menus.is_allowed() {
+        out.toast = "To open its menu, allow Oxyglobin under Accessibility"
+        return
+    }
+    let icons = Menus.icons(owners)
+    if icons.count == 0 {
+        if !Switches.turn([app.clone()], true) {
+            out.toast = "Could not open the menu of $name"
+            return
+        }
+        me.vars.insert(SHOWN.clone(), app.clone())
+        me.vars.insert(TRIES.clone(), "0")
+        out.again = 0.3
+        out.query = .Some("$LIST$name: ")
+    } else if icons.entries.is_empty() {
+        me.vars.insert(CLICK.clone(), app.clone()) // Later, or it would lose the keyboard to the panel and close.
+        out.again = 0.3
+    } else {
+        me.vars.insert(READ.clone(), app.clone())
+        me.keep(ENTRIES, icons.entries)
+        out.query = .Some("$LIST$name: ")
+    }
+}
+
+/// The app was started while it was hidden, so its icon is shown until macOS has made it.
+priv fn wait_for_icon(mut me: cast.Memory, mut out: cast.Reply) needs { Switches, Menus } {
+    let app = me.vars.lookup(SHOWN) ?? return
+    let tries = std.num.parse_u64(me.vars.lookup(TRIES) ?? "0") ?? 0
+    let icons = Menus.icons(owners_of(me, app))
+    if icons.count == 0 && tries < 20 {
+        me.vars.insert(TRIES.clone(), "${tries + 1}")
+        out.again = 0.25
+        return
+    }
+    if icons.count > 0 && tries < 100 {
+        me.vars.insert(TRIES.clone(), "100") // It is there, but not yet in its place.
+        out.again = 0.7
+        return
+    }
+    let _ = me.vars.remove(SHOWN)
+    let _ = Switches.turn([app.clone()], false)
+    if icons.count == 0 {
+        out.toast = "${name_of(app)} has no icon"
+        out.then = .Search
+    } else if icons.entries.is_empty() {
+        me.vars.insert(CLICK.clone(), app.clone())
+        out.then = .Hide
+        out.again = 1.5
+    } else {
+        me.vars.insert(READ.clone(), app.clone())
+        me.keep(ENTRIES, icons.entries)
+        out.then = .Search
+    }
+}
+
+/// The rows of a menu, in its order until something is typed.
+priv fn add_entries(mut me: cast.Memory, app: str, words: str, mut out: cast.Reply) needs { Menus } {
+    if (me.vars.lookup(SHOWN) ?? "") == app {
+        out.items.push(cast.Item { id: "wait", title: "Getting the menu of ${name_of(app)}", motion: .Loader })
+        return
+    }
+    if (me.vars.lookup(READ) ?? "") != app {
+        me.vars.insert(READ.clone(), app.clone())
+        me.keep(ENTRIES, Menus.icons(owners_of(me, app)).entries)
+    }
+    let entries = me.kept<Vec<Entry>>(ENTRIES) ?? []
+    if entries.is_empty() { out.items.push(cast.Item { id: "$OPEN$app", title: "Open ${name_of(app)}", icon: Menus.path_of(app) }) }
+    for i in 0..entries.len() {
+        let e = entries[i]
+        let points = cast.score(words, e.title) ?? cast.score(words, e.inside) ?? continue
+        let score = if words.is_empty() { 1000 - i.to_i64() } else { points }
+        out.items.push(cast.Item { id: "$PICK${picked_id(app, e)}", title: e.title.clone(), subtitle: e.inside.clone(), icon: if e.is_checked { "checkmark" } else { "filemenu.and.selection" }, score })
+    }
+}
+
+/// All that `pick` needs, so an entry can also have a shortcut of its own.
+pub fn picked_id(app: str, e: Entry) -> str { "$app\t${std.text.join(["$n" for n in e.path], ".")}\t${e.title}" }
+
+pub fn entry_of(id: str) -> Option<(str, Entry)> {
+    let parts = id.split("\t")
+    if parts.len() < 3 { return .None }
+    let path: Vec<u64> = []
+    for n in parts[1].split(".") { path.push(std.num.parse_u64(n) ?? return .None) }
+    .Some((parts[0].clone(), Entry { title: std.text.join([p.clone() for p in parts[2..]], "\t"), path }))
+}
+
+priv fn pick(me: cast.Memory, id: str, mut out: cast.Reply) needs { Menus } {
+    let (app, entry) = entry_of(id) ?? return
+    if !Menus.pick(owners_of(me, app), entry) { out.toast = "${name_of(app)} does not have “${entry.title}” any more" }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Lists, Reach } { provide { LiveSwitches, LiveMenus } { provide { MenuBar } { cast.serve(state, op, input, mut out) } } }
+}

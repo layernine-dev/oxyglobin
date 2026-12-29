@@ -267,6 +267,21 @@ pub extern service Cocoa {
     @objc("objectForKey:") fn value(dictionary: cast.Id, key: cast.Id) -> Option<cast.Id>;
     @objc("intValue") fn number(value: cast.Id) -> i32;
 
+    // Files that macOS keeps from us until the user picks them
+    @objc_class("NSOpenPanel") fn ns_open_panel() -> cast.Id;
+    @objc("openPanel") fn open_panel(cls: cast.Id) -> cast.Id;
+    @objc("setDirectoryURL:") fn begin_at(panel: cast.Id, url: cast.Id);
+    @objc("setMessage:") fn set_message(panel: cast.Id, text: cast.Id);
+    @objc("setPrompt:") fn set_prompt(panel: cast.Id, text: cast.Id);
+    @objc("runModal") fn run_modal(panel: cast.Id) -> i64;
+    @objc("URL") fn picked_url(panel: cast.Id) -> Option<cast.Id>;
+    @objc("activateIgnoringOtherApps:") fn come_forward(app: cast.Id, on: bool);
+    @objc("bookmarkDataWithOptions:includingResourceValuesForKeys:relativeToURL:error:")
+    fn bookmark(url: cast.Id, options: u64, keys: Option<cast.Id>, base: Option<cast.Id>, error: u64) -> Option<cast.Id>;
+    @objc("URLByResolvingBookmarkData:options:relativeToURL:bookmarkDataIsStale:error:")
+    fn bookmarked(cls: cast.Id, data: cast.Id, options: u64, base: Option<cast.Id>, mut is_stale: u8, error: u64) -> Option<cast.Id>;
+    @objc("startAccessingSecurityScopedResource") fn start_access(url: cast.Id) -> bool;
+
     // The menu bar
     @objc_class("NSStatusBar") fn ns_status_bar() -> cast.Id;
     @objc("systemStatusBar") fn status_bar(cls: cast.Id) -> cast.Id;

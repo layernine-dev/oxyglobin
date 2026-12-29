@@ -53,8 +53,11 @@ pub service Plugin {
     /// Runs when the job `id` of a `Reply.jobs` has ended. Not for one that `Reply.stop` stopped.
     fn finished(mut me: Memory, id: str, got: Finished, mut out: Reply) {}
     /// Runs when the user has filled in the form `id` of a `Reply.ask`, with an answer for each field. Not if they left it.
-    /// `out` works as in `run`.
+    /// `out` works as in `run`. Also when they allowed the file of a `Reply.unlock`: then `id` is its path.
     fn answered(mut me: Memory, id: str, answers: Vec<str>, mut out: Reply) {}
+    /// Runs last: when the plugin is turned off, removed or replaced, and when Oxyglobin quits. For putting back what it changed
+    /// outside of Oxyglobin, and for saving. Quick, and not after a crash or a power cut, so `start` has to cope with that.
+    fn stop(mut me: Memory) {}
 }
 
 /// What the plugin remembers between calls. Gone when it is reloaded.
@@ -125,14 +128,15 @@ pub struct DropdownItem {
     icon: str = ""
 }
 
-/// Something with a few choices: `Setting { id: "keep", title: "Keep History", normal: "7", choices: […] }`.
+/// Something with a few choices: `Setting { id: "keep", title: "Keep History", normal: "7", choices: […] }`. Without `choices`, it
+/// calls `Plugin.run` with its `id`, for what a few fixed choices cannot say: that can show rows of its own.
 @derive(bind.Pack)
 pub struct Setting {
     id: str
     title: str
     /// As in `Item`.
     icon: str = "slider.horizontal.3"
-    choices: Vec<DropdownItem>
+    choices: Vec<DropdownItem> = []
     /// The `id` of the choice that counts until the user picks one. Empty is the first.
     normal: str = ""
 }
@@ -406,6 +410,10 @@ pub struct Reply {
     jobs: Vec<Job> = []
     /// Opens the panel with a form. `answered` gets what the user says.
     ask: Option<Form> = .None
+    /// The path of a file that macOS keeps from other apps, such as the settings of one. Has the user pick it, which is how they
+    /// allow Oxyglobin to use this one file, also after a restart. `answered` gets the path then, and nothing if they did not.
+    /// Only from `run`, `act` and `answered`, because the user has to know what it is for.
+    unlock: str = ""
     /// Gets these from the web without waiting, and calls `fetched` for each. From `search`, once the typing stops, and
     /// only those of the last `search` count. One with an `id` that is already on its way is not asked for again.
     fetch: Vec<Fetch> = []
@@ -465,7 +473,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 18
+pub const ABI: u32 = 19
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0
@@ -502,6 +510,7 @@ pub const TYPED: u32 = 20
 pub const FINISHED: u32 = 21
 /// Its input is a packed `Answers`.
 pub const ANSWERED: u32 = 22
+pub const STOP: u32 = 23
 
 priv struct Session { me: Memory = Memory {}, reply: Vec<u8> = [] }
 
@@ -667,6 +676,7 @@ pub fn serve(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 needs { Plu
             if unpacked<Ended>(input) is .Some(e) { Plugin.finished(mut s.me, e.id, e.got, mut reply) }
         }
         ANSWERED => { if unpacked<Answers>(input) is .Some(a) { Plugin.answered(mut s.me, a.id, a.answers, mut reply) } }
+        STOP => Plugin.stop(mut s.me)
         _ => {}
     }
     if [SEARCH, RUN, TICK, ACT, FETCHED, INPUT, HELD, HEARD, TYPED, FINISHED, ANSWERED].any({ o => o == op }) {

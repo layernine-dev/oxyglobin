@@ -77,6 +77,7 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 | Plugin | What it does |
 |---|---|
 | `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
+| `menubar` | Hides icons in the menu bar, and opens their menus from the panel. See [Menu bar icons](#menu-bar-icons) |
 
 ### Clipboard
 
@@ -159,6 +160,22 @@ nobody what is typed. You can still pick one with `⌥⇧Space`.
 
 **From Espanso:** [`scripts/import-espanso.py`](../scripts/import-espanso.py) takes over your matches. Without `--write` it only says what it
 would do. It never shows your texts.
+
+### Menu bar icons
+
+"Menu Bar Icons" is in "Get Plugins", and needs macOS 27. "Hide Menu Bar Icons", or "Hidden Apps" in its settings, lists the apps. Enter
+hides one, or shows it again. The first time, macOS has you pick the file in which it keeps this: it is already selected, so choose "Allow".
+
+To use a hidden app, type its name and press Enter on the row "In the menu bar". Its menu is then in the panel, and typing searches it.
+`menu ` lists all hidden apps that run. If an icon has no menu but opens a window, that opens at the top of the screen. This needs the
+Accessibility permission.
+
+It turns the switches in System Settings > Menu Bar off, and on again when you turn the plugin off, remove it or quit Oxyglobin. If
+Oxyglobin crashes, the icons stay hidden until it runs again, or until you turn them on there. An app that was started while it was hidden
+shows its icon for a moment when you first open its menu.
+
+If macOS does not follow, "Restart the Menu Bar" helps. Apple does not document these switches, so an update of macOS can break this. Then
+the plugin changes nothing. How they are stored comes from CapyBar, which is under the MIT license.
 
 ## Ask an AI for a plugin
 

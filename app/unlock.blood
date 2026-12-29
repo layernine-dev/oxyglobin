@@ -1,0 +1,47 @@
+namespace oxyglobin
+
+/// For `Reply.unlock`: has the user pick the file at `path`, which macOS takes as a yes to using it.
+pub fn App.unlock(mut a: App, plugin: str, path: str) needs { Everything } {
+    a.hide()
+    let app = Cocoa.shared_application(Cocoa.ns_application())
+    let panel = Cocoa.open_panel(Cocoa.ns_open_panel())
+    let name = path[(path.rfind("/") ?? 0) + 1..]
+    let title = a.title_of(plugin)
+    Cocoa.begin_at(panel, cast.Mac.file_url(cast.Mac.ns_url(), cast.ns(path)))
+    Cocoa.set_message(panel, cast.ns("$title needs this one file: $name. Pick it to allow that."))
+    Cocoa.set_prompt(panel, cast.ns("Allow"))
+    Cocoa.come_forward(app, true)
+    if Cocoa.run_modal(panel) != 1 { return }
+    let url = Cocoa.picked_url(panel) ?? return
+    if cast.text_of(cast.Mac.url_path(url) ?? return) != path {
+        a.say("That was another file. $title needs $name")
+        return
+    }
+    if !a.keep_unlocked(url, path) { a.say("Allowed, but only until Oxyglobin quits") }
+    a.obey(plugin, a.ask(plugin, cast.ANSWERED, cast.packed(cast.Answers { id: path.clone(), answers: [] })))
+}
+
+/// Saves what macOS needs to let us use the file again after a restart.
+priv fn App.keep_unlocked(a: App, url: cast.Id, path: str) -> bool needs { Everything } {
+    let data = Cocoa.bookmark(url, 1 << 11, .None, .None, 0) ?? return false // With its security scope.
+    let bytes: Vec<u8> = Vec.zeroed_u8(cast.Mac.data_length(data).to_u64())
+    cast.Mac.data_get(data, 0, cast.Mac.data_length(data), mut bytes)
+    try {
+        std.sys.Fs.make_dir_all(a.unlocked)?
+        cast.write_private("${a.unlocked}/${path.replace("/", ":")}", bytes)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+/// Takes up again what the user allowed before. For all plugins, because they are parts of the one app that macOS knows.
+pub fn App.use_unlocked(a: App) needs { Everything } {
+    for file in std.sys.Fs.list(a.unlocked) ?? [] {
+        let data = cast.Mac.file_data(cast.Mac.ns_data(), cast.ns("${a.unlocked}/${file.name}")) ?? continue
+        let is_stale: u8 = 0
+        let url = Cocoa.bookmarked(cast.Mac.ns_url(), data, 1 << 10, .None, mut is_stale, 0) ?? continue
+        if !Cocoa.start_access(url) { continue }
+        if is_stale != 0 { let _ = a.keep_unlocked(url, cast.text_of(cast.Mac.url_path(url) ?? continue)) }
+    }
+}

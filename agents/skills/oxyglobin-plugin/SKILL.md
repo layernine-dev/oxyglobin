@@ -88,9 +88,10 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | `listens` | A few times a second | Whether it wants `typed`. Quick |
 | `typed` | The user typed a character in another app | Runs for every key, so return within a millisecond |
 | `finished` | A program of `out.jobs` ended, or took too long | Gets all of its output |
-| `answered` | The user filled in the form of `out.ask` | Gets one answer for each field |
+| `answered` | The user filled in the form of `out.ask`, or allowed the file of `out.unlock` | Gets one answer for each field, or the path of the file as the `id` |
 | `bar` | A few times a second, and after each answer of the plugin | What it has in the menu bar now. Quick |
 | `shown` | A popup below the menu bar opens | Gets its `NSView`, for views of AppKit |
+| `stop` | Last: it is turned off, removed or replaced, or Oxyglobin quits | Undo what should not outlive the plugin. Quick. `out` is not there, and a crash skips it |
 
 **Commands**
 - Rows that are always there go in `Info.commands`, not in `search`. The app finds them by title and lists them in its settings, where
@@ -136,6 +137,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `about` in `info` says in a few words what the plugin is for. The settings have a page for each plugin and show it there.
 - `settings` in `info` is for a choice that people make once: how long to keep something, what Enter does. The app shows it in its settings
   and in the `⌘K` menu, and saves what is picked. Do not make a settings page or file of your own.
+- One without `choices` is a row that does something instead: Enter calls `run` with its `id`. Use it for a list that the plugin only
+  knows when it runs: answer with `out.items`. `menubar.blood` does.
 - `me.setting("keep")` has the `id` of the choice. Read it each time you need it, because it can change at any moment.
 - It is empty if the app cannot read the user's choices. Then delete nothing.
 - Choose a `normal` that suits most people, and add a setting only if people really differ. For what changes from search to search, use a
@@ -185,6 +188,9 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `out.place` can do more than these two, and gives the clipboard back. See "Putting something where the cursor is".
 - `out.ask = .Some(cast.Form { id: "new", title: "New Order", fields: [cast.Field { title: "Name" }, cast.Field { title: "Size", choices: ["S", "L"] }] })`
   asks for one field after the other in the panel, and opens it if needed. `answered` gets the answers. If the user leaves, nothing comes.
+- `out.unlock = path` is for a file that macOS protects, such as one in `~/Library/Group Containers`. The user confirms it once in an Open
+  panel, and `answered` gets the path. After that every plugin can use this file, also after a restart. Works from `run`, `act` and
+  `answered`. Try to read the file first, and offer a row for this only if that fails.
 - `out.toast` is a short message. It works with all of these.
 
 **Putting something where the cursor is**
@@ -304,6 +310,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`snippets.blood`](examples/snippets.blood) | What is typed in other apps, putting texts and files there, jobs with a wheel, and a form. `running.blood` has most of it, `matching.blood` finds the triggers, and `book.blood` reads TOML files |
 | [`emoji.blood`](examples/emoji.blood) | A long fixed list with a search of its own, in a grid, a dropdown, and typing into the app in front. The list is in `names.blood`: 90 KB, do not read all of it |
 | [`apps.blood`](examples/apps.blood) | Listing files, with their icons |
+| [`menubar.blood`](examples/menubar.blood) | Undoing its work in `stop`, a file that macOS protects, and a setting with a list of its own. `switches.blood` changes the settings of another program, and `menus.blood` reads and picks from the menus of other apps |
 | [`sketch.blood`](examples/sketch.blood) | A canvas that stands still, the mouse, and keeping a value between calls |
 | [`load.blood`](examples/load.blood) | A drawn item in the menu bar, and a chart below it with the mouse and scrolling |
 | [`scratch.blood`](examples/scratch.blood) | A view of AppKit in a popup of the menu bar: a text that can be edited |

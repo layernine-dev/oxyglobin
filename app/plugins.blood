@@ -159,11 +159,23 @@ pub fn Plugin.tell(mut p: Plugin, move known: Vec<u8>) needs { Call } {
     let _ = Call.call(p.entry, p.state, cast.KNOWN, p.known, mut none)
 }
 
+/// Tells the plugin that this is the end of it.
+pub fn Plugin.stop(p: Plugin) needs { Call } {
+    let none: Vec<u8> = []
+    let _ = Call.call(p.entry, p.state, cast.STOP, "", mut none)
+}
+
+/// Starts it again after `stop`.
+pub fn Plugin.start_over(mut p: Plugin) needs { Call } {
+    let none: Vec<u8> = []
+    p.state = Call.call(p.entry, 0, cast.START, p.known, mut none)
+}
+
 priv fn Plugin.answer(mut p: Plugin, op: u32, input: [u8]) -> Option<Vec<u8>> needs { Call } {
     let none: Vec<u8> = []
     let size = Call.call(p.entry, p.state, op, input, mut none)
     if size == 0 {
-        p.state = Call.call(p.entry, 0, cast.START, p.known, mut none)
+        p.start_over()
         return .None
     }
     .Some(read(p.entry, p.state, size))

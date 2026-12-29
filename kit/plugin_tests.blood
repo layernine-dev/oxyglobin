@@ -254,3 +254,23 @@ test "a form is asked for and answered" {
 test "nobody hears what is typed without asking for it" {
     provide { Finder } { assert !(asked<bool>(started(Known {}), LISTENS, "") ?? true) }
 }
+
+/// Saves when it stops.
+layer Saver: Plugin needs { std.sys.Fs } {
+    fn info() -> Info { Info { name: "Saver", settings: [Setting { id: "what", title: "What" }] } }
+    fn run(mut me: Memory, id: str, mut out: Reply) { out.unlock = "/protected/$id" }
+    fn stop(mut me: Memory) { std.sys.write_text("/saved", me.folder) ?? {} }
+}
+
+test "a plugin hears that it stops, and can ask for a file that macOS protects" {
+    provide { std.sys.MemFs } {
+        provide { Saver } {
+            let state = started(Known { folder: "/f", settings: .Some([]) })
+            assert (asked<Reply>(state, RUN, "x") ?? Reply {}).unlock == "/protected/x"
+            assert !(std.sys.Fs.exists("/saved")?)
+            let none: Vec<u8> = []
+            let _ = serve(state, STOP, "", mut none)
+            assert std.sys.Fs.read_text("/saved")? == "/f"
+        }
+    }
+}

@@ -96,6 +96,8 @@ pub struct App {
     is_popup_broken: bool = false
     /// Sparkle, in a build that updates itself.
     updater: Option<cast.Id> = .None
+    /// The folder with what macOS needs to let us use the files that the user allowed.
+    unlocked: str = ""
     /// When to look at the source of the plugins again.
     next_refresh: u64 = 0
 }
@@ -260,6 +262,7 @@ priv fn App.launch(mut a: App) needs { Everything } {
     let timer = Cocoa.timer(Cocoa.ns_timer(), 0.5, a.delegate, Cocoa.sel(c"tick:"), .None, true)
     Cocoa.set_tolerance(timer, 0.1)
     a.load_choices()
+    a.use_unlocked()
     a.connect() // The way in works even if no plugin loads.
     let _ = a.refresh()
     // Until something was run for the first time, this shows that it works. Later it would only be in the way after a login or an update.
@@ -311,6 +314,7 @@ pub fn App.refresh(mut a: App) -> bool needs { Everything } {
     }
     let before = a.plugins.len()
     let gone: Vec<str> = [p.name.clone() for p in a.plugins if a.choices.is_off(p.name) || (p.origin != .BuiltIn && !names.contains(p.name))]
+    for p in a.plugins { if gone.contains(p.name) { p.stop() } }
     for name in gone { a.forget(name) }
     a.plugins.retain { p => !gone.contains(p.name) }
     if a.plugins.len() != before { changed = true }
@@ -324,8 +328,13 @@ priv fn App.has(a: App, name: str, stamp: str) -> bool { a.plugins.any({ p => p.
 
 /// Loads a plugin in place of the one with the same name.
 priv fn App.add(mut a: App, b: Build) -> bool needs { Everything } {
+    // The old one first, because the new one may read what that saves.
+    for p in a.plugins { if p.name == b.name { p.stop() } }
     let loaded = Plugin.load(b, a.known_of(b.name, b.folder))
-    let .Some(plugin) = move loaded else { return false }
+    let .Some(plugin) = move loaded else {
+        for p in mut a.plugins { if p.name == b.name { p.start_over() } }
+        return false
+    }
     a.forget(b.name)
     a.plugins.retain { p => p.name != b.name }
     a.plugins.push(move plugin)
@@ -871,6 +880,8 @@ priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply, is_asked: bool) n
     }
     if reply.place is .Some(placing) {
         a.place_at_cursor(plugin, placing, is_asked)
+    } else if !reply.unlock.is_empty() && is_asked {
+        a.unlock(plugin, reply.unlock)
     } else if reply.ask is .Some(form) {
         a.ask_user(plugin, form)
     } else if !reply.insert.is_empty() {
@@ -950,8 +961,9 @@ priv fn App.reach_front(mut a: App) -> bool needs { Everything } {
     true
 }
 
-/// The app is about to end: nothing of it may stay on the clipboard or go on running.
+/// The app is about to end: nothing of it may stay on the clipboard or go on running, and plugins put back what they changed.
 priv fn App.clean_up(mut a: App) needs { Everything } {
+    for p in a.plugins { p.stop() }
     a.stop_jobs({ _ => true })
     for i in 0..a.programs.len() { a.programs[i].stop(a.delegate) }
     a.programs = []
@@ -1107,6 +1119,7 @@ priv fn App.dismiss(mut a: App) needs { Everything } {
 priv fn App.reload(mut a: App) needs { Everything } {
     a.hide()
     a.load_choices()
+    for p in a.plugins { p.stop() }
     for name in [p.name.clone() for p in a.plugins] { a.forget(name) }
     a.plugins = []
     a.builder.failed = Map.new()

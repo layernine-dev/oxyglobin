@@ -1,0 +1,168 @@
+namespace menubar
+
+/// The switches are lines in a file: `com.a on`.
+layer FileSwitches: Switches needs { std.sys.Fs } {
+    fn all() -> Option<Vec<Switch>> { read_switches() }
+    fn turn(apps: Vec<str>, on: bool) -> bool {
+        let all = read_switches() ?? return false
+        let lines: Vec<str> = []
+        for s in all { lines.push("${s.app} ${if if apps.contains(s.app) { on } else { s.is_on } { "on" } else { "off" }}") }
+        std.sys.write_text("/switches", std.text.join(lines, "\n")) ?? return false
+        true
+    }
+}
+
+/// `com.a` has a menu, `com.b` only something to click, and `com.c` was never in the menu bar until its switch is on.
+layer SomeMenus: Menus needs { std.sys.Fs } {
+    fn is_allowed() -> bool { !(std.sys.Fs.exists("/forbidden") ?? false) }
+    fn is_running(owners: Vec<str>) -> bool { owners[0] != "com.gone" }
+    fn icons(owners: Vec<str>) -> Icons {
+        let menu: Vec<Entry> = [Entry { title: "Connect", path: [0, 0] }, Entry { title: "Berlin", inside: "Exit", path: [0, 2, 1], is_checked: true }]
+        match owners[0] {
+            "com.a" => Icons { count: 1, entries: menu }
+            "com.b" => Icons { count: 1 }
+            _ => if (std.sys.Fs.read_text("/switches") ?? "").contains("com.c on") { Icons { count: 1, entries: menu } } else { Icons {} }
+        }
+    }
+    fn pick(owners: Vec<str>, entry: Entry) -> bool { entry.title == "Connect" && entry.path == [0, 0] }
+    fn click(owners: Vec<str>) -> bool { owners[0] == "com.b" }
+    fn is_shown(owners: Vec<str>) -> bool { false }
+    fn path_of(app: str) -> str { "/Applications/${app[4..].upper()}.app" }
+}
+
+priv fn read_switches() -> Option<Vec<Switch>> needs { std.sys.Fs } {
+    let found: Vec<Switch> = []
+    for line in (std.sys.Fs.read_text("/switches") ?? return .None).lines() {
+        let parts = line.split(" ")
+        if parts.len() == 2 { found.push(Switch { app: parts[0].clone(), is_on: parts[1] == "on" }) }
+    }
+    .Some(found)
+}
+
+priv fn switches() -> str needs { std.sys.Fs } { std.sys.Fs.read_text("/switches") ?? "" }
+
+priv fn started() -> cast.Memory needs { cast.Plugin } {
+    let me = cast.Memory {}
+    cast.Plugin.start(mut me)
+    me
+}
+
+priv fn ran(mut me: cast.Memory, id: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.run(mut me, id, mut out)
+    out
+}
+
+priv fn ticked(mut me: cast.Memory) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply { then: .Stay }
+    cast.Plugin.tick(mut me, mut out)
+    out
+}
+
+priv fn found(mut me: cast.Memory, query: str) -> Vec<cast.Item> needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.search(mut me, query, mut out)
+    out.items.clone()
+}
+
+test "what it hides comes back when it stops, and is hidden again when it starts" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac } {
+        provide { FileSwitches, SomeMenus } {
+            provide { MenuBar } {
+                std.sys.write_text("/switches", "com.a on\ncom.b on\ncom.c off")?
+                let me = started()
+                let rows = ran(mut me, "apps").items.clone()
+                assert rows.len() == 3 && rows[0].title == "A" && rows[0].subtitle == "Shown" && rows[2].subtitle.starts_with("Turned off")
+                assert ran(mut me, "switch com.a").items[0].subtitle == "Hidden"
+                assert switches() == "com.a off\ncom.b on\ncom.c off"
+                cast.Plugin.stop(mut me)
+                assert switches() == "com.a on\ncom.b on\ncom.c off" // The user turned C off, not we.
+                let again = started()
+                assert switches() == "com.a off\ncom.b on\ncom.c off"
+                let _ = Switches.turn(["com.a"], true) // As macOS does when it makes a switch anew.
+                let _ = ticked(mut again)
+                assert switches().starts_with("com.a off")
+                let _ = ran(mut again, "switch com.a")
+                assert switches().starts_with("com.a on") && hidden(again).is_empty()
+            }
+        }
+    }
+}
+
+test "without access it asks for the file, and changes nothing" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac } {
+        provide { FileSwitches, SomeMenus } {
+            provide { MenuBar } {
+                let me = started()
+                assert ran(mut me, "apps").items[0].id == "allow"
+                assert ran(mut me, "allow").unlock.ends_with(".plist")
+                cast.Plugin.stop(mut me)
+                assert !(std.sys.Fs.exists("/switches")?)
+            }
+        }
+    }
+}
+
+test "the menu of a hidden app is found by its name, and its entries by theirs" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac } {
+        provide { FileSwitches, SomeMenus } {
+            provide { MenuBar } {
+                std.sys.write_text("/switches", "com.a on\ncom.b on")?
+                let me = started()
+                assert found(mut me, "a").is_empty()
+                let _ = ran(mut me, "switch com.a")
+                assert found(mut me, "a")[0].id == "open com.a" && found(mut me, "").is_empty()
+                std.sys.write_text("/forbidden", "")?
+                let refused = ran(mut me, "open com.a")
+                assert refused.query.is_none() && refused.toast.contains("Accessibility") && switches().contains("com.a off")
+                std.sys.Fs.remove("/forbidden")?
+                assert (ran(mut me, "open com.a").query ?? "") == "menu A: "
+                let all = found(mut me, "menu A: ")
+                assert all.len() == 2 && all[0].score > all[1].score && all[1].icon == "checkmark"
+                assert found(mut me, "menu A: ber").len() == 1
+                assert ran(mut me, all[0].id).toast.is_empty()
+                assert !ran(mut me, all[1].id).toast.is_empty() // It is gone.
+            }
+        }
+    }
+}
+
+test "an icon without a menu is clicked once the panel is gone" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac } {
+        provide { FileSwitches, SomeMenus } {
+            provide { MenuBar } {
+                std.sys.write_text("/switches", "com.b on")?
+                let me = started()
+                let _ = ran(mut me, "switch com.b")
+                let reply = ran(mut me, "open com.b")
+                assert reply.then == .Hide && reply.query.is_none() && reply.again > 0.0
+                assert ticked(mut me).toast.is_empty()
+            }
+        }
+    }
+}
+
+test "an app that was started while it was hidden is shown until its menu is there" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac } {
+        provide { FileSwitches, SomeMenus } {
+            provide { MenuBar } {
+                std.sys.write_text("/switches", "com.c on")?
+                let me = started()
+                let _ = ran(mut me, "switch com.c")
+                assert switches() == "com.c off"
+                assert (ran(mut me, "open com.c").query ?? "") == "menu C: "
+                assert switches() == "com.c on" && found(mut me, "menu C: ")[0].id == "wait"
+                let _ = ticked(mut me)
+                assert ticked(mut me).then == .Search
+                assert switches() == "com.c off" && found(mut me, "menu C: ").len() == 2
+            }
+        }
+    }
+}
+
+test "the id of an entry has all that it takes to pick it" {
+    let e = Entry { title: "A\tb", inside: "x", path: [0, 12, 3] }
+    let .Some((app, same)) = entry_of(picked_id("com.a", e)) else { assert false; return }
+    assert app == "com.a" && same.title == e.title && same.path == e.path
+    assert entry_of("com.a").is_none()
+}

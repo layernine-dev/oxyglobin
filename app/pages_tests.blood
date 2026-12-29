@@ -101,8 +101,11 @@ test "Esc goes back one page at a time, to what was typed there" {
             a.show_query("cb ")
             a.set_query("cb foo")
             a.show_answer([cb_row("a")], 0, true)
-            a.show_answer([cb_row("b")], 0, true)
-            a.show_answer([cb_row("b")], 0, true) // The same page, with something new to say.
+            a.show_answer([cb_row("b"), cb_row("d")], 0, true)
+            let second = cb_row("d").key()
+            a.select(second)
+            a.show_answer([cb_row("b"), cb_row("d")], 0, true) // The same page, with something new to say.
+            assert a.selected_key() == second
             a.show_answer([cb_row("c")], 0, false) // It came by itself.
             a.remember_page()
             a.enter(.Settings)
