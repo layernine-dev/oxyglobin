@@ -553,6 +553,12 @@ words can be typed in any order. `.None` is no match, and otherwise it is the it
 **Files, times and sizes.** `cast.data_folder("<name>")` is where a plugin keeps its files. `cast.seconds()` is the time now,
 `cast.ago(seconds)` gives "2 min ago", and `cast.file_size(bytes)` "269 KB".
 
+**Numbers that the user types.** `cast.read_number("5,5")` is 5.5. It reads English and German: `1,200.50`, `1.200,50`, and `1,200` as 1200. It is
+`.None` for anything else, also for a sign. `cast.show_number(value, 2)` writes one with up to 2 decimals, without zeros at the end.
+
+**Something from the web that changes slowly**, such as exchange rates: ask for all of it, so that nothing typed is sent, and keep it in
+`cast.data_folder`. Show what is there while new data is on its way, and wait a while after a failure. `money.blood` and `calc.blood` in `calc` do this.
+
 **A preview.** `search` sets `preview: true` on its items, and this fills the pane:
 
 ```blood
