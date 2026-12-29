@@ -18,13 +18,34 @@ concurrency:
 
 jobs:
   check:
-    runs-on: macos-26
-    timeout-minutes: 30
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
+    # On our own Mac, which starts at once. A pull request from a fork is code of someone else, so it gets a Mac of GitHub. As it can
+    # change this very line, the repository also has to ask before it runs any workflow from outside.
+    runs-on: >-
+      ${{ github.repository == 'layernine-dev/oxyglobin' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      fromJSON('["self-hosted", "macOS", "ARM64", "mac-development"]') || 'macos-26' }}
+    # Our Mac builds one project at a time, so this can include a wait.
+    timeout-minutes: 60
     steps:
+      - name: Keep the paths of our Mac out of the log
+        if: runner.environment == 'self-hosted'
+        run: echo "::add-mask::$HOME"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: scripts/check.sh
-      - run: brew install mise && mise trust
-      # Signed ad hoc and thrown away. Releases are built on a Mac with the certificate, see docs/RELEASING.md.
-      - run: scripts/build.sh
+        with:
+          persist-credentials: false
+      # The app is thrown away. Releases are built with scripts/release.sh, see docs/RELEASING.md.
+      - name: Check and build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # The program that waits for the other builds on our Mac. Dependabot has a secret of the same name, as it gets no others.
+          BUILD_LOCK: ${{ secrets.BUILD_LOCK }}
+        run: |
+          export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+          command -v mise >/dev/null || brew install mise
+          mise trust
+          all='scripts/check.sh && scripts/build.sh'
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            python3 "${BUILD_LOCK:?is missing in the secrets}" bash -c "$all"
+          else
+            bash -c "$all"
+          fi
