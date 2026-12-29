@@ -16,7 +16,26 @@ test "signs, powers and percent" {
     assert answer("2^3^2") == "512"
     assert answer("2^-1") == "0.5"
     assert answer("3 - -2") == "5"
-    assert answer("200 * 15%") == "30"
+}
+
+test "percent as people mean it" {
+    assert answer("1000-10%") == "900" && answer("1000+10%") == "1100" && answer("100 + 10% + 10%") == "121"
+    assert answer("20% off 150") == "120" && answer("15% of 80") == "12" && answer("15% von 80") == "12"
+    assert answer("200 * 15%") == "30" && answer("80 / 50%") == "160" && answer("15%") == "0.15"
+    assert answer("10 + 15% of 80") == "22" && answer("15% of 80 + 5") == "17" && answer("2 * 50 - 10%") == "90"
+    assert answer("5 of 10") == "error" && answer("20% offer 150") == "error"
+}
+
+test "percents in parentheses stay percent" {
+    assert answer("150 - (10% + 10%)") == "120"
+    assert answer("150 - (10%)") == "135"
+    assert answer("10% + 10%") == "0.2"
+    // This is a number, and no longer a percentage.
+    assert answer("150 - (10% * 100)") == "140"
+}
+
+test "a comma can be a decimal comma" {
+    assert answer("5,5 * 2") == "11" && answer("1.234,50 * 2") == "2469"
 }
 
 test "what is not finished or has no answer shows nothing" {
@@ -28,6 +47,6 @@ test "what is not finished or has no answer shows nothing" {
 
 test "only calculations are worked out" {
     assert is_calculation("1+1")
-    assert !is_calculation("42")
+    for text in ["42", "-5", "+49", "5,5"] { assert !is_calculation(text) }
     assert !is_calculation("front-end")
 }

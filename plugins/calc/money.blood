@@ -1,0 +1,105 @@
+namespace calc
+
+/// An amount of money in one currency that is wanted in another. The currencies are ISO codes.
+pub struct Exchange { amount: f64, from: str, to: str }
+
+/// All rates of the European Central Bank and others, for one euro. No key, and the address says nothing about what was typed.
+pub const RATES: str = "https://api.frankfurter.dev/v2/rates"
+
+/// Those that people exchange, of the ones that `RATES` has.
+priv const CODES: str = " AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTC BTN BWP BYN BZD CAD CDF CHF CLP CNH CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB ETH EUR FJD FKP GBP GEL GGP GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS IMP INR IQD IRR ISK JEP JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XAG XAU XCD XCG XOF XPF YER ZAR ZMW ZWG "
+
+/// `100 usd to eur`, `€5,50 in $` and `CHF 20 in Euro`. `.None` if it is something else.
+pub fn exchange(query: str) -> Option<Exchange> {
+    for (left, right) in splits(query) {
+        let to = currency(right) ?? continue
+        let (number, name) = amount(left) ?? amount_after(left) ?? continue
+        let from = currency(name) ?? continue
+        if from != to { return .Some(Exchange { amount: number, from, to }) }
+    }
+    .None
+}
+
+/// The currency comes first: `$100`.
+priv fn amount_after(text: str) -> Option<(f64, str)> {
+    let start: u64 = 0
+    while start < text.len() && (text.byte(start) < '0' || text.byte(start) > '9') { start += 1 }
+    .Some((evaluate(text[start..]) ?? return .None, text[..start].trim().clone()))
+}
+
+/// The code for a code, a symbol or a word.
+pub fn currency(name: str) -> Option<str> {
+    let code = match name.lower() {
+        "€" | "euro" | "euros" => "EUR"
+        "$" | "us$" | "dollar" | "dollars" | "us dollar" | "us dollars" => "USD"
+        "£" | "pound" | "pounds" | "pfund" => "GBP"
+        "¥" | "yen" => "JPY"
+        "yuan" | "rmb" | "renminbi" => "CNY"
+        "fr" | "franken" | "francs" | "swiss francs" => "CHF"
+        "₹" | "rupee" | "rupees" => "INR"
+        "₩" => "KRW"
+        "₺" | "lira" => "TRY"
+        "₽" | "rubel" | "ruble" | "rubles" => "RUB"
+        "₴" => "UAH"
+        "₪" | "shekel" => "ILS"
+        "zł" | "zloty" => "PLN"
+        "kč" => "CZK"
+        "r$" => "BRL"
+        "a$" => "AUD"
+        "c$" => "CAD"
+        "₿" | "bitcoin" | "bitcoins" => "BTC"
+        _ => ""
+    }
+    if !code.is_empty() { return .Some(code.clone()) }
+    if name.len() != 3 || name.contains(" ") { return .None }
+    let upper = name.upper()
+    if CODES.contains(" $upper ") { .Some(upper) } else { .None }
+}
+
+/// What a currency is worth, and the day it is from.
+pub struct Rate { value: f64, day: str }
+
+/// What is kept of the answer of `RATES`: a line with the time it came, and one for each currency, as `USD 1.0675 2026-12-29`.
+pub fn rates_text(answer: str, now: i64) -> str fails { std.json.Bad } {
+    let out = "$now\n"
+    let all = std.json.Cursor.new(std.bytes.of_str(answer))
+    while all.next_elem()? is .Some(one) {
+        let code = one.field("quote")?.as_str()?
+        let day = one.field("date")?.as_str()?
+        let value = one.field("rate")?.as_f64()?
+        if one.str_or("base", "")? != "EUR" || !CODES.contains(" $code ") || day.len() != 10 || !(value > 0.0) { continue }
+        out.push("$code ")
+        std.text.push_f64_shortest(mut out, value)
+        out.push(" $day\n")
+    }
+    out
+}
+
+pub fn rate(rates: str, code: str) -> Option<Rate> {
+    let start = rates.find("\n$code ") ?? return .None
+    let end = rates.find_from("\n", start + 1) ?? return .None
+    let words = rates[start + 1..end].clone().split(" ")
+    if words.len() != 3 { return .None }
+    .Some(Rate { value: std.num.parse_f64(words[1]) ?? return .None, day: words[2].clone() })
+}
+
+/// Banks set new rates once a day, at different times. Also true if there are none, or the clock was wrong.
+pub fn is_old(rates: str, now: i64) -> bool {
+    let came = std.num.parse_i64(rates[..rates.find("\n") ?? 0]) ?? return true
+    now < came || now - came > 6 * 3600
+}
+
+/// `.None` without a rate for both.
+pub fn exchanged(e: Exchange, rates: str) -> Option<Answer> {
+    let from = rate(rates, e.from) ?? return .None
+    let to = rate(rates, e.to) ?? return .None
+    let result = show_money(e.amount / from.value * to.value)
+    // The older one says how much to trust it.
+    let day = if from.day.cmp(to.day) == .Less { from.day.clone() } else { to.day.clone() }
+    .Some(Answer { title: "$result ${e.to}", result, subtitle: "${show(e.amount)} ${e.from}, rate of $day" })
+}
+
+/// Two decimals, or six digits that count for less than a cent.
+priv fn show_money(value: f64) -> str {
+    if value != 0.0 && value.abs() < 0.01 { show_measure(value) } else { std.text.fmt_f64_fixed(value, 2) }
+}

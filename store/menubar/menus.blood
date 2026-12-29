@@ -36,6 +36,7 @@ pub service Menus {
     fn is_shown(owners: Vec<str>) -> bool;
     /// The path of the app, or empty.
     fn path_of(app: str) -> str;
+    fn front_app() -> str;
 }
 
 /// `CGPoint`, and `CGSize`.
@@ -132,6 +133,7 @@ pub layer LiveMenus: Menus needs { Reach, Lists, cast.Mac } {
         false
     }
 
+    fn front_app() -> str { cast.front_app() }
     fn path_of(app: str) -> str {
         let url = Reach.app_url(cast.Mac.shared_workspace(cast.Mac.ns_workspace()), cast.ns(app)) ?? return ""
         cast.text_of(cast.Mac.url_path(url) ?? return "")

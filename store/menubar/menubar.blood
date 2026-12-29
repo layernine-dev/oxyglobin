@@ -178,7 +178,7 @@ priv fn name_of(app: str) -> str needs { Menus } {
 
 /// Turns off what should be hidden and is not: after a start, or because macOS made its switch anew. But if the user turned one on
 /// in System Settings, that counts.
-priv fn hide_again(mut me: cast.Memory) needs { Switches, std.sys.Fs, std.sys.Env, cast.Mac } {
+priv fn hide_again(mut me: cast.Memory) needs { Switches, Menus, std.sys.Fs, std.sys.Env } {
     let wanted = hidden(me)
     if wanted.is_empty() { return }
     let all = Switches.all() ?? return
@@ -186,7 +186,7 @@ priv fn hide_again(mut me: cast.Memory) needs { Switches, std.sys.Fs, std.sys.En
     let shown = me.vars.lookup(SHOWN) ?? ""
     let on: Vec<str> = [s.app.clone() for s in all if s.is_on && s.app != shown && wanted.contains(s.app)]
     if !on.is_empty() {
-        if cast.front_app() == SETTINGS_APP {
+        if Menus.front_app() == SETTINGS_APP {
             let off = me.kept<Vec<str>>(OFF) ?? []
             wanted.retain { app => !(on.contains(app) && off.contains(app)) }
             if wanted.len() != hidden(me).len() { let _ = set_hidden(mut me, wanted.clone()) }

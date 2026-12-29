@@ -1,0 +1,19 @@
+namespace cast
+
+priv fn reading(text: str) -> str { show_number(read_number(text) ?? return "none", 6) }
+
+test "numbers in English and German" {
+    assert reading("42") == "42" && reading(".5") == "0.5" && reading("5.") == "5" && reading("1.200") == "1.2"
+    assert reading("1,200") == "1200" && reading("1,234,567.25") == "1234567.25" && reading("12,34,567") == "1234567"
+    assert reading("5,5") == "5.5" && reading("1.234,56") == "1234.56" && reading("1.234.567") == "1234567"
+    // Here the comma cannot separate thousands.
+    assert reading("0,125") == "0.125" && reading("1200,125") == "1200.125"
+}
+
+test "what is no number" {
+    for text in ["", ".", ",", "1..2", "1,2,3", "1,2.3,4", "1234,567.8", "-1", "1e5", "1 2"] { assert reading(text) == "none" }
+}
+
+test "numbers without the zeros at the end" {
+    assert show_number(2.50, 4) == "2.5" && show_number(-0.00001, 2) == "0" && show_number(1200.0, 0) == "1200"
+}

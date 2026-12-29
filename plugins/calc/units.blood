@@ -1,0 +1,216 @@
+namespace calc
+
+@derive(Copy, Eq)
+pub enum Kind { Length, Mass, Temperature, Volume, Area, Speed, Time, Data, Rate }
+
+/// `(value + shift) * scale` is the value in the base unit of its kind: m, kg, K, l, m², m/s, s, byte and byte/s.
+pub struct Unit { kind: Kind, scale: f64, label: str, shift: f64 = 0.0 }
+
+/// What a row shows. `result` is what Enter copies.
+pub struct Answer { result: str, title: str, subtitle: str }
+
+/// `5 km to mi`, `5 ft 11 in in cm` and `5,5 km in m`. `.None` if it is something else.
+pub fn convert(query: str) -> Option<Answer> {
+    for (left, right) in splits(query) {
+        let to = unit(right) ?? continue
+        let base = quantity(left, to.kind) ?? continue
+        let result = show_measure(base / to.scale - to.shift)
+        return .Some(Answer { title: "$result ${to.label}", result, subtitle: left.trim() })
+    }
+    .None
+}
+
+/// Both sides of each word that can stand for "to". There can be more than one, because `in` is also an inch.
+pub fn splits(query: str) -> Vec<(str, str)> {
+    let found: Vec<(str, str)> = []
+    let at: u64 = 0
+    for word in query.split(" ") {
+        let end = at + word.len()
+        let is_between = at > 0 && end < query.len()
+        if is_between && ["to", "in", "into", "nach", "as", "->", "→"].any({ w => w == word.lower() }) {
+            found.push((query[..at].trim().clone(), query[end..].trim().clone()))
+        }
+        at = end + 1
+    }
+    found
+}
+
+/// A number, which can be a calculation, and what comes after it: `2*3 km`. `.None` without a number.
+pub fn amount(text: str) -> Option<(f64, str)> {
+    let end: u64 = 0
+    while end < text.len() && is_math(text.byte(end)) { end += 1 }
+    .Some((evaluate(text[..end]) ?? return .None, text[end..].trim().clone()))
+}
+
+priv fn is_math(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= '(' && b <= '/') || b == ' ' || b == '%' || b == '^' // From ( to / is ()*+,-./
+}
+
+/// In the base unit. Also of several parts, such as `1 h 30 min`.
+priv fn quantity(text: str, kind: Kind) -> Option<f64> {
+    let parts = parts_of(text)
+    if parts.len() > 1 && kind == .Temperature { return .None }
+    let sum = 0.0
+    for part in parts {
+        let (number, name) = amount(part) ?? return .None
+        let from = unit(name) ?? return .None
+        if from.kind != kind { return .None }
+        sum += (number + from.shift) * from.scale
+    }
+    .Some(sum)
+}
+
+/// A new part starts where a number follows a unit.
+priv fn parts_of(text: str) -> Vec<str> {
+    let parts: Vec<str> = []
+    let start: u64 = 0
+    let has_unit = false
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') { has_unit = true }
+        if has_unit && b == ' ' && i + 1 < text.len() && text.byte(i + 1) >= '0' && text.byte(i + 1) <= '9' {
+            parts.push(text[start..i].clone())
+            start = i + 1
+            has_unit = false
+        }
+    }
+    parts.push(text[start..].clone())
+    parts
+}
+
+/// 6 decimals, and for small numbers 6 digits that count.
+pub fn show_measure(value: f64) -> str {
+    let decimals: u8 = 6
+    let size = value.abs()
+    while size > 0.0 && size < 0.1 && decimals < 18 {
+        size *= 10.0
+        decimals += 1
+    }
+    cast.show_number(value, decimals)
+}
+
+/// Any name of a unit, in English or German: `km`, `Meilen`, `°C`, `m²`, `sq ft`, `cubic inches`, `km/h`, `Mbit/s`.
+pub fn unit(name: str) -> Option<Unit> {
+    let text = name.lower().replace("°", "").replace("²", "2").replace("³", "3").replace("^", "").trim()
+    if text.is_empty() { return .None }
+    if simple(text) is .Some(u) { return .Some(u) }
+    for between in ["/", " per ", " pro "] {
+        let at = text.find(between) ?? continue
+        let above = simple(text[..at].trim()) ?? return .None
+        let below = simple(text[at + between.len()..].trim()) ?? return .None
+        if below.kind != .Time { return .None }
+        let kind: Kind = if above.kind == .Length { .Speed } else if above.kind == .Data { .Rate } else { return .None }
+        return .Some(Unit { kind, scale: above.scale / below.scale, label: "${above.label}/${below.label}" })
+    }
+    for word in ["square", "sq", "quadrat"] { if text.starts_with(word) { return raised(text[word.len()..].trim(), 2) } }
+    for word in ["cubic", "cu", "kubik"] { if text.starts_with(word) { return raised(text[word.len()..].trim(), 3) } }
+    if text.ends_with("2") { return raised(text[..text.len() - 1], 2) }
+    if text.ends_with("3") { return raised(text[..text.len() - 1], 3) }
+    .None
+}
+
+/// The square or the cube of a length.
+priv fn raised(name: str, power: u64) -> Option<Unit> {
+    let side = simple(name) ?? return .None
+    if side.kind != .Length { return .None }
+    let square = side.scale * side.scale
+    if power == 2 { return .Some(Unit { kind: .Area, scale: square, label: "${side.label}²" }) }
+    .Some(Unit { kind: .Volume, scale: square * side.scale * 1000.0, label: "${side.label}³" })
+}
+
+/// Also in the plural: `miles`, `Meilen`, `Tage`.
+priv fn simple(name: str) -> Option<Unit> {
+    if known(name) is .Some(u) { return .Some(u) }
+    if name.len() < 4 { return .None }
+    for ending in ["s", "n", "e"] {
+        if name.ends_with(ending) && known(name[..name.len() - 1]) is .Some(u) { return .Some(u) }
+    }
+    .None
+}
+
+priv fn of(kind: Kind, scale: f64, label: str) -> Option<Unit> { .Some(Unit { kind, scale, label: label.clone() }) }
+
+priv fn known(name: str) -> Option<Unit> {
+    match name {
+        "nm" | "nanometer" | "nanometre" => of(.Length, 0.000000001, "nm")
+        "µm" | "μm" | "um" | "micron" | "micrometer" | "mikrometer" => of(.Length, 0.000001, "µm")
+        "mm" | "millimeter" | "millimetre" => of(.Length, 0.001, "mm")
+        "cm" | "centimeter" | "centimetre" | "zentimeter" => of(.Length, 0.01, "cm")
+        "dm" | "decimeter" | "dezimeter" => of(.Length, 0.1, "dm")
+        "m" | "meter" | "metre" => of(.Length, 1.0, "m")
+        "km" | "kilometer" | "kilometre" => of(.Length, 1000.0, "km")
+        "in" | "inch" | "inches" | "zoll" => of(.Length, 0.0254, "in")
+        "ft" | "foot" | "feet" | "fuß" | "fuss" => of(.Length, 0.3048, "ft")
+        "yd" | "yard" => of(.Length, 0.9144, "yd")
+        "mi" | "mile" | "meile" => of(.Length, 1609.344, "mi")
+        "nmi" | "nautical mile" | "nautical miles" | "seemeile" => of(.Length, 1852.0, "nmi")
+        "ly" | "light year" | "light years" | "lichtjahr" => of(.Length, 9460730472580800.0, "ly")
+
+        "µg" | "μg" | "ug" | "mcg" | "microgram" | "mikrogramm" => of(.Mass, 0.000000001, "µg")
+        "mg" | "milligram" | "milligramm" => of(.Mass, 0.000001, "mg")
+        "g" | "gram" | "gramm" => of(.Mass, 0.001, "g")
+        "kg" | "kilo" | "kilogram" | "kilogramm" => of(.Mass, 1.0, "kg")
+        "t" | "tonne" | "metric ton" | "metric tons" => of(.Mass, 1000.0, "t")
+        "ton" | "short ton" | "short tons" => of(.Mass, 907.18474, "US tons")
+        "oz" | "ounce" | "unze" => of(.Mass, 0.028349523125, "oz")
+        "lb" | "lbs" | "pound" => of(.Mass, 0.45359237, "lb")
+        "st" | "stone" => of(.Mass, 6.35029318, "st")
+
+        "c" | "celsius" => .Some(Unit { kind: .Temperature, scale: 1.0, shift: 273.15, label: "°C" })
+        "f" | "fahrenheit" => .Some(Unit { kind: .Temperature, scale: 5.0 / 9.0, shift: 459.67, label: "°F" })
+        "k" | "kelvin" => of(.Temperature, 1.0, "K")
+
+        "ml" | "milliliter" | "millilitre" | "ccm" | "cc" => of(.Volume, 0.001, "ml")
+        "cl" | "centiliter" | "centilitre" | "zentiliter" => of(.Volume, 0.01, "cl")
+        "dl" | "deciliter" | "decilitre" | "deziliter" => of(.Volume, 0.1, "dl")
+        "l" | "liter" | "litre" => of(.Volume, 1.0, "l")
+        "tsp" | "teaspoon" => of(.Volume, 0.00492892159375, "tsp")
+        "tbsp" | "tablespoon" => of(.Volume, 0.01478676478125, "tbsp")
+        "tl" | "teelöffel" => of(.Volume, 0.005, "TL")
+        "el" | "esslöffel" => of(.Volume, 0.015, "EL")
+        "fl oz" | "floz" | "fluid ounce" | "fluid ounces" => of(.Volume, 0.0295735295625, "fl oz")
+        "cup" => of(.Volume, 0.2365882365, "cups")
+        "pt" | "pint" => of(.Volume, 0.473176473, "pt")
+        "qt" | "quart" => of(.Volume, 0.946352946, "qt")
+        "gal" | "gallon" | "gallone" => of(.Volume, 3.785411784, "gal")
+
+        "qm" => of(.Area, 1.0, "m²")
+        "ha" | "hectare" | "hektar" => of(.Area, 10000.0, "ha")
+        "acre" => of(.Area, 4046.8564224, "acres")
+
+        "kmh" | "kph" => of(.Speed, 1.0 / 3.6, "km/h")
+        "mph" => of(.Speed, 0.44704, "mph")
+        "kn" | "kt" | "knot" | "knoten" => of(.Speed, 1852.0 / 3600.0, "kn")
+
+        "ns" | "nanosecond" | "nanosekunde" => of(.Time, 0.000000001, "ns")
+        "µs" | "μs" | "us" | "microsecond" | "mikrosekunde" => of(.Time, 0.000001, "µs")
+        "ms" | "millisecond" | "millisekunde" => of(.Time, 0.001, "ms")
+        "s" | "sec" | "second" | "sek" | "sekunde" => of(.Time, 1.0, "s")
+        "min" | "minute" => of(.Time, 60.0, "min")
+        "h" | "hr" | "hrs" | "hour" | "std" | "stunde" => of(.Time, 3600.0, "h")
+        "d" | "day" | "tag" => of(.Time, 86400.0, "days")
+        "week" | "woche" => of(.Time, 604800.0, "weeks")
+        // A year of the calendar has 365.2425 days on average.
+        "month" | "monat" => of(.Time, 2629746.0, "months")
+        "year" | "yr" | "jahr" => of(.Time, 31556952.0, "years")
+
+        "bit" => of(.Data, 0.125, "bit")
+        "kbit" | "kilobit" => of(.Data, 125.0, "kbit")
+        "mbit" | "megabit" => of(.Data, 125000.0, "Mbit")
+        "gbit" | "gigabit" => of(.Data, 125000000.0, "Gbit")
+        "b" | "byte" => of(.Data, 1.0, "B")
+        "kb" | "kilobyte" => of(.Data, 1000.0, "KB")
+        "mb" | "megabyte" => of(.Data, 1000000.0, "MB")
+        "gb" | "gigabyte" => of(.Data, 1000000000.0, "GB")
+        "tb" | "terabyte" => of(.Data, 1000000000000.0, "TB")
+        "pb" | "petabyte" => of(.Data, 1000000000000000.0, "PB")
+        "kib" | "kibibyte" => of(.Data, 1024.0, "KiB")
+        "mib" | "mebibyte" => of(.Data, 1048576.0, "MiB")
+        "gib" | "gibibyte" => of(.Data, 1073741824.0, "GiB")
+        "tib" | "tebibyte" => of(.Data, 1099511627776.0, "TiB")
+        "kbps" => of(.Rate, 125.0, "kbit/s")
+        "mbps" => of(.Rate, 125000.0, "Mbit/s")
+        "gbps" => of(.Rate, 125000000.0, "Gbit/s")
+        _ => .None
+    }
+}

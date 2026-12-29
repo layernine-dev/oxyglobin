@@ -1,5 +1,8 @@
 Package {
     name: "calc"
-    deps: [Dep { name: "cast", source: .Path { path: "../../kit" }, allow_ffi: true }]
+    deps: [
+        Dep { name: "cast", source: .Path { path: "../../kit" }, allow_ffi: true }
+        Dep { name: "time", source: .Blood, caps: [.Fs] }
+    ]
     ffi: Ffi { symbols: ["plugin"] }
 }

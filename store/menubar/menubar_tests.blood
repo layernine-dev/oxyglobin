@@ -28,6 +28,7 @@ layer SomeMenus: Menus needs { std.sys.Fs } {
     fn is_in_reach(owners: Vec<str>) -> bool { true }
     fn click(owners: Vec<str>, is_right: bool) -> bool { is_right == (owners[0] == "com.a") && (std.sys.Fs.read_text("/switches") ?? "").contains("${owners[0]} on") }
     fn is_shown(owners: Vec<str>) -> bool { false }
+    fn front_app() -> str { "com.other" }
     fn path_of(app: str) -> str { "/Applications/${app[4..].upper()}.app" }
 }
 
