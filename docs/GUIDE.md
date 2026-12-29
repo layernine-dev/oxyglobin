@@ -64,7 +64,7 @@ These come with the app:
 |---|---|
 | `apps` | Finds and opens apps |
 | `calc` | `12*(3+4)/5`, `200 * 15%`, `2^10`. Enter copies the result |
-| `clipboard` | The texts, images and files you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers copy. "Paste as Plain Text" (`⌥⇧⌘V`) pastes without fonts and colors. In Settings, "Clean Copied Links" takes parameters out of links that only track you. `cb foo` searches it, `cb image` lists the images |
+| `clipboard` | The texts, images and files you copied in the last 7 days, with a preview. Enter pastes one into the app you were in, and leaves it on the clipboard. Skips what password managers and text expanders copy. "Paste as Plain Text" (`⌥⇧⌘V`) pastes without fonts and colors. In Settings, "Clean Copied Links" takes parameters out of links that only track you. `cb foo` searches it, `cb image` lists the images |
 | `snippets` | Puts texts, files and the output of scripts in place of short words that you type in any app. `sn ` searches them. See [Snippets](#snippets) |
 | `system` | Lock, sleep, dark mode, empty the Trash, restart, shut down, log out |
 | `web` | Opens links. Searches with `g`, `gh`, `yt`, `w` and `m`, or Google |
