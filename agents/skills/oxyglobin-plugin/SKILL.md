@@ -240,7 +240,9 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 
 **After `tick`**
 - Nothing changes unless `out` says so. Set `out.then = .Search` when there is something new to show.
-- `out.again = 0.03` asks for one more `tick` that many seconds later, also from `run`, and also if `every` is 0.
+- `out.again = 0.03` asks for one more `tick` that many seconds later, also from `run` and `search`, and also if `every` is 0.
+- From `search`, it is for a list that takes long to get inside the plugin: start there, do a few milliseconds of it in each `tick`, and set
+  `out.then = .Search` when it is done. `commands.blood` reads menus this way. Ask only once, and not again while it goes on.
 
 **Hotkeys**
 - The user can give any row a shortcut or an alias (`⌘K` on the row). So add a hotkey only if the user asks for one, and tell them
@@ -335,7 +337,8 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`apps.blood`](examples/apps.blood) | Listing files, with their icons |
 | [`files.blood`](examples/files.blood) | A search that a program does, as a job of `search`, and pasting a file into the app in front. `finding.blood` has the ranking |
 | [`windows.blood`](examples/windows.blood) | Moving the windows of other apps. `desk.blood` talks to macOS, and `layout.blood` only computes, so it can be tested |
-| [`menubar.blood`](examples/menubar.blood) | Undoing its work in `stop`, a file that macOS protects, and a setting with a list of its own. `switches.blood` changes the settings of another program, and `menus.blood` reads and picks from the menus of other apps |
+| [`commands.blood`](examples/commands.blood) | Reading the menus of the app in front in small steps, and picking from them |
+| [`menubar.blood`](examples/menubar.blood) | Undoing its work in `stop`, a file that macOS protects, and a setting with a list of its own. `switches.blood` changes the settings of another program, and `menus.blood` clicks icons in the menu bar |
 | [`sketch.blood`](examples/sketch.blood) | A canvas that stands still, the mouse, and keeping a value between calls |
 | [`load.blood`](examples/load.blood) | A drawn item in the menu bar, and a chart below it with the mouse and scrolling |
 | [`scratch.blood`](examples/scratch.blood) | A view of AppKit in a popup of the menu bar: a text that can be edited |
@@ -353,7 +356,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 typed. It knows no passwords. Never show or log what it found.
 `shell` does not wait and gives no output. AppleScript works through it: `osascript -e …`.
 
-**Windows of other apps** (`kit/access.blood`). Add `cast.Access` to `needs` and `provide`. The user has to allow it, so ask
+**Windows and menus of other apps** (`kit/access.blood`, `kit/menus.blood`). Add `cast.Access` to `needs` and `provide`. The user has to allow it, so ask
 `cast.may_use_apps(true)` in `run` first: if it is false, macOS shows them where, and you say so. In `search`, give it `false`, and offer a row.
 
 ```blood
@@ -366,6 +369,8 @@ cast.set_position(window, area.x + 20.0, area.y)
 - Everything is an element: `cast.text_in(element, "AXTitle")`, `cast.is_set(element, "AXEnabled")`, `cast.children_of(element)`, `cast.press(element)`.
   An element is gone after the call. `cast.keep_element` keeps it until `cast.Mac.release`.
 - Each question goes to the other app, and holds up the panel until it answers. Ask for little, and never in every `search`.
+- `cast.read_menus(cast.menus_of(app), 1, true)` starts to read its menus, without the Apple menu. Call `reading.go_on(0.008)` in each `tick`
+  until `reading.is_done()`. `cast.pick_entry` picks one. Do that in a `tick` 0.15 seconds after `run`, when the panel is gone.
 - Put this behind a service of your own, as `desk.blood` does, so that tests can have another one.
 
 **The output of a quick command.** This waits, so use it in `run`, or in `search` only if it takes milliseconds:

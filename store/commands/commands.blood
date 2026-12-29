@@ -1,0 +1,150 @@
+namespace commands
+
+/// The app in front, and its menus.
+pub service Front {
+    /// Whether macOS lets Oxyglobin use other apps. If not and `asks`, it shows the user where to allow that.
+    fn is_allowed(asks: bool) -> bool;
+    /// The bundle identifier of the app, or empty.
+    fn app() -> str;
+    fn start() -> cast.MenuReading;
+    /// Reads on for a moment.
+    fn go_on(mut reading: cast.MenuReading);
+    fn close(mut reading: cast.MenuReading);
+    /// False if the entry is no longer there.
+    fn pick(entry: cast.MenuEntry) -> bool;
+}
+
+pub layer LiveFront: Front needs { cast.Access, cast.Mac, std.sys.Clock } {
+    fn is_allowed(asks: bool) -> bool { cast.may_use_apps(asks) }
+    fn app() -> str { cast.front_app() }
+    /// Without the Apple menu, which is the same in every app.
+    fn start() -> cast.MenuReading { cast.read_menus(menus(), 1, true) }
+    fn go_on(mut reading: cast.MenuReading) { reading.go_on(0.008) }
+    fn close(mut reading: cast.MenuReading) { reading.close() }
+    fn pick(entry: cast.MenuEntry) -> bool { cast.pick_entry(menus(), entry) }
+}
+
+priv fn menus() -> Vec<cast.Id> needs { cast.Access, cast.Mac } { cast.menus_of(cast.app_element(cast.front_process())) }
+
+/// Searches the menus of the app in front, and picks from them. They are read when the list opens, a little at a time.
+layer Commands: cast.Plugin needs { Front, std.sys.Clock } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Menu Commands",
+            about: "Searches the menus of the app in front",
+            commands: [cast.Item { id: OPEN.clone(), title: "Search Menu Commands", subtitle: "mc", icon: "filemenu.and.selection", inside: LIST.clone() }],
+            keyword: "mc",
+        }
+    }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        if !query.starts_with(LIST) { return }
+        let app = Front.app()
+        let known = me.kept<Menus>(MENUS) ?? Menus {}
+        let reading = me.kept<cast.MenuReading>(READING)
+        // Menus change. What is there is shown until they are read again.
+        if reading.is_none() && (known.app != app || cast.seconds() - known.at > FRESH) {
+            if !Front.is_allowed(false) {
+                out.items.push(cast.Item { id: ALLOW.clone(), title: "Allow Oxyglobin under Accessibility to Search Menus", icon: "lock.open" })
+                return
+            }
+            me.vars.insert(APP.clone(), app.clone())
+            me.keep(READING, Front.start())
+            out.again = SOON
+        }
+        if known.app != app {
+            out.items.push(cast.Item { id: "wait", title: "Reading the menus", motion: .Loader })
+            return
+        }
+        out.items = rows(known, query[LIST.len()..].trim())
+        if out.items.is_empty() { out.items.push(cast.Item { id: "wait", title: "No menu command with this name", icon: "filemenu.and.selection" }) }
+    }
+
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) {
+        if menu_entry(me.vars.remove(PICK)) is .Some(entry) {
+            if !Front.pick(entry) { out.toast = "“${entry.title}” is no longer there" }
+        }
+        let reading = me.kept<cast.MenuReading>(READING) ?? return
+        Front.go_on(mut reading)
+        if !reading.is_done() {
+            me.keep(READING, reading)
+            out.again = SOON
+            return
+        }
+        let _ = me.values.remove(READING)
+        me.keep(MENUS, Menus { app: me.vars.lookup(APP) ?? "", at: cast.seconds(), entries: reading.entries })
+        out.then = .Search
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id == OPEN {
+            out.query = .Some(LIST.clone())
+            return
+        }
+        if id == ALLOW {
+            if Front.is_allowed(true) { out.query = .Some(LIST.clone()) }
+            return
+        }
+        let (app, entry) = cast.menu_entry_of(id) ?? {
+            out.then = .Stay
+            return
+        }
+        if app != Front.app() {
+            out.toast = "“${entry.title}” is in the menus of another app"
+        } else if !Front.is_allowed(true) {
+            out.toast = "To use menus, allow Oxyglobin under Accessibility"
+        } else {
+            // A moment later, when the app has the keyboard back from the panel. Some commands need that.
+            me.vars.insert(PICK.clone(), id.clone())
+            out.again = 0.15
+        }
+    }
+
+    fn stop(mut me: cast.Memory) { if me.kept<cast.MenuReading>(READING) is .Some(reading) { Front.close(mut reading) } }
+}
+
+priv const LIST: str = "mc "
+priv const OPEN: str = "open"
+priv const ALLOW: str = "allow"
+
+// In `me`
+
+priv const MENUS: str = "menus"
+priv const READING: str = "reading"
+/// The app that `READING` is about.
+priv const APP: str = "app"
+/// The `id` of what to pick at the next `tick`.
+priv const PICK: str = "pick"
+
+/// Seconds after which menus are read again.
+priv const FRESH: i64 = 10
+/// Seconds between two parts of the reading, for the panel to keep up with the typing.
+priv const SOON: f64 = 0.01
+
+/// The menus that were read last.
+@derive(bind.Pack)
+pub struct Menus { app: str = "", at: i64 = 0, entries: Vec<cast.MenuEntry> = [] }
+
+priv fn menu_entry(id: Option<str>) -> Option<cast.MenuEntry> {
+    let (_, entry) = cast.menu_entry_of(id ?? return .None) ?? return .None
+    .Some(entry)
+}
+
+/// The best rows for the words, or the first of the menus if there are none.
+pub fn rows(menus: Menus, words: str) -> Vec<cast.Item> {
+    let rows: Vec<cast.Item> = []
+    for i in 0..menus.entries.len() {
+        let e = menus.entries[i]
+        // Words can also be from the menus that it is in: "view zoom".
+        let points = cast.score(words, e.title) ?? cast.score_words(words, e.title, e.inside.lower().replace(" › ", " ")) ?? continue
+        let score = if words.is_empty() { 1000 - i.to_i64() } else { points }
+        rows.push(cast.Item { id: e.to_id(menus.app), title: e.title.clone(), subtitle: e.inside.clone(), icon: if e.is_checked { "checkmark" } else { "filemenu.and.selection" }, score })
+    }
+    rows.sort_by { x, y => y.score.cmp(x.score) }
+    rows[..std.num.min(rows.len(), 60)].to_vec()
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, cast.Access } { provide { LiveFront } { provide { Commands } { cast.serve(state, op, input, mut out) } } }
+}

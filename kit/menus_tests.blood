@@ -1,0 +1,8 @@
+namespace cast
+
+test "the id of a menu entry has all that it takes to pick it" {
+    let e = MenuEntry { title: "A\tb", inside: "x", path: [0, 12, 3] }
+    let .Some((app, same)) = menu_entry_of(e.to_id("com.a")) else { assert false; return }
+    assert app == "com.a" && same.title == e.title && same.path == e.path
+    assert menu_entry_of("com.a").is_none() && menu_entry_of("com.a\tx\tb").is_none()
+}

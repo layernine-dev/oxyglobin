@@ -1,0 +1,74 @@
+namespace commands
+
+/// The app is in a file. It has three entries, and reading each takes a step.
+layer SomeFront: Front needs { std.sys.Fs } {
+    fn is_allowed(asks: bool) -> bool { !(std.sys.Fs.exists("/forbidden") ?? false) }
+    fn app() -> str { std.sys.Fs.read_text("/app") ?? "" }
+    fn start() -> cast.MenuReading { cast.MenuReading { left: [cast.MenuRow { element: 0, inside: "", path: [] } for _ in 0..3] } }
+    fn go_on(mut reading: cast.MenuReading) {
+        let _ = reading.left.pop() ?? return
+        reading.entries.push(ENTRIES[reading.entries.len()].clone())
+    }
+    fn close(mut reading: cast.MenuReading) { reading.left = [] }
+    fn pick(entry: cast.MenuEntry) -> bool { entry.title == "Zoom In" && entry.path == [3, 1] }
+}
+
+priv const ENTRIES: [cast.MenuEntry; 3] = [
+    cast.MenuEntry { title: "New Window", inside: "File", path: [1, 0] }
+    cast.MenuEntry { title: "Zoom In", inside: "View › Size", path: [3, 1], is_checked: true }
+    cast.MenuEntry { title: "Zoom", inside: "Window", path: [4, 2] }
+]
+
+priv fn found(mut me: cast.Memory, query: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.search(mut me, query, mut out)
+    out
+}
+
+priv fn ticked(mut me: cast.Memory) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply { then: .Stay }
+    cast.Plugin.tick(mut me, mut out)
+    out
+}
+
+priv fn ran(mut me: cast.Memory, id: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.run(mut me, id, mut out)
+    out
+}
+
+test "menus are read in steps, once the list is open, and then searched" {
+    provide { std.sys.MemFs, std.sys.Clock.Live } { provide { SomeFront } { provide { Commands } {
+        std.sys.write_text("/app", "com.a")?
+        let me = cast.Memory {}
+        assert found(mut me, "zoom").items.is_empty() && found(mut me, "zoom").again == 0.0
+        let first = found(mut me, "mc ")
+        assert first.again > 0.0 && first.items[0].motion == .Loader
+        assert found(mut me, "mc z").again == 0.0 // It is being read already.
+        for _ in 0..2 { assert ticked(mut me).again > 0.0 }
+        let last = ticked(mut me)
+        assert last.then == .Search && last.again == 0.0
+        let all = found(mut me, "mc ")
+        assert all.again == 0.0 && all.items.len() == 3 && all.items[0].title == "New Window"
+        assert found(mut me, "mc zoom").items[0].title == "Zoom" && found(mut me, "mc view zoom").items.len() == 1
+        assert found(mut me, "mc xyz").items[0].id == "wait"
+        std.sys.write_text("/app", "com.b")?
+        assert found(mut me, "mc ").items[0].motion == .Loader
+    } } }
+}
+
+test "a command is picked when the panel is gone, and only in its own app" {
+    provide { std.sys.MemFs, std.sys.Clock.Live } { provide { SomeFront } { provide { Commands } {
+        std.sys.write_text("/app", "com.a")?
+        let me = cast.Memory {}
+        let reply = ran(mut me, ENTRIES[1].to_id("com.a"))
+        assert reply.then == .Hide && reply.again > 0.0 && reply.toast.is_empty()
+        assert ticked(mut me).toast.is_empty()
+        let _ = ran(mut me, ENTRIES[0].to_id("com.a"))
+        assert ticked(mut me).toast.contains("no longer there") && ticked(mut me).toast.is_empty()
+        assert ran(mut me, ENTRIES[1].to_id("com.b")).toast.contains("another app")
+        std.sys.write_text("/forbidden", "")?
+        assert ran(mut me, ENTRIES[1].to_id("com.a")).toast.contains("Accessibility")
+        assert found(mut me, "mc ").items[0].id == "allow" && ran(mut me, "allow").query.is_none()
+    } } }
+}

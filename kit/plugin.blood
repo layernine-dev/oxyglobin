@@ -405,7 +405,7 @@ pub struct Reply {
     query: Option<str> = .None
     /// A short message at the bottom of the screen.
     toast: str = ""
-    /// From `run`, `act` and `tick`: seconds until the next `tick`, once, whatever `Info.every` is. For work in
+    /// From `run`, `act`, `tick` and `search`: seconds until the next `tick`, once, whatever `Info.every` is. For work in
     /// small steps. 0 is not.
     again: f64 = 0.0
     /// Types this where the cursor is. The clipboard stays as it is. For short texts, such as an emoji. From `run`, `act` and

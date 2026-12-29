@@ -17,14 +17,14 @@ layer SomeMenus: Menus needs { std.sys.Fs } {
     fn is_allowed() -> bool { !(std.sys.Fs.exists("/forbidden") ?? false) }
     fn is_running(owners: Vec<str>) -> bool { owners[0] != "com.gone" }
     fn icons(owners: Vec<str>) -> Icons {
-        let menu: Vec<Entry> = [Entry { title: "Connect", path: [0, 0] }, Entry { title: "Berlin", inside: "Exit", path: [0, 2, 1], is_checked: true }]
+        let menu: Vec<cast.MenuEntry> = [cast.MenuEntry { title: "Connect", path: [0, 0] }, cast.MenuEntry { title: "Berlin", inside: "Exit", path: [0, 2, 1], is_checked: true }]
         match owners[0] {
             "com.a" => Icons { count: 1, entries: menu }
             "com.b" => Icons { count: 1 }
             _ => if (std.sys.Fs.read_text("/switches") ?? "").contains("com.c on") { Icons { count: 1, entries: menu } } else { Icons {} }
         }
     }
-    fn pick(owners: Vec<str>, entry: Entry) -> bool { entry.title == "Connect" && entry.path == [0, 0] }
+    fn pick(owners: Vec<str>, entry: cast.MenuEntry) -> bool { entry.title == "Connect" && entry.path == [0, 0] }
     fn is_in_reach(owners: Vec<str>) -> bool { true }
     fn click(owners: Vec<str>, is_right: bool) -> bool { is_right == (owners[0] == "com.a") && (std.sys.Fs.read_text("/switches") ?? "").contains("${owners[0]} on") }
     fn is_shown(owners: Vec<str>) -> bool { false }
@@ -176,11 +176,4 @@ test "an app that was started while it was hidden is shown until its menu is the
             }
         }
     }
-}
-
-test "the id of an entry has all that it takes to pick it" {
-    let e = Entry { title: "A\tb", inside: "x", path: [0, 12, 3] }
-    let .Some((app, same)) = entry_of(picked_id("com.a", e)) else { assert false; return }
-    assert app == "com.a" && same.title == e.title && same.path == e.path
-    assert entry_of("com.a").is_none()
 }

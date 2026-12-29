@@ -1,22 +1,11 @@
 namespace menubar
 
-/// Something to pick in the menu of an icon.
-@derive(Eq, bind.Pack)
-pub struct Entry {
-    title: str
-    /// The titles of the menus it is in, below the first: `"Exit Nodes"`.
-    inside: str = ""
-    /// Which one it is: the number of the icon, then of the row in each menu.
-    path: Vec<u64>
-    is_checked: bool = false
-}
-
 /// What the icons of an app have to offer.
 @derive(bind.Pack)
 pub struct Icons {
     /// How many there are. None if the app was started while it was hidden, because then macOS never made them.
     count: u64 = 0
-    entries: Vec<Entry> = []
+    entries: Vec<cast.MenuEntry> = []
 }
 
 /// The icons of other apps in the menu bar. They can be used while they are hidden.
@@ -26,7 +15,7 @@ pub service Menus {
     fn is_running(owners: Vec<str>) -> bool;
     fn icons(owners: Vec<str>) -> Icons;
     /// Picks an entry. False if it is no longer there.
-    fn pick(owners: Vec<str>, entry: Entry) -> bool;
+    fn pick(owners: Vec<str>, entry: cast.MenuEntry) -> bool;
     /// Whether the first icon is in the menu bar, where a click would reach it.
     fn is_in_reach(owners: Vec<str>) -> bool;
     /// Clicks the first icon, for one without a menu that could be read. With the mouse if it is in reach, because some apps look at
@@ -39,77 +28,41 @@ pub service Menus {
     fn front_app() -> str;
 }
 
-/// `CGPoint`, and `CGSize`.
-@derive(Copy) @repr(C)
-pub struct Pair { x: f64, y: f64 }
-
 pub extern service Reach {
-    fn value_of(value: cast.Id, kind: u32, mut out: Pair) -> bool = "AXValueGetValue";
     fn everything() -> cast.Id = "AXUIElementCreateSystemWide";
     fn copy_element_at(everything: cast.Id, x: f32, y: f32, mut element: u64) -> i32 = "AXUIElementCopyElementAtPosition";
     fn any_event(source: u64) -> Option<cast.Id> = "CGEventCreate";
-    fn mouse_event(source: u64, kind: u32, move at: Pair, button: u32) -> Option<cast.Id> = "CGEventCreateMouseEvent";
-    fn location(event: cast.Id) -> Pair = "CGEventGetLocation";
+    fn mouse_event(source: u64, kind: u32, move at: cast.Pair, button: u32) -> Option<cast.Id> = "CGEventCreateMouseEvent";
+    fn location(event: cast.Id) -> cast.Pair = "CGEventGetLocation";
     fn post(place: u32, event: cast.Id) = "CGEventPost";
-    fn put_mouse(move at: Pair) -> i32 = "CGWarpMouseCursorPosition";
-    fn is_trusted(options: cast.Id) -> bool = "AXIsProcessTrustedWithOptions";
-    fn app_element(process: i32) -> cast.Id = "AXUIElementCreateApplication";
-    fn copy_attribute(element: cast.Id, name: cast.Id, mut value: u64) -> i32 = "AXUIElementCopyAttributeValue";
-    fn perform(element: cast.Id, action: cast.Id) -> i32 = "AXUIElementPerformAction";
-    fn set_patience(element: cast.Id, seconds: f32) -> i32 = "AXUIElementSetMessagingTimeout";
-    fn owner(element: cast.Id, mut process: i32) -> i32 = "AXUIElementGetPid";
-    fn type_of(object: cast.Id) -> u64 = "CFGetTypeID";
-    fn text_type() -> u64 = "CFStringGetTypeID";
-    fn array_type() -> u64 = "CFArrayGetTypeID";
+    fn put_mouse(move at: cast.Pair) -> i32 = "CGWarpMouseCursorPosition";
     @objc_class("NSRunningApplication") fn ns_running() -> cast.Id;
     @objc("runningApplicationsWithBundleIdentifier:") fn running(cls: cast.Id, id: cast.Id) -> cast.Id;
-    @objc("processIdentifier") fn process_of(app: cast.Id) -> i32;
     @objc("URLForApplicationWithBundleIdentifier:") fn app_url(workspace: cast.Id, id: cast.Id) -> Option<cast.Id>;
 }
 
-/// Seconds that an app has to answer, because the panel waits for it.
-priv const PATIENCE: f32 = 0.5
-/// More would be no menu to read, but a list that goes on and on.
-priv const MOST: u64 = 300
-priv const DEEPEST: u64 = 4
+/// Seconds for all the menus of an app, because the panel waits for them. They are short.
+priv const MOST_SECONDS: f64 = 2.0
 
-pub layer LiveMenus: Menus needs { Reach, Lists, cast.Mac } {
-    fn is_allowed() -> bool {
-        let options = cast.Mac.dictionary(Lists.ns_dictionary())
-        Lists.put(options, Lists.bool_number(Lists.ns_number(), true), cast.ns("AXTrustedCheckOptionPrompt"))
-        Reach.is_trusted(options)
-    }
+pub layer LiveMenus: Menus needs { Reach, cast.Access, cast.Mac, std.sys.Clock } {
+    fn is_allowed() -> bool { cast.may_use_apps(true) }
 
     fn is_running(owners: Vec<str>) -> bool { !processes(owners).is_empty() }
 
     fn icons(owners: Vec<str>) -> Icons {
-        let found = Icons {}
-        for icon in elements(owners) {
-            for menu in children(icon) { read_menu(menu, "", [found.count], mut found.entries) }
-            found.count += 1
-        }
-        found
+        let icons = elements(owners)
+        let reading = cast.read_menus(icons, 0, false)
+        reading.go_on(MOST_SECONDS)
+        reading.close()
+        Icons { count: icons.len(), entries: reading.entries }
     }
 
-    fn pick(owners: Vec<str>, entry: Entry) -> bool {
-        let at: Option<cast.Id> = .None
-        let level = elements(owners)
-        for i in 0..entry.path.len() {
-            if entry.path[i] >= level.len() { return false }
-            let element = level[entry.path[i]]
-            at = .Some(element)
-            level = []
-            for menu in children(element) { for row in children(menu) { level.push(row) } }
-        }
-        let row = at ?? return false
-        if text(row, "AXTitle") != entry.title { return false } // The menu has changed.
-        is_done(Reach.perform(row, cast.ns(PRESS)))
-    }
+    fn pick(owners: Vec<str>, entry: cast.MenuEntry) -> bool { cast.pick_entry(elements(owners), entry) }
 
     fn click(owners: Vec<str>, is_right: bool) -> bool {
         let icons = elements(owners)
         if icons.is_empty() { return false }
-        let at = middle(icons[0], processes(owners)) ?? return is_done(Reach.perform(icons[0], cast.ns(if is_right { "AXShowMenu" } else { PRESS })))
+        let at = middle(icons[0], processes(owners)) ?? return if is_right { cast.do_to(icons[0], "AXShowMenu") } else { cast.press(icons[0]) }
         let before = Reach.location(cast.Mac.autorelease(Reach.any_event(0) ?? return false))
         let button: u32 = if is_right { 1 } else { 0 }
         for kind in [1u32, 2] { // Down, up. Those of the right button come after those of the left one.
@@ -127,8 +80,8 @@ pub layer LiveMenus: Menus needs { Reach, Lists, cast.Mac } {
     fn is_shown(owners: Vec<str>) -> bool {
         let wanted = processes(owners)
         for bar in processes(["com.apple.MenuBarAgent"]) {
-            let app = element_of(bar)
-            for window in attribute_list(app, "AXWindows") { if has_owner(window, wanted, 0) { return true } }
+            let app = cast.app_element(bar)
+            for window in cast.elements_in(app, "AXWindows") { if has_owner(window, wanted, 0) { return true } }
         }
         false
     }
@@ -140,97 +93,39 @@ pub layer LiveMenus: Menus needs { Reach, Lists, cast.Mac } {
     }
 }
 
-priv const PRESS: str = "AXPress"
-
 /// The middle of an icon, if nothing else is there: it may be hidden, behind the notch, or below an app that fills the screen.
-priv fn middle(icon: cast.Id, owners: Vec<i32>) -> Option<Pair> needs { Reach, cast.Mac } {
-    let at = Pair { x: 0.0, y: 0.0 }
-    let size = Pair { x: 0.0, y: 0.0 }
-    if !Reach.value_of(attribute(icon, "AXPosition") ?? return .None, 1, mut at) { return .None }
-    if !Reach.value_of(attribute(icon, "AXSize") ?? return .None, 2, mut size) { return .None }
-    let middle = Pair { x: at.x + size.x / 2.0, y: at.y + size.y / 2.0 }
+priv fn middle(icon: cast.Id, owners: Vec<i32>) -> Option<cast.Pair> needs { Reach, cast.Access, cast.Mac } {
+    let area = cast.area_of(icon) ?? return .None
+    let middle = cast.Pair { x: area.x + area.width / 2.0, y: area.y + area.height / 2.0 }
     let found: u64 = 0
-    let screen = cast.Mac.autorelease(Reach.everything())
-    let _ = Reach.set_patience(screen, PATIENCE)
+    let screen = cast.patient(cast.Mac.autorelease(Reach.everything()))
     if Reach.copy_element_at(screen, middle.x.to_f32(), middle.y.to_f32(), mut found) != 0 || found == 0 { return .None }
     let element = cast.Mac.autorelease(cast.Id.from_address(found))
-    let process: i32 = 0
-    let _ = Reach.owner(element, mut process)
-    if owners.contains(process) && text(element, "AXRole") == "AXMenuBarItem" { .Some(middle) } else { .None }
+    if owners.contains(cast.owner_of(element)) && cast.text_in(element, "AXRole") == "AXMenuBarItem" { .Some(middle) } else { .None }
 }
 
-/// An app that does not answer in time may have a window or a menu open now. Doing it again could do it twice.
-priv fn is_done(code: i32) -> bool { code == 0 || code == -25204 }
-
-priv fn processes(owners: Vec<str>) -> Vec<i32> needs { Reach, cast.Mac } {
+priv fn processes(owners: Vec<str>) -> Vec<i32> needs { Reach, cast.Access, cast.Mac } {
     let found: Vec<i32> = []
     for owner in owners {
         let apps = Reach.running(Reach.ns_running(), cast.ns(owner))
-        for i in 0..cast.Mac.count(apps) { found.push(Reach.process_of(cast.Mac.at(apps, i))) }
+        for i in 0..cast.Mac.count(apps) { found.push(cast.Access.process_of(cast.Mac.at(apps, i))) }
     }
     found
 }
 
-priv fn element_of(process: i32) -> cast.Id needs { Reach, cast.Mac } {
-    let element = cast.Mac.autorelease(Reach.app_element(process))
-    let _ = Reach.set_patience(element, PATIENCE)
-    element
-}
-
 /// The icons of the first of these programs that has some.
-priv fn elements(owners: Vec<str>) -> Vec<cast.Id> needs { Reach, cast.Mac } {
+priv fn elements(owners: Vec<str>) -> Vec<cast.Id> needs { Reach, cast.Access, cast.Mac } {
     for process in processes(owners) {
-        let bar = attribute(element_of(process), "AXExtrasMenuBar") ?? continue
-        let icons = children(bar)
-        for icon in icons { let _ = Reach.set_patience(icon, PATIENCE) }
+        let bar = cast.element_in(cast.app_element(process), "AXExtrasMenuBar") ?? continue
+        let icons: Vec<cast.Id> = [cast.patient(icon) for icon in cast.children_of(bar)]
         if !icons.is_empty() { return icons }
     }
     []
 }
 
-priv fn read_menu(menu: cast.Id, inside: str, path: Vec<u64>, mut out: Vec<Entry>) needs { Reach, Lists, cast.Mac } {
-    let rows = children(menu)
-    for i in 0..rows.len() {
-        if out.len() >= MOST { return }
-        let title = text(rows[i], "AXTitle")
-        if title.is_empty() { continue } // A line, or a view of its own.
-        if attribute(rows[i], "AXEnabled") is .Some(on) { if !Lists.is_true(on) { continue } }
-        let here = path.clone()
-        here.push(i)
-        let below = children(rows[i])
-        if below.is_empty() {
-            out.push(Entry { title, inside: inside.clone(), path: here, is_checked: !text(rows[i], "AXMenuItemMarkChar").is_empty() })
-        } else if path.len() < DEEPEST {
-            let name = title.replace("\n", ", ")
-            for one in below { read_menu(one, if inside.is_empty() { name } else { "$inside › $name" }, here, mut out) }
-        }
-    }
-}
-
-priv fn has_owner(element: cast.Id, wanted: Vec<i32>, depth: u64) -> bool needs { Reach, cast.Mac } {
-    let process: i32 = 0
-    let _ = Reach.owner(element, mut process)
-    if wanted.contains(process) { return true }
+priv fn has_owner(element: cast.Id, wanted: Vec<i32>, depth: u64) -> bool needs { cast.Access, cast.Mac } {
+    if wanted.contains(cast.owner_of(element)) { return true }
     if depth >= 8 { return false }
-    for child in children(element) { if has_owner(child, wanted, depth + 1) { return true } }
+    for child in cast.children_of(element) { if has_owner(child, wanted, depth + 1) { return true } }
     false
-}
-
-priv fn attribute(element: cast.Id, name: str) -> Option<cast.Id> needs { Reach, cast.Mac } {
-    let value: u64 = 0
-    if Reach.copy_attribute(element, cast.ns(name), mut value) != 0 || value == 0 { return .None }
-    .Some(cast.Mac.autorelease(cast.Id.from_address(value)))
-}
-
-priv fn attribute_list(element: cast.Id, name: str) -> Vec<cast.Id> needs { Reach, cast.Mac } {
-    let list = attribute(element, name) ?? return []
-    if Reach.type_of(list) != Reach.array_type() { return [] }
-    [cast.Mac.at(list, i) for i in 0..cast.Mac.count(list)]
-}
-
-priv fn children(element: cast.Id) -> Vec<cast.Id> needs { Reach, cast.Mac } { attribute_list(element, "AXChildren") }
-
-priv fn text(element: cast.Id, name: str) -> str needs { Reach, cast.Mac } {
-    let value = attribute(element, name) ?? return ""
-    if Reach.type_of(value) == Reach.text_type() { cast.text_of(value) } else { "" }
 }

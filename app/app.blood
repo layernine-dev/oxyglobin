@@ -672,6 +672,7 @@ pub fn App.found_rows(mut a: App) -> Vec<Row> needs { Everything } {
         for f in one.reply.fetch {
             if !a.web.is_asked(one.plugin, f.id) { a.wanted.push(Wanted { plugin: one.plugin.clone(), fetch: f.clone() }) }
         }
+        if one.reply.again > 0.0 { a.tick_again(one.plugin, std.num.clamp(one.reply.again, 0.01, 86_400.0)) }
         for job in one.reply.jobs { a.sought.push(Sought { plugin: one.plugin.clone(), job: job.clone() }) }
     }
     let rows = rows_of(answers)

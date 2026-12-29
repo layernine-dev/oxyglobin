@@ -1,0 +1,136 @@
+namespace cast
+
+/// Something to pick in a menu of another app.
+@derive(Eq, bind.Pack)
+pub struct MenuEntry {
+    title: str
+    /// The titles of the menus it is in: `"Edit › Find"`.
+    inside: str = ""
+    /// Which one it is: the number of the menu, then of the row in each menu below it.
+    path: Vec<u64>
+    is_checked: bool = false
+}
+
+/// The menus of another app while they are read. A large app takes a second, so do a little in each `tick`, with `go_on`.
+/// `Memory.keep` can hold it in between. End one that is not `is_done` with `close`.
+@derive(bind.Pack)
+pub struct MenuReading {
+    /// What was found so far, in the order of the menus. Only what can be picked now.
+    entries: Vec<MenuEntry> = []
+    /// Rows that were not looked at yet, the next one at the end.
+    left: Vec<MenuRow> = []
+    is_named: bool = false
+}
+
+@derive(bind.Pack)
+pub struct MenuRow { element: u64, inside: str, path: Vec<u64> }
+
+/// More would be no menu to read, but a list that goes on and on.
+priv const MOST_ENTRIES: u64 = 3000
+priv const DEEPEST: u64 = 5
+
+/// The menus of an app, `"File"` and the like: `app_element(front_process())`. The first one is the Apple menu.
+pub fn menus_of(app: Id) -> Vec<Id> needs { Access, Mac } { children_of(element_in(app, "AXMenuBar") ?? return []) }
+
+/// Starts to read the menus, from the one with the number `first` on. With `is_named`, `inside` starts with their own titles.
+pub fn read_menus(menus: Vec<Id>, first: u64, is_named: bool) -> MenuReading needs { Access, Mac } {
+    let reading = MenuReading { is_named }
+    for back in 0..menus.len() {
+        let i = menus.len() - 1 - back // What is added last is read first.
+        if i < first { break }
+        reading.add(menus[i], "", [i])
+    }
+    reading
+}
+
+priv fn MenuReading.add(mut r: MenuReading, element: Id, inside: str, move path: Vec<u64>) needs { Access } {
+    keep_element(patient(element))
+    r.left.push(MenuRow { element: element.address(), inside: inside.clone(), path })
+}
+
+/// The rows of the menu that opens from `parent`.
+priv fn MenuReading.add_rows(mut r: MenuReading, parent: Id, inside: str, path: Vec<u64>) needs { Access, Mac } {
+    let rows = rows_below(parent)
+    for back in 0..rows.len() {
+        let i = rows.len() - 1 - back
+        let here = path.clone()
+        here.push(i)
+        r.add(rows[i], inside, here)
+    }
+}
+
+priv fn rows_below(parent: Id) -> Vec<Id> needs { Access, Mac } {
+    let rows: Vec<Id> = []
+    for menu in children_of(parent) { for row in children_of(patient(menu)) { rows.push(row) } }
+    rows
+}
+
+pub fn MenuReading.is_done(r: MenuReading) -> bool { r.left.is_empty() }
+
+/// Reads on for so many seconds, such as 0.008.
+pub fn MenuReading.go_on(mut r: MenuReading, seconds: f64) needs { Access, Mac, std.sys.Clock } {
+    let until = std.sys.Clock.now() + (seconds * 1_000_000_000.0).to_u64()
+    while std.sys.Clock.now() < until {
+        let row = r.left.pop() catch { std.NotFound { .. } => return }
+        let is_answered = r.read(row)
+        Mac.release(Id.from_address(row.element))
+        if !is_answered || r.entries.len() >= MOST_ENTRIES { r.close() }
+    }
+}
+
+/// Lets go of what was not read.
+pub fn MenuReading.close(mut r: MenuReading) needs { Mac } {
+    for row in r.left { Mac.release(Id.from_address(row.element)) }
+    r.left = []
+}
+
+/// Reads one row. False if the app does not answer.
+priv fn MenuReading.read(mut r: MenuReading, row: MenuRow) -> bool needs { Access, Mac } {
+    let element = Id.from_address(row.element)
+    if row.path.len() == 1 { // One of the menus themselves.
+        r.add_rows(element, if r.is_named { text_in(element, "AXTitle") } else { "" }, row.path)
+        return true
+    }
+    let names = Mac.array(Mac.ns_array())
+    for name in ["AXTitle", "AXEnabled", "AXMenuItemMarkChar", "AXChildren"] { Mac.add_object(names, ns(name)) }
+    let address: u64 = 0
+    let code = Access.copy_attributes(element, names, 0, mut address) // All at once, because each question takes its time.
+    if code == NO_ANSWER { return false }
+    if code != 0 || address == 0 { return true }
+    let values = Mac.autorelease(Id.from_address(address))
+    if Mac.count(values) != 4 { return true }
+    let title = as_text(.Some(Mac.at(values, 0)))
+    // One without a title is a line, or a view of its own.
+    if title.is_empty() || !(as_bool(.Some(Mac.at(values, 1))) ?? true) { return true }
+    if as_list(.Some(Mac.at(values, 3))).is_empty() {
+        r.entries.push(MenuEntry { title, inside: row.inside.clone(), path: row.path.clone(), is_checked: !as_text(.Some(Mac.at(values, 2))).is_empty() })
+    } else if row.path.len() <= DEEPEST {
+        let name = title.replace("\n", ", ")
+        r.add_rows(element, if row.inside.is_empty() { name } else { "${row.inside} › $name" }, row.path)
+    }
+    true
+}
+
+/// Picks an entry that was read from `menus` before. False if it is no longer there.
+pub fn pick_entry(menus: Vec<Id>, entry: MenuEntry) -> bool needs { Access, Mac } {
+    let level = menus.clone()
+    for i in 0..entry.path.len() {
+        if entry.path[i] >= level.len() { return false }
+        let at = patient(level[entry.path[i]])
+        if i + 1 == entry.path.len() { return text_in(at, "AXTitle") == entry.title && press(at) }
+        level = rows_below(at)
+    }
+    false
+}
+
+/// All that it takes to pick an entry of `app` again, as the `id` of an item. So an entry can have a pin or a shortcut.
+pub fn MenuEntry.to_id(e: MenuEntry, app: str) -> str { "$app\t${std.text.join(["$n" for n in e.path], ".")}\t${e.title}" }
+
+/// The app and the entry of such an `id`.
+pub fn menu_entry_of(id: str) -> Option<(str, MenuEntry)> {
+    let parts = id.split("\t")
+    if parts.len() < 3 { return .None }
+    let path: Vec<u64> = []
+    for n in parts[1].split(".") { path.push(std.num.parse_u64(n) ?? return .None) }
+    .Some((parts[0].clone(), MenuEntry { title: std.text.join([p.clone() for p in parts[2..]], "\t"), path }))
+}

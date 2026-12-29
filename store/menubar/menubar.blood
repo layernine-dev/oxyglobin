@@ -348,33 +348,22 @@ priv fn add_entries(mut me: cast.Memory, app: str, words: str, mut out: cast.Rep
         me.vars.insert(READ.clone(), app.clone())
         me.keep(ENTRIES, Menus.icons(owners_of(me, app)).entries)
     }
-    let entries = me.kept<Vec<Entry>>(ENTRIES) ?? []
+    let entries = me.kept<Vec<cast.MenuEntry>>(ENTRIES) ?? []
     if entries.is_empty() { out.items.push(cast.Item { id: "$OPEN$app", title: "Open ${name_of(app)}", icon: Menus.path_of(app) }) }
     for i in 0..entries.len() {
         let e = entries[i]
         let points = cast.score(words, e.title) ?? cast.score(words, e.inside) ?? continue
         let score = if words.is_empty() { 1000 - i.to_i64() } else { points }
-        out.items.push(cast.Item { id: "$PICK${picked_id(app, e)}", title: e.title.clone(), subtitle: e.inside.clone(), icon: if e.is_checked { "checkmark" } else { "filemenu.and.selection" }, score })
+        out.items.push(cast.Item { id: "$PICK${e.to_id(app)}", title: e.title.clone(), subtitle: e.inside.clone(), icon: if e.is_checked { "checkmark" } else { "filemenu.and.selection" }, score })
     }
 }
 
-/// All that `pick` needs, so an entry can also have a shortcut of its own.
-pub fn picked_id(app: str, e: Entry) -> str { "$app\t${std.text.join(["$n" for n in e.path], ".")}\t${e.title}" }
-
-pub fn entry_of(id: str) -> Option<(str, Entry)> {
-    let parts = id.split("\t")
-    if parts.len() < 3 { return .None }
-    let path: Vec<u64> = []
-    for n in parts[1].split(".") { path.push(std.num.parse_u64(n) ?? return .None) }
-    .Some((parts[0].clone(), Entry { title: std.text.join([p.clone() for p in parts[2..]], "\t"), path }))
-}
-
 priv fn pick(me: cast.Memory, id: str, mut out: cast.Reply) needs { Menus } {
-    let (app, entry) = entry_of(id) ?? return
+    let (app, entry) = cast.menu_entry_of(id) ?? return
     if !Menus.pick(owners_of(me, app), entry) { out.toast = "${name_of(app)} does not have “${entry.title}” any more" }
 }
 
 @export("plugin")
 pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
-    provide { std.sys.Host, cast.Mac, Lists, Reach } { provide { LiveSwitches, LiveMenus } { provide { MenuBar } { cast.serve(state, op, input, mut out) } } }
+    provide { std.sys.Host, cast.Mac, cast.Access, Lists, Reach } { provide { LiveSwitches, LiveMenus } { provide { MenuBar } { cast.serve(state, op, input, mut out) } } }
 }
