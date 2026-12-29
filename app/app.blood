@@ -12,8 +12,12 @@ pub struct App {
     built_in_files: str
     /// `cast.installed_folder`
     installed: str
-    /// The builds in there that do not load, by path. They are for another version of the app.
+    /// The builds in there that do not load, by path. They are for another version of the app, or not from us.
     unusable: Vec<str> = []
+    /// Which of them may be loaded.
+    trusted: Installed = Installed {}
+    /// Plugins of the user that are not allowed yet, by name.
+    waiting: Vec<str> = []
     usage_file: str
     plugins: Vec<Plugin> = []
     list: List = List {}
@@ -276,7 +280,7 @@ priv fn App.launch(mut a: App) needs { Everything } {
 pub fn App.refresh(mut a: App) -> bool needs { Everything } {
     let changed = false
     let sources = a.builder.sources()
-    sources.retain { s => !a.choices.is_off(s.name) }
+    a.keep_allowed(mut sources)
     a.builder.forget_missing(sources)
     for source in sources {
         if a.has(source.name, source.stamp) { continue }
@@ -295,7 +299,7 @@ pub fn App.refresh(mut a: App) -> bool needs { Everything } {
     }
     let names: Vec<str> = [s.name.clone() for s in sources]
     for build in installed(a.installed) {
-        if names.contains(build.name) || a.choices.is_off(build.name) || a.unusable.contains(build.library) { continue }
+        if names.contains(build.name) || a.choices.is_off(build.name) || a.unusable.contains(build.library) || !a.may_stay(build) { continue }
         if !a.has(build.name, build.stamp) {
             if !a.add(build) {
                 a.unusable.push(build.library.clone())
@@ -320,6 +324,23 @@ pub fn App.refresh(mut a: App) -> bool needs { Everything } {
     if a.plugins.len() != before { changed = true }
     if changed { a.connect() }
     changed
+}
+
+/// Whether an installed build is what we made. What was changed is taken away, and `Store.missing` gets it again.
+priv fn App.may_stay(mut a: App, b: Build) -> bool needs { Everything } {
+    match a.trusted.judge(b) {
+        .Good => return true
+        .Outdated => {}
+        .Unknown => {
+            a.unusable.push(b.library.clone())
+            a.say("The installed plugin “${b.name}” is not from Oxyglobin, so it is not loaded")
+        }
+        .Changed => {
+            if !a.trusted.take_away(b) { a.unusable.push(b.library.clone()) }
+            a.say("“${b.name}” was changed by something else, so it is not loaded")
+        }
+    }
+    false
 }
 
 priv const BUILT_IN: str = "built-in"
@@ -458,7 +479,10 @@ priv fn App.tick(mut a: App) needs { Everything } {
     if now < a.next_refresh { return }
     a.next_refresh = now + 400_000_000
     let built = a.builder.finish()
+    let waited = a.waiting.clone()
     let is_changed = a.refresh()
+    for name in a.waiting { if !waited.contains(name) { a.say("There is a new plugin, “$name”. Open Oxyglobin to allow it") } }
+    if a.waiting != waited { is_changed = true }
     a.watch_keys()
     a.update_bars()
     match built {
@@ -614,8 +638,10 @@ pub fn App.found_rows(mut a: App) -> Vec<Row> needs { Everything } {
             rows.push(move settings)
         }
         a.add_aliases(query, mut rows)
-        a.builder.failed.for_each { name, _ =>
-            let row = broken(name)
+        let about: Vec<Row> = [ask_row(name) for name in a.waiting]
+        a.builder.failed.for_each { name, _ => about.push(broken(name)) }
+        for one in about {
+            let row = one.clone()
             if cast.score(query, row.item.title) is .Some(points) {
                 // First when nothing is typed, and never in the way after that.
                 row.item.score = if query.is_empty() { 3000 } else { points }
@@ -797,6 +823,7 @@ priv fn App.pick(mut a: App) needs { Everything } {
 /// Runs a row that the user picked, and remembers that if its plugin wants it to.
 pub fn App.run_row(mut a: App, row: Row) needs { Everything } {
     if row.plugin.is_empty() {
+        if a.pick_about_new(row.item.id) { return }
         let _ = cast.open(a.builder.log(row.item.id))
         a.hide()
         return
@@ -863,6 +890,7 @@ priv fn App.toggle(mut a: App) needs { Everything } { if a.panel.is_visible() { 
 /// Does what a plugin answered to `run`, `act`, `tick` and the like. `is_asked` if the user did something for it.
 priv fn App.follow(mut a: App, plugin: str, reply: cast.Reply, is_asked: bool) needs { Everything } {
     if !reply.toast.is_empty() { a.say(reply.toast) }
+    if !reply.made.is_empty() && is_asked { a.allow(reply.made) }
     if reply.again > 0.0 { a.tick_again(plugin, std.num.clamp(reply.again, 0.01, 86_400.0)) }
     for f in reply.fetch { a.fetch(plugin, f) }
     for id in reply.stop {

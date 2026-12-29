@@ -21,9 +21,11 @@ Blood is new and changes often. Do not write it from memory: read the `blood` sk
    ```sh
    blood check plugins/<name> && blood test plugins/<name> && blood lint plugins/<name>
    ```
-4. If Oxyglobin is running (`pgrep -x Oxyglobin`), it has compiled the plugin too. `~/Library/Caches/Oxyglobin/<name>.log`
+4. A plugin with a new name waits until the user allows it: tell them to open Oxyglobin and pick "Allow the new plugin …?". Never write to
+   `settings.json` to get around that. Later changes need no new answer.
+5. If Oxyglobin is running (`pgrep -x Oxyglobin`), and the plugin is allowed, it has compiled it too. `~/Library/Caches/Oxyglobin/<name>.log`
    has the compiler's output, and a new `<name>-*.dylib` there means that it worked.
-5. Tell the user what to type or press, and what you could not test.
+6. Tell the user what to type or press, and what you could not test.
 
 Never edit `kit/` or the skills: the app overwrites them when it starts.
 
@@ -289,12 +291,11 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `look` holds the theme.
 
 **Compiled plugins**
-- `cast.installed_folder()` has plugins that need no source and no Blood: `<name>/<version>/plugin.dylib`, and `files/` next to it, which
-  becomes `me.folder`. Oxyglobin loads one within a second after its folder is there, and drops it when the folder is gone. So a plugin
-  can install others. `store.blood` does, with a program that downloads, checks and unpacks.
-- To make one, take the newest `~/Library/Caches/Oxyglobin/<name>-*.dylib`, and the folder of the same name in `files/` there. Move the
-  complete `<version>` folder in place at once, and use another version name for each build.
-- It works only with the `ABI` that it was built for. One that does not load is ignored.
+- `cast.installed_folder()` has the plugins of "Get Plugins", which need no source and no Blood. Oxyglobin only loads those that are in its own
+  signed list, with exactly the files that the list names. So do not put anything there, and do not write to `me.folder`: a plugin that
+  changed is taken away and downloaded again.
+- A plugin of the user is always its source, in `~/.config/oxyglobin/plugins`. One that makes others for the user, as "New Plugin" does, sets
+  `out.made = name` in the same `run`, and the new one needs no question.
 
 ## Examples
 

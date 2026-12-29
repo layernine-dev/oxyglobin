@@ -99,7 +99,8 @@ for folder in plugins/*/; do
         fi
     done
 done
-# The downloads. The app only installs one that has the hash in its list, and the list is covered by its signature.
+# The downloads. The app only installs one that has the hash in its list, and only loads it while each of its files has the hash
+# that is there too. The list is covered by the signature of the app.
 STORE="$PWD/dist/store"
 if [[ -z "${STORE_URL:-}" ]]; then
     STORE_URL="$STORE"
@@ -118,10 +119,15 @@ for folder in store/*/; do
         ! is_program "$file" || "${SIGN[@]}" "$file"
     done
     "${SIGN[@]}" "$made/plugin.dylib"
+    [[ -z "$(find "$made" -type l)" ]] || { echo "$name has a link in it, which the app does not load" >&2; exit 1; }
+    contents="$(cd "$made" && find . -type f ! -name .DS_Store | sort | while IFS= read -r file; do
+        jq -n --arg path "${file#./}" --arg sha256 "$(shasum -a 256 <"$file" | cut -d' ' -f1)" '{path: $path, sha256: $sha256}'
+    done | jq -s .)"
     zip="$STORE/plugin-$name.zip"
     ditto -c -k --norsrc "$made" "$zip"
     jq --arg name "$name" --arg url "$STORE_URL/plugin-$name.zip" --arg sha256 "$(shasum -a 256 "$zip" | cut -d' ' -f1)" \
-        --argjson bytes "$(stat -f %z "$zip")" '{name: $name} + . + {url: $url, sha256: $sha256, bytes: $bytes}' "${folder}store.json"
+        --argjson bytes "$(stat -f %z "$zip")" --argjson contents "$contents" \
+        '{name: $name} + . + {url: $url, sha256: $sha256, bytes: $bytes, contents: $contents}' "${folder}store.json"
 done | jq -s . >"$RESOURCES/store.json"
 for file in kit/*.blood; do [[ "$file" == *_tests.blood ]] || cp "$file" "$RESOURCES/kit/"; done
 # For AI agents: our skill, with the source of every plugin here to learn from, and the skill that

@@ -431,6 +431,9 @@ pub struct Reply {
     overlay: Overlay = .Keep
     /// Opens or closes what is below an item in the menu bar. From the same functions as `overlay`.
     popup: Popup = .Keep
+    /// The name of a plugin that this one just put into the user's plugins folder, because the user asked for it: `"dice"`. It is
+    /// compiled and loaded without the question that others get. Only from `run`, `act`, `input` and `answered`.
+    made: str = ""
 }
 
 /// An `https://` address to get. `id` says what it is for.
@@ -473,7 +476,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 19
+pub const ABI: u32 = 20
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0

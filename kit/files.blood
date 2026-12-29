@@ -20,6 +20,6 @@ pub fn data_folder(name: str) -> str needs { std.sys.Env } {
 }
 
 /// Where compiled plugins are, which need no source and no Blood: `<name>/<version>/plugin.dylib`, and `files/` next to it
-/// for `Memory.folder`. Oxyglobin loads one when its folder is there, and drops it when it is gone. No plugin can have
-/// this name, so it is not the `data_folder` of one.
+/// for `Memory.folder`. Oxyglobin loads one when its folder is there with exactly what its own list says, and drops it when it
+/// is gone. No plugin can have this name, so it is not the `data_folder` of one.
 pub fn installed_folder() -> str needs { std.sys.Env } { data_folder("Installed Plugins") }

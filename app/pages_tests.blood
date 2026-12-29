@@ -227,3 +227,55 @@ test "after a short look elsewhere, typing goes on where it ended" {
         }
     }
 }
+
+test "a new plugin of the user waits until it is allowed, and one that ran before does not" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            a.toast = Toast.new(Classes { app: Cocoa.ns_view(), delegate: Cocoa.ns_view(), panel: Cocoa.ns_panel(), box: Cocoa.ns_view(), frame: Cocoa.ns_view(), list: Cocoa.ns_view(), menu: Cocoa.ns_view(), overlay: Cocoa.ns_view(), tile: Cocoa.ns_view(), popup: Cocoa.ns_view() })
+            std.sys.Fs.make_dir_all("/none")?
+            std.sys.write_text("/none/old-1.dylib", "")?
+            let sources: Vec<Source> = [Source { name: "old", stamp: "2" }, Source { name: "new", stamp: "1" }]
+            a.keep_allowed(mut sources)
+            assert sources.len() == 1 && sources[0].name == "old" && a.waiting == ["new"]
+
+            a.set_query("")
+            let row = a.list.rows[0].clone()
+            assert row.item.title.contains("“new”")
+            a.run_row(row)
+            assert a.page is .Answer && a.list.rows.len() == 3 && !a.choices.is_allowed("new")
+            a.run_row(a.list.rows[1].clone())
+            assert a.choices.is_allowed("new") && a.page is .Search
+            let .Some(saved) = Choices.load("/none/settings.json") else { assert false; return }
+            assert saved.is_allowed("new") && saved.is_allowed("old")
+
+            // From now on, having been compiled is not enough.
+            std.sys.write_text("/none/late-1.dylib", "")?
+            let later: Vec<Source> = [Source { name: "late", stamp: "1" }, Source { name: "new", stamp: "9" }]
+            a.keep_allowed(mut later)
+            assert later.len() == 1 && later[0].name == "new" && a.waiting == ["late"]
+            a.run_row(answer_rows("late")[2].clone())
+            let off: Vec<Source> = [Source { name: "late", stamp: "1" }]
+            a.keep_allowed(mut off)
+            assert off.is_empty() && a.waiting.is_empty() && a.choices.is_off("late")
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+test "without readable settings no plugin of the user is allowed" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            a.is_choices_broken = true
+            std.sys.Fs.make_dir_all("/none")?
+            std.sys.write_text("/none/old-1.dylib", "")?
+            let sources: Vec<Source> = [Source { name: "old", stamp: "2" }]
+            a.keep_allowed(mut sources)
+            assert sources.is_empty() && a.waiting == ["old"] && a.choices.allowed.is_none()
+            Cocoa.pool_pop(pool)
+        }
+    }
+}

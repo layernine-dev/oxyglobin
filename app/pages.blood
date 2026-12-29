@@ -802,10 +802,10 @@ pub fn App.load_choices(mut a: App) needs { Everything } {
     let loaded = Choices.load(a.choices_file)
     a.is_choices_broken = loaded.is_none()
     a.choices = loaded ?? Choices {}
-    if a.is_choices_broken { a.say("settings.json has a mistake in it, so your shortcuts are off") }
+    if a.is_choices_broken { a.say("settings.json has a mistake in it, so your shortcuts and plugins are off") }
 }
 
-priv fn App.save_choices(mut a: App) -> bool needs { Everything } {
+pub fn App.save_choices(mut a: App) -> bool needs { Everything } {
     if a.is_choices_broken {
         a.say("Not saved: fix or delete ~/.config/oxyglobin/settings.json, then Reload Plugins")
         return false

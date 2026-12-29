@@ -79,6 +79,21 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 | `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
 | `menubar` | Hides icons in the menu bar, and opens their menus from the panel. See [Menu bar icons](#menu-bar-icons) |
 
+### Which plugins may run
+
+A plugin runs inside Oxyglobin, with its permissions, so it could read what you type. Two checks are made before one is loaded:
+
+- **Plugins from "Get Plugins"** have to be, file by file, what belongs to your version of Oxyglobin. One that something else changed is
+  not loaded but downloaded again, and one that is not in the list is never loaded. After an update of the app the old versions wait until
+  the new ones are here, so that takes a connection.
+- **Plugins in `~/.config/oxyglobin/plugins`** are neither compiled nor loaded until you allow them. The opening page then has a row "Allow
+  the new plugin …?", which can show you the files first. Oxyglobin asks once for each name. Later changes to an allowed plugin just run, so that you
+  or an AI can work on it. What you make with "New Plugin" is allowed, and so is what already ran when this question was new.
+
+This notices a plugin that you did not put there: from an installer, a script or files that you copied. It does not stop a program that is after
+Oxyglobin itself and runs as you: that can change a plugin you allowed, what was compiled from it, or the list of allowed plugins in
+`settings.json`. Allowing a plugin is also no check of what it does.
+
 ### Clipboard
 
 "Keep History" sets how long the clipboard history stays: until Oxyglobin quits, or 1 to 90 days. It holds up to 1000 items, 4 MB of text and
@@ -219,7 +234,7 @@ pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
 }
 ```
 
-Save it, and it is compiled and loaded in a second or two. If it does not compile, the last version
+Save it, and it is compiled and loaded in a second or two. If you made the folder in another way, the panel asks first. If it does not compile, the last version
 that did keeps running, and the panel has a row that shows the error. If it crashes, it is started again.
 
 - **Everything a plugin can do** is in [`kit/plugin.blood`](../kit/plugin.blood): rows for what is typed, actions for `⌘K`, keywords, global hotkeys, a

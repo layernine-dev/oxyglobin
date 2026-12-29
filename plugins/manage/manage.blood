@@ -291,6 +291,7 @@ priv fn create(name: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, 
             return
         }
     }
+    out.made = "$name"
     let _ = cast.shell("open -t '$source'")
     out.toast = "Save the file and the plugin reloads"
 }

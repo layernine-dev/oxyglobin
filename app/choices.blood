@@ -25,7 +25,23 @@ pub struct Choice {
 
 /// Everything that the settings change.
 @derive(std.Json)
-pub struct Choices { items: Vec<Choice> = [], dropdowns: Vec<Picked> = [], settings: Vec<Changed> = [], off: Vec<SwitchedOff> = [] }
+pub struct Choices {
+    items: Vec<Choice> = []
+    dropdowns: Vec<Picked> = []
+    settings: Vec<Changed> = []
+    off: Vec<SwitchedOff> = []
+    /// The plugins of the user that may run, by name. `.None` before Oxyglobin asked about them.
+    allowed: Option<Vec<str>> = .None
+}
+
+pub fn Choices.is_allowed(c: Choices, plugin: str) -> bool { if c.allowed is .Some(names) { names.any({ n => n == plugin }) } else { false } }
+
+pub fn Choices.allow(mut c: Choices, plugin: str) {
+    if c.is_allowed(plugin) { return }
+    let names = c.allowed.clone() ?? []
+    names.push(plugin.clone())
+    c.allowed = .Some(names)
+}
 
 /// What the user picked for a setting of a plugin.
 @derive(std.Json)
