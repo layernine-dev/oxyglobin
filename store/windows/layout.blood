@@ -1,0 +1,108 @@
+namespace windows
+
+/// A place for a window: `parts` of the display wide and high, from part `column` and `row` on.
+@derive(Copy)
+priv struct Part { column: u64, columns: u64, row: u64, rows: u64 }
+
+priv const WHOLE: Part = Part { column: 0, columns: 1, row: 0, rows: 1 }
+
+priv fn part_of(id: str, is_tall: bool) -> Option<Part> {
+    let part = WHOLE
+    match id {
+        "left" => part = Part { columns: 2, ..WHOLE }
+        "right" => part = Part { column: 1, columns: 2, ..WHOLE }
+        "top" => part = Part { rows: 2, ..WHOLE }
+        "bottom" => part = Part { row: 1, rows: 2, ..WHOLE }
+        "top-left" => part = Part { column: 0, columns: 2, row: 0, rows: 2 }
+        "top-right" => part = Part { column: 1, columns: 2, row: 0, rows: 2 }
+        "bottom-left" => part = Part { column: 0, columns: 2, row: 1, rows: 2 }
+        "bottom-right" => part = Part { column: 1, columns: 2, row: 1, rows: 2 }
+        "first-third" => part = third(0, is_tall)
+        "center-third" => part = third(1, is_tall)
+        "last-third" => part = third(2, is_tall)
+        "maximize" => {}
+        _ => return .None
+    }
+    .Some(part)
+}
+
+/// On a display that stands upright, the thirds are on top of each other.
+priv fn third(at: u64, is_tall: bool) -> Part { if is_tall { Part { row: at, rows: 3, ..WHOLE } } else { Part { column: at, columns: 3, ..WHOLE } } }
+
+/// Where the command `id` puts a window that is at `window` now. All places count from the top left of the main display, and `displays`
+/// are without the menu bar and the Dock. `.None` if there is nowhere to go.
+pub fn target(id: str, window: cast.Area, displays: Vec<cast.Area>) -> Option<cast.Area> {
+    let at = display_of(window, displays) ?? return .None
+    let on = displays[at]
+    if id == "center" { return .Some(centered(window, on)) }
+    if id == "next-display" {
+        if displays.len() < 2 { return .None }
+        return .Some(carried(window, on, displays[(at + 1) % displays.len()]))
+    }
+    let part = part_of(id, on.height > on.width) ?? return .None
+    // Rounded edges, not sizes, so that neighbors touch.
+    let left = edge(on.x, on.width, part.column, part.columns)
+    let top = edge(on.y, on.height, part.row, part.rows)
+    .Some(cast.Area {
+        x: left, y: top,
+        width: edge(on.x, on.width, part.column + 1, part.columns) - left,
+        height: edge(on.y, on.height, part.row + 1, part.rows) - top,
+    })
+}
+
+priv fn edge(from: f64, length: f64, part: u64, parts: u64) -> f64 { std.f64.round(from + length * part.to_f64() / parts.to_f64()) }
+
+priv fn centered(window: cast.Area, on: cast.Area) -> cast.Area {
+    let width = std.num.min(window.width, on.width)
+    let height = std.num.min(window.height, on.height)
+    cast.Area { x: std.f64.round(on.x + (on.width - width) / 2.0), y: std.f64.round(on.y + (on.height - height) / 2.0), width, height }
+}
+
+/// The same place on another display. A half stays a half, also if the other display is larger.
+priv fn carried(window: cast.Area, from: cast.Area, to: cast.Area) -> cast.Area {
+    let across = to.width / from.width
+    let down = to.height / from.height
+    let size = cast.Area { x: 0.0, y: 0.0, width: std.f64.round(window.width * across), height: std.f64.round(window.height * down) }
+    inside(cast.Area { x: std.f64.round(to.x + (window.x - from.x) * across), y: std.f64.round(to.y + (window.y - from.y) * down), ..size }, to)
+}
+
+/// Moves `window` so that all of it is on the display, and makes it smaller only if it is larger than that.
+pub fn inside(window: cast.Area, on: cast.Area) -> cast.Area {
+    let width = std.num.min(window.width, on.width)
+    let height = std.num.min(window.height, on.height)
+    cast.Area { x: std.num.clamp(window.x, on.x, on.x + on.width - width), y: std.num.clamp(window.y, on.y, on.y + on.height - height), width, height }
+}
+
+/// The display that has most of the window, or else the closest one. `.None` only without displays.
+pub fn display_of(window: cast.Area, displays: Vec<cast.Area>) -> Option<u64> {
+    let best: Option<u64> = .None
+    let most = 0.0
+    for i in 0..displays.len() {
+        let shared = shared_length(window.x, window.width, displays[i].x, displays[i].width) * shared_length(window.y, window.height, displays[i].y, displays[i].height)
+        if shared > most {
+            most = shared
+            best = .Some(i)
+        }
+    }
+    if best.is_some() { return best }
+    let least = std.f64.INFINITY
+    for i in 0..displays.len() {
+        let across = displays[i].x + displays[i].width / 2.0 - window.x - window.width / 2.0
+        let down = displays[i].y + displays[i].height / 2.0 - window.y - window.height / 2.0
+        if across * across + down * down < least {
+            least = across * across + down * down
+            best = .Some(i)
+        }
+    }
+    best
+}
+
+priv fn shared_length(a: f64, a_length: f64, b: f64, b_length: f64) -> f64 { std.num.max(std.num.min(a + a_length, b + b_length) - std.num.max(a, b), 0.0) }
+
+/// macOS counts from the bottom left of the main display, and windows of other apps from its top left.
+pub fn from_top(area: cast.Area, main_height: f64) -> cast.Area { cast.Area { y: main_height - area.y - area.height, ..area } }
+
+/// Whether these are the same place. Some apps round it to whole lines of text.
+pub fn is_close(a: cast.Area, b: cast.Area) -> bool {
+    [a.x - b.x, a.y - b.y, a.width - b.width, a.height - b.height].all({ d => d < 3.0 && d > -3.0 })
+}

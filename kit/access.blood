@@ -1,0 +1,144 @@
+namespace cast
+
+/// The parts of Accessibility that the functions below use, for looking into other apps and using them. An app, a window, a menu and a
+/// button are all elements. The user has to allow it: ask `may_use_apps` first.
+pub extern service Access {
+    fn is_trusted(options: Id) -> bool = "AXIsProcessTrustedWithOptions";
+    fn app_element(process: i32) -> Id = "AXUIElementCreateApplication";
+    fn copy_attribute(element: Id, name: Id, mut value: u64) -> i32 = "AXUIElementCopyAttributeValue";
+    fn copy_attributes(element: Id, names: Id, options: u32, mut values: u64) -> i32 = "AXUIElementCopyMultipleAttributeValues";
+    fn set_attribute(element: Id, name: Id, value: Id) -> i32 = "AXUIElementSetAttributeValue";
+    fn perform(element: Id, action: Id) -> i32 = "AXUIElementPerformAction";
+    fn set_patience(element: Id, seconds: f32) -> i32 = "AXUIElementSetMessagingTimeout";
+    fn owner(element: Id, mut process: i32) -> i32 = "AXUIElementGetPid";
+    fn value_of(value: Id, kind: u32, mut out: Pair) -> bool = "AXValueGetValue";
+    fn make_value(kind: u32, value: Pair) -> Option<Id> = "AXValueCreate";
+    fn type_of(object: Id) -> u64 = "CFGetTypeID";
+    fn text_type() -> u64 = "CFStringGetTypeID";
+    fn array_type() -> u64 = "CFArrayGetTypeID";
+    fn bool_type() -> u64 = "CFBooleanGetTypeID";
+    fn element_type() -> u64 = "AXUIElementGetTypeID";
+    fn retain(object: Id) -> Id = "objc_retain";
+    @objc_class("NSNumber") fn ns_number() -> Id;
+    @objc("numberWithBool:") fn bool_number(cls: Id, on: bool) -> Id;
+    @objc("boolValue") fn is_true(number: Id) -> bool;
+    @objc("dictionaryWithObject:forKey:") fn dictionary_with(cls: Id, value: Id, key: Id) -> Id;
+    @objc("processIdentifier") fn process_of(app: Id) -> i32;
+}
+
+/// `CGPoint`, and `CGSize`.
+@derive(Copy) @repr(C)
+pub struct Pair { x: f64, y: f64 }
+
+/// Seconds that an app has to answer, because the panel waits for it.
+pub const PATIENCE: f32 = 0.5
+
+/// Whether macOS lets Oxyglobin use other apps. If not and `asks`, macOS shows the user where to allow that. So say true only when they
+/// picked something, and false in `search`.
+pub fn may_use_apps(asks: bool) -> bool needs { Access, Mac } {
+    Access.is_trusted(Access.dictionary_with(Mac.ns_dictionary(), Access.bool_number(Access.ns_number(), asks), ns("AXTrustedCheckOptionPrompt")))
+}
+
+/// The process of the app that `front_app` names. 0 if there is none.
+pub fn front_process() -> i32 needs { Access, Mac } {
+    Access.process_of(Mac.menu_bar_owner(Mac.shared_workspace(Mac.ns_workspace())) ?? return 0)
+}
+
+/// An app as an element. Like all elements here, it is gone soon, unless `keep_element` keeps it.
+pub fn app_element(process: i32) -> Id needs { Access, Mac } { patient(Mac.autorelease(Access.app_element(process))) }
+
+/// Keeps an element until `Mac.release`. Remember its `address()`.
+pub fn keep_element(element: Id) needs { Access } { let _ = Access.retain(element) }
+
+/// The process of the app that an element is in.
+pub fn owner_of(element: Id) -> i32 needs { Access } {
+    let process: i32 = 0
+    let _ = Access.owner(element, mut process)
+    process
+}
+
+/// Does not wait long for an app that hangs.
+pub fn patient(element: Id) -> Id needs { Access } {
+    let _ = Access.set_patience(element, PATIENCE)
+    element
+}
+
+/// What an element says about itself, such as `"AXTitle"`. `.None` if it does not.
+pub fn attribute(element: Id, name: str) -> Option<Id> needs { Access, Mac } {
+    let value: u64 = 0
+    if Access.copy_attribute(element, ns(name), mut value) != 0 || value == 0 { return .None }
+    .Some(Mac.autorelease(Id.from_address(value)))
+}
+
+/// Empty if it is not a text.
+pub fn text_in(element: Id, name: str) -> str needs { Access, Mac } { as_text(attribute(element, name)) }
+
+/// Whether something about it is true, such as `"AXEnabled"`.
+pub fn is_set(element: Id, name: str) -> bool needs { Access, Mac } { as_bool(attribute(element, name)) ?? false }
+
+/// Another element that it has, such as `"AXFocusedWindow"`.
+pub fn element_in(element: Id, name: str) -> Option<Id> needs { Access, Mac } {
+    let found = attribute(element, name) ?? return .None
+    if Access.type_of(found) == Access.element_type() { .Some(patient(found)) } else { .None }
+}
+
+/// The elements of a list, such as `"AXWindows"`.
+pub fn elements_in(element: Id, name: str) -> Vec<Id> needs { Access, Mac } { as_list(attribute(element, name)) }
+
+pub fn children_of(element: Id) -> Vec<Id> needs { Access, Mac } { elements_in(element, "AXChildren") }
+
+/// Changes something about it that is true or false.
+pub fn turn(element: Id, name: str, on: bool) needs { Access, Mac } {
+    let _ = Access.set_attribute(element, ns(name), Access.bool_number(Access.ns_number(), on))
+}
+
+/// Presses a button, or picks an entry of a menu. False if that did not work.
+pub fn press(element: Id) -> bool needs { Access, Mac } { do_to(element, "AXPress") }
+
+/// The same for another action, such as `"AXShowMenu"`. An app that does not answer in time may have a window or a menu open now, so that
+/// counts as done: doing it again could do it twice.
+pub fn do_to(element: Id, action: str) -> bool needs { Access, Mac } {
+    let code = Access.perform(element, ns(action))
+    code == 0 || code == NO_ANSWER
+}
+
+priv const NO_ANSWER: i32 = -25204
+
+/// Where a window or a button is, from the top left of the main display.
+pub fn area_of(element: Id) -> Option<Area> needs { Access, Mac } {
+    let at = Pair { x: 0.0, y: 0.0 }
+    let size = Pair { x: 0.0, y: 0.0 }
+    if !Access.value_of(attribute(element, "AXPosition") ?? return .None, POINT, mut at) { return .None }
+    if !Access.value_of(attribute(element, "AXSize") ?? return .None, SIZE, mut size) { return .None }
+    .Some(Area { x: at.x, y: at.y, width: size.x, height: size.y })
+}
+
+/// The kinds of `AXValue`.
+priv const POINT: u32 = 1
+priv const SIZE: u32 = 2
+
+/// Moves a window. `area_of` says afterwards where it went.
+pub fn set_position(window: Id, x: f64, y: f64) needs { Access, Mac } { set_pair(window, "AXPosition", POINT, Pair { x, y }) }
+
+pub fn set_size(window: Id, width: f64, height: f64) needs { Access, Mac } { set_pair(window, "AXSize", SIZE, Pair { x: width, y: height }) }
+
+priv fn set_pair(element: Id, name: str, kind: u32, value: Pair) needs { Access, Mac } {
+    let made = Mac.autorelease(Access.make_value(kind, value) ?? return)
+    let _ = Access.set_attribute(element, ns(name), made)
+}
+
+priv fn as_text(value: Option<Id>) -> str needs { Access, Mac } {
+    let found = value ?? return ""
+    if Access.type_of(found) == Access.text_type() { text_of(found) } else { "" }
+}
+
+priv fn as_bool(value: Option<Id>) -> Option<bool> needs { Access } {
+    let found = value ?? return .None
+    if Access.type_of(found) == Access.bool_type() { .Some(Access.is_true(found)) } else { .None }
+}
+
+priv fn as_list(value: Option<Id>) -> Vec<Id> needs { Access, Mac } {
+    let list = value ?? return []
+    if Access.type_of(list) != Access.array_type() { return [] }
+    [Mac.at(list, i) for i in 0..Mac.count(list)]
+}

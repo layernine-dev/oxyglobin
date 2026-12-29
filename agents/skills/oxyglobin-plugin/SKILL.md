@@ -334,6 +334,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`emoji.blood`](examples/emoji.blood) | A long fixed list with a search of its own, in a grid, a dropdown, and typing into the app in front. The list is in `names.blood`: 90 KB, do not read all of it |
 | [`apps.blood`](examples/apps.blood) | Listing files, with their icons |
 | [`files.blood`](examples/files.blood) | A search that a program does, as a job of `search`, and pasting a file into the app in front. `finding.blood` has the ranking |
+| [`windows.blood`](examples/windows.blood) | Moving the windows of other apps. `desk.blood` talks to macOS, and `layout.blood` only computes, so it can be tested |
 | [`menubar.blood`](examples/menubar.blood) | Undoing its work in `stop`, a file that macOS protects, and a setting with a list of its own. `switches.blood` changes the settings of another program, and `menus.blood` reads and picks from the menus of other apps |
 | [`sketch.blood`](examples/sketch.blood) | A canvas that stands still, the mouse, and keeping a value between calls |
 | [`load.blood`](examples/load.blood) | A drawn item in the menu bar, and a chart below it with the mouse and scrolling |
@@ -351,6 +352,21 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 `cast.has_secret(text)` (`kit/secrets.blood`) finds API keys, tokens and private keys. Ask it before you save or send what the user copied or
 typed. It knows no passwords. Never show or log what it found.
 `shell` does not wait and gives no output. AppleScript works through it: `osascript -e …`.
+
+**Windows of other apps** (`kit/access.blood`). Add `cast.Access` to `needs` and `provide`. The user has to allow it, so ask
+`cast.may_use_apps(true)` in `run` first: if it is false, macOS shows them where, and you say so. In `search`, give it `false`, and offer a row.
+
+```blood
+let app = cast.app_element(cast.front_process()) // The app in front, also while the panel is open.
+let window = cast.element_in(app, "AXFocusedWindow") ?? return
+let area = cast.area_of(window) ?? return // From the top left of the main display. `NSScreen` counts from the bottom.
+cast.set_position(window, area.x + 20.0, area.y)
+```
+
+- Everything is an element: `cast.text_in(element, "AXTitle")`, `cast.is_set(element, "AXEnabled")`, `cast.children_of(element)`, `cast.press(element)`.
+  An element is gone after the call. `cast.keep_element` keeps it until `cast.Mac.release`.
+- Each question goes to the other app, and holds up the panel until it answers. Ask for little, and never in every `search`.
+- Put this behind a service of your own, as `desk.blood` does, so that tests can have another one.
 
 **The output of a quick command.** This waits, so use it in `run`, or in `search` only if it takes milliseconds:
 

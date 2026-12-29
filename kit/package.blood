@@ -3,6 +3,6 @@ Package {
     name: "cast"
     ffi: Ffi {
         symbols: ["*"]
-        macos: Link { frameworks: ["AppKit", "Foundation"] }
+        macos: Link { frameworks: ["AppKit", "ApplicationServices", "Foundation"] }
     }
 }

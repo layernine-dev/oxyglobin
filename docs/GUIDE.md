@@ -84,6 +84,7 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 |---|---|
 | `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
 | `files` | `fi invoice 2026` finds files by name. See [File search](#file-search) |
+| `windows` | Puts the window in front into a half, a quarter or a third of the display. See [Windows](#windows) |
 | `menubar` | Hides icons in the menu bar, and opens their menus from the panel. See [Menu bar icons](#menu-bar-icons) |
 
 ### Screen sharing
@@ -275,6 +276,14 @@ It asks the index of Spotlight, and keeps nothing itself. So it does not find wh
 Settings > Spotlight > Search Privacy. It looks in your home folder with iCloud Drive, and skips hidden folders, `node_modules` and the rest of
 `~/Library`. "Where to Look" in its settings changes that to the whole Mac, with `~/Library`.
 
+### Windows
+
+"Windows" is in "Get Plugins". Type `window` for its commands: halves, quarters, thirds, maximize, center, next display, and back to where the
+window was. They have no shortcuts until you give them some with `⌘K`. This needs the Accessibility permission.
+
+"Back to Where It Was" is for the last place that you gave the window yourself, until Oxyglobin quits. On a display that stands upright, the
+thirds are on top of each other. A window in full screen cannot be moved, and some apps have windows that do not get as small as a third.
+
 ## Ask an AI for a plugin
 
 Start your agent in `~/.config/oxyglobin` and say what you want:
@@ -322,7 +331,7 @@ that did keeps running, and the panel has a row that shows the error. If it cras
 
 - **Everything a plugin can do** is in [`kit/plugin.blood`](../kit/plugin.blood): rows for what is typed, actions for `⌘K`, keywords, global hotkeys, a
   timer, what is typed in other apps, keys that are held, rows that are collected, forms, programs that keep running or give an answer, an overlay on the screen, the menu bar, typing into other apps, previews, grids, dropdowns, settings, web requests, progress bars, loaders and moving icons, themes, lists inside lists, and pages that it draws itself, such as a game. [`kit/mac.blood`](../kit/mac.blood) opens things, runs shell
-  commands and uses the clipboard. Beyond that, a plugin can call any macOS API.
+  commands and uses the clipboard. [`kit/access.blood`](../kit/access.blood) uses the windows of other apps. Beyond that, a plugin can call any macOS API.
 - **It can be a menu bar app**, as simple or as large as you like: text with a menu, a drawing, any view of macOS in a popup, or a whole app
   of its own, such as one in SwiftUI. [`timer`](../examples/timer), [`load`](../examples/load) and [`scratch`](../examples/scratch) are the first
   three, and the [skill](../agents/skills/oxyglobin-plugin/SKILL.md) has the last.

@@ -155,8 +155,8 @@ pub fn App.open_link(mut a: App, link: str) needs { Everything } {
     }
 }
 
-/// Whether the open list has something to get from the web, or a job to run, for a text that a link put there. That waits for the user, because the
-/// text, or the address with it, would go to someone.
+/// Whether the open list has something to get from the web, or a job to run, for a text that a link put there. That waits for the
+/// user, because the text, or the address with it, would go to someone.
 pub fn App.is_held(a: App) -> bool needs { Cocoa, cast.Mac } {
     !a.link_text.is_empty() && a.page is .Search && !(a.wanted.is_empty() && a.sought.is_empty()) && a.panel.query() == a.link_text
 }

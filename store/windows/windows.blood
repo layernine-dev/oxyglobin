@@ -1,0 +1,149 @@
+namespace windows
+
+/// The window that has the keyboard, in the app in front.
+@derive(Copy)
+pub struct Window { element: cast.Id, area: cast.Area }
+
+@derive(Copy)
+pub enum Front {
+    Window(Window)
+    Nothing
+    /// It has a space of its own, where it cannot be moved.
+    FullScreen
+}
+
+/// The windows of other apps, and the displays.
+pub service Desk {
+    /// Whether macOS lets Oxyglobin use other apps. If not, it shows the user where to allow that.
+    fn is_allowed() -> bool;
+    fn front() -> Front;
+    /// Moves it, and says where it is then: some have a smallest size, or one that does not change. `.None` if the app does not let us.
+    fn put(window: cast.Id, area: cast.Area) -> Option<cast.Area>;
+    /// What is free on each display, from left to right.
+    fn displays() -> Vec<cast.Area>;
+    fn is_same(a: cast.Id, b: cast.Id) -> bool;
+    /// A window that is remembered has to be kept, and let go of later.
+    fn keep(window: cast.Id);
+    fn let_go(window: cast.Id);
+}
+
+/// Puts the window in front somewhere else. It has no shortcuts until the user gives it some.
+layer Windows: cast.Plugin needs { Desk } {
+    fn info() -> cast.Info { cast.Info { name: "Windows", about: "Arranges the window in front", commands: commands() } }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if !Desk.is_allowed() {
+            out.toast = "To move windows, allow Oxyglobin under Accessibility"
+            return
+        }
+        let window = match Desk.front() {
+            .Window(w) => w
+            .Nothing => {
+                out.toast = "There is no window in front"
+                return
+            }
+            .FullScreen => {
+                out.toast = "A window in full screen cannot be moved"
+                return
+            }
+        }
+        out.toast = if id == RESTORE { restore(mut me, window) } else { arrange(mut me, id, window) }
+    }
+
+    fn stop(mut me: cast.Memory) { for m in moved(me) { Desk.let_go(cast.Id.from_address(m.window)) } }
+}
+
+priv const RESTORE: str = "restore"
+
+pub fn commands() -> Vec<cast.Item> {
+    let all: Vec<(str, str, str)> = [
+        ("left", "Left Half", "rectangle.lefthalf.filled")
+        ("right", "Right Half", "rectangle.righthalf.filled")
+        ("top", "Top Half", "rectangle.tophalf.filled")
+        ("bottom", "Bottom Half", "rectangle.bottomhalf.filled")
+        ("top-left", "Top Left Quarter", "rectangle.inset.topleft.filled")
+        ("top-right", "Top Right Quarter", "rectangle.inset.topright.filled")
+        ("bottom-left", "Bottom Left Quarter", "rectangle.inset.bottomleft.filled")
+        ("bottom-right", "Bottom Right Quarter", "rectangle.inset.bottomright.filled")
+        ("first-third", "First Third", "rectangle.leadingthird.inset.filled")
+        ("center-third", "Center Third", "rectangle.center.inset.filled")
+        ("last-third", "Last Third", "rectangle.trailingthird.inset.filled")
+        ("maximize", "Maximize", "rectangle.fill")
+        ("center", "Center", "dot.squareshape.split.2x2")
+        ("next-display", "Next Display", "display.2")
+        ("restore", "Back to Where It Was", "arrow.uturn.backward")
+    ]
+    [cast.Item { id: id.clone(), title: "Window: $title", subtitle: "Windows", icon: icon.clone() } for (id, title, icon) in all]
+}
+
+/// A window that we moved. In `me`, the last one at the end.
+@derive(bind.Pack)
+pub struct Moved {
+    /// The address of its element.
+    window: u64
+    /// Where the user had it.
+    from: cast.Area
+    /// Where we wanted it, and where it went. If it is somewhere else now, the user has moved it.
+    wanted: cast.Area
+    went: cast.Area
+}
+
+priv const MOVED: str = "moved"
+/// How many windows are remembered.
+priv const MOST: u64 = 30
+
+pub fn moved(me: cast.Memory) -> Vec<Moved> { me.kept<Vec<Moved>>(MOVED) ?? [] }
+
+priv const FAILED: str = "This window cannot be moved"
+
+/// Says what went wrong, or nothing.
+priv fn arrange(mut me: cast.Memory, id: str, window: Window) -> str needs { Desk } {
+    let displays = Desk.displays()
+    let to = target(id, window.area, displays) ?? return "There is no other display"
+    let went = put_inside(window.element, to, displays) ?? return FAILED.clone()
+    let all = moved(me)
+    let from = window.area
+    if all.find_index({ m => Desk.is_same(cast.Id.from_address(m.window), window.element) }) is .Some(at) {
+        let m = all[at]
+        if is_close(window.area, m.wanted) || is_close(window.area, m.went) { from = m.from }
+        forget(mut all, at)
+    }
+    if all.len() >= MOST { forget(mut all, 0) }
+    Desk.keep(window.element)
+    all.push(Moved { window: window.element.address(), from, wanted: to, went })
+    me.keep(MOVED, all)
+    ""
+}
+
+priv fn restore(mut me: cast.Memory, window: Window) -> str needs { Desk } {
+    let all = moved(me)
+    let at = all.find_index({ m => Desk.is_same(cast.Id.from_address(m.window), window.element) }) ?? return "This window was not moved from here"
+    let displays = Desk.displays()
+    let from = all[at].from
+    // Its display may be gone.
+    let is_there = displays.any({ d => d.x < from.x + from.width && from.x < d.x + d.width && d.y < from.y + from.height && from.y < d.y + d.height })
+    if !is_there { if display_of(from, displays) is .Some(near) { from = inside(from, displays[near]) } }
+    if Desk.put(window.element, from).is_none() { return FAILED.clone() }
+    forget(mut all, at)
+    me.keep(MOVED, all)
+    ""
+}
+
+/// Puts it there. One that is larger than its place, because it does not get that small, still has to be on the display.
+priv fn put_inside(window: cast.Id, to: cast.Area, displays: Vec<cast.Area>) -> Option<cast.Area> needs { Desk } {
+    let went = Desk.put(window, to) ?? return .None
+    let on = displays[display_of(to, displays) ?? return .Some(went)]
+    let place = cast.Area { width: went.width, height: went.height, ..inside(went, on) }
+    if is_close(went, place) { return .Some(went) }
+    .Some(Desk.put(window, place) ?? went)
+}
+
+priv fn forget(mut all: Vec<Moved>, at: u64) needs { Desk } {
+    let gone = all.remove(at) catch { std.NotFound { .. } => return }
+    Desk.let_go(cast.Id.from_address(gone.window))
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, cast.Access, Screens } { provide { LiveDesk } { provide { Windows } { cast.serve(state, op, input, mut out) } } }
+}

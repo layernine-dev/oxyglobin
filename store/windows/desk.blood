@@ -1,0 +1,60 @@
+namespace windows
+
+pub extern service Screens {
+    fn is_settable(element: cast.Id, name: cast.Id, mut out: bool) -> i32 = "AXUIElementIsAttributeSettable";
+    fn is_equal(a: cast.Id, b: cast.Id) -> bool = "CFEqual";
+    @objc_class("NSScreen") fn ns_screen() -> cast.Id;
+    @objc("screens") fn screens(cls: cast.Id) -> cast.Id;
+    @objc("frame") fn frame(screen: cast.Id) -> Bounds;
+    @objc("visibleFrame") fn visible(screen: cast.Id) -> Bounds;
+}
+
+/// `NSRect`.
+@derive(Copy) @repr(C)
+pub struct Bounds { x: f64, y: f64, width: f64, height: f64 }
+
+pub layer LiveDesk: Desk needs { Screens, cast.Access, cast.Mac } {
+    fn is_allowed() -> bool { cast.may_use_apps(true) }
+
+    fn front() -> Front {
+        let app = cast.app_element(cast.front_process())
+        let window = cast.element_in(app, "AXFocusedWindow") ?? cast.element_in(app, "AXMainWindow") ?? return .Nothing
+        if cast.is_set(window, "AXFullScreen") { return .FullScreen }
+        .Window(Window { element: window, area: cast.area_of(window) ?? return .Nothing })
+    }
+
+    fn put(window: cast.Id, area: cast.Area) -> Option<cast.Area> {
+        let can_move = false
+        if Screens.is_settable(window, cast.ns("AXPosition"), mut can_move) != 0 || !can_move { return .None }
+        let app = cast.app_element(cast.owner_of(window))
+        // Tools for people who cannot see turn this on, and then windows move slowly and stop in the middle.
+        let is_enhanced = cast.is_set(app, ENHANCED)
+        if is_enhanced { cast.turn(app, ENHANCED, false) }
+        // The size twice: macOS limits it to the display that the window is on.
+        cast.set_size(window, area.width, area.height)
+        cast.set_position(window, area.x, area.y)
+        cast.set_size(window, area.width, area.height)
+        if is_enhanced { cast.turn(app, ENHANCED, true) }
+        cast.area_of(window)
+    }
+
+    fn displays() -> Vec<cast.Area> {
+        let screens = Screens.screens(Screens.ns_screen())
+        let count = cast.Mac.count(screens)
+        if count == 0 { return [] }
+        let main = Screens.frame(cast.Mac.at(screens, 0)) // The first is the one that places count from.
+        let all: Vec<cast.Area> = []
+        for i in 0..count {
+            let free = Screens.visible(cast.Mac.at(screens, i))
+            all.push(from_top(cast.Area { x: free.x, y: free.y, width: free.width, height: free.height }, main.height))
+        }
+        all.sort_by { a, b => if a.x < b.x || (a.x == b.x && a.y < b.y) { .Less } else if a.x == b.x && a.y == b.y { .Equal } else { .Greater } }
+        all
+    }
+
+    fn is_same(a: cast.Id, b: cast.Id) -> bool { Screens.is_equal(a, b) }
+    fn keep(window: cast.Id) { cast.keep_element(window) }
+    fn let_go(window: cast.Id) { cast.Mac.release(window) }
+}
+
+priv const ENHANCED: str = "AXEnhancedUserInterface"
