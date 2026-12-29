@@ -40,6 +40,15 @@ What users see is in `docs/GUIDE.md`. `README.md` stays very small.
 
 Never open a `RELEASE=1` build from `dist/`: macOS takes it for the installed app, which then loses its permissions.
 
+The limits in `scripts/bench.json`, which `README.md` promises rounded up, are met or beaten after each change:
+
+- `scripts/bench.sh` checks them without opening the app. Run it while nothing else compiles.
+- `scripts/bench.sh --running "$(pgrep -x OxyglobinDev)"` watches the running app for a minute. For a change to timers, `tick`, pictures or
+  what stays in memory, and before a release.
+- Over a limit, make it faster or smaller. Only the user decides that a feature is worth a higher one: then `--update --raise`, and the
+  commit says what it costs. After a real improvement, `--update` lowers the limits.
+- What could get slow gets a number in `app/bench.blood`, which also checks that the answer is right.
+
 In the report, say what users get, what plugins get, and what you could not check.
 
 Releases: `docs/RELEASING.md`, up to its last step.

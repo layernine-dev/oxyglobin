@@ -241,8 +241,8 @@ priv fn remember(mut me: cast.Memory) needs { cast.Mac, std.sys.Fs, std.sys.Env,
 
 /// Whether `item` has `wanted` in it, which is in small letters. Of files, that is in the paths, and of pictures in what they say.
 pub fn is_match(me: cast.Memory, item: cast.Item, wanted: str) -> bool needs { std.sys.Env } {
-    let text = if is_picture(item.id) { "${item.title}\n${text_in(me, item.id) ?? ""}" } else { item.id.clone() }
-    text.lower().contains(wanted)
+    let text = if is_picture(item.id) { "${item.title}\n${text_in(me, item.id) ?? ""}".lower() } else { item.id.lower() }
+    text.contains(wanted)
 }
 
 /// Whether the user does not want `text` in the history, because it has a key in it. Also if nobody knows what they want.

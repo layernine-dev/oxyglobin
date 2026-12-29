@@ -4,7 +4,10 @@ namespace clipboard
 priv const MOST_READ: u64 = 10_000
 
 /// The text in the picture `id`. `.None` if nobody has read it yet, or could not.
-pub fn text_in(me: cast.Memory, id: str) -> Option<str> { me.vars.lookup("text $id") }
+pub fn text_in(me: cast.Memory, id: str) -> Option<str> {
+    if !id.ends_with(".png") { return .None } // This is asked of the whole history, and making a key of a long text takes time.
+    me.vars.lookup("text $id")
+}
 
 pub fn remember_text(mut me: cast.Memory, id: str, text: str) { me.vars.insert("text $id", text.clone()) }
 

@@ -112,32 +112,112 @@ pub fn List.on_screen(l: List, visible: u64) -> u64 { std.num.min(l.lines(), vis
 /// Where the rows end that are on the screen, or on the next `more` lines.
 pub fn List.end(l: List, visible: u64, more: u64) -> u64 { std.num.min(l.first + (visible + more) * l.across(), l.rows.len()) }
 
-/// How often and when each item was picked.
-pub struct Usage { picks: Map<str, Pick> = Map.new() }
+/// How often and when each item was picked, and for which words.
+pub struct Usage {
+    picks: Map<str, Pick> = Map.new()
+    /// What was picked when exactly this was typed, by `typed_words`.
+    habits: Map<str, Vec<Habit>> = Map.new()
+}
 
 @derive(Copy)
 pub struct Pick { count: i64, last: i64 }
 
+/// How much an item belongs to what was typed: 1000 for each time it was picked for that, up to `STRONGEST`.
+pub struct Habit { key: str, strength: i64, last: i64 }
+
 priv const DAY: i64 = 86_400
+priv const STRONGEST: i64 = 4000
+/// The file stays small: at most this many items, words and items for the same words. Longer ones are not remembered.
+priv const MOST_PICKS: u64 = 1000
+priv const MOST_WORDS: u64 = 500
+priv const MOST_RIVALS: u64 = 4
+priv const LONGEST_KEY: u64 = 1100
+priv const LONGEST_WORDS: u64 = 40
+/// What the line of a `Habit` starts with. An older Oxyglobin skips such a line.
+priv const HABIT: str = "typed"
 
 /// More for items picked often and lately. Never enough to put a weak match above an exact one.
 pub fn Usage.boost(u: Usage, key: str, now: i64) -> i64 {
     let pick = u.picks.lookup(key) ?? return 0
-    let days = std.num.max(now - pick.last, 0) / DAY
+    let days = days_since(pick.last, now)
     let often = std.num.min(pick.count, 20) * 10
     let lately: i64 = if days < 1 { 100 } else if days < 7 { 50 } else { 0 }
     (often + lately) / (1 + days / 30)
 }
 
-pub fn Usage.pick(mut u: Usage, key: str, now: i64) {
-    let before = u.picks.lookup(key) ?? Pick { count: 0, last: 0 }
-    u.picks.insert(key.clone(), Pick { count: before.count + 1, last: now })
+/// Moves what is usually picked for `typed` up, by at most 600. That is more than `boost` gives, and less than an alias or an answer has.
+pub fn Usage.favor(u: Usage, mut rows: Vec<Row>, typed: str, now: i64) {
+    let habits = u.habits.get_view(typed_words(typed)) ?? return
+    for row in mut rows {
+        if !row.item.learn { continue }
+        let key = row.key()
+        for h in habits { if h.key == key { row.item.score += h.faded(now) * 600 / STRONGEST } }
+    }
 }
 
-/// One line for each item: count, time and key, with tabs between them.
+/// Remembers that the item was picked, and what was typed for it. Empty is nothing.
+pub fn Usage.pick(mut u: Usage, key: str, typed: str, now: i64) {
+    if key.len() > LONGEST_KEY || !is_one_field(key) { return }
+    let before = u.picks.lookup(key) ?? Pick { count: 0, last: 0 }
+    u.picks.insert(key.clone(), Pick { count: before.count + 1, last: now })
+    while u.picks.len() > MOST_PICKS { // The file of an older version can have many more.
+        let oldest = ""
+        let last: i64 = 0
+        u.picks.for_each { other, pick =>
+            if oldest.is_empty() || pick.last < last {
+                oldest = other.clone()
+                last = pick.last
+            }
+        }
+        let _ = u.picks.remove(oldest)
+    }
+    let words = typed_words(typed)
+    if words.is_empty() || words.len() > LONGEST_WORDS || !is_one_field(words) { return }
+    let habits = u.habits.remove(words) ?? []
+    learn_habit(mut habits, key, now)
+    u.habits.insert(words, habits)
+    while u.habits.len() > MOST_WORDS { u.forget_words() }
+}
+
+/// The others lose half. So one wrong pick does not put it above what was picked often, but a second one does.
+priv fn learn_habit(mut habits: Vec<Habit>, key: str, now: i64) {
+    let strength: i64 = 1000
+    for h in mut habits { if h.key == key { strength = std.num.min(h.faded(now) + 1000, STRONGEST) } else { h.strength /= 2 } }
+    habits.retain { h => h.key != key }
+    habits.sort_by { a, b => b.faded(now).cmp(a.faded(now)) }
+    habits.truncate(MOST_RIVALS - 1)
+    habits.push(Habit { key: key.clone(), strength, last: now })
+}
+
+/// Drops the words that were not used for the longest time.
+priv fn Usage.forget_words(mut u: Usage) {
+    let oldest = ""
+    let last: i64 = 0
+    u.habits.for_each { words, habits =>
+        let used: i64 = 0
+        for h in habits { used = std.num.max(used, h.last) }
+        if oldest.is_empty() || used < last {
+            oldest = words.clone()
+            last = used
+        }
+    }
+    let _ = u.habits.remove(oldest)
+}
+
+/// Less each month, as in `Usage.boost`.
+priv fn Habit.faded(h: Habit, now: i64) -> i64 { h.strength / (1 + days_since(h.last, now) / 30) }
+
+priv fn days_since(last: i64, now: i64) -> i64 { std.num.max(now - last, 0) / DAY }
+
+priv fn typed_words(typed: str) -> str { typed.trim().lower() }
+
+priv fn is_one_field(text: str) -> bool { !text.contains("\n") && !text.contains("\t") }
+
+/// One line for each item: count, time and key, with tabs between them. For each `Habit`: `HABIT`, strength, time, words and key.
 pub fn Usage.to_text(u: Usage) -> str {
     let out = ""
-    u.picks.for_each { key, pick => if !key.contains("\n") { out.push("${pick.count}\t${pick.last}\t$key\n") } }
+    u.picks.for_each { key, pick => if is_one_field(key) { out.push("${pick.count}\t${pick.last}\t$key\n") } }
+    u.habits.for_each { words, habits => for h in habits { out.push("$HABIT\t${h.strength}\t${h.last}\t$words\t${h.key}\n") } }
     out
 }
 
@@ -145,10 +225,17 @@ pub fn Usage.from_text(text: str) -> Usage {
     let u = Usage {}
     for line in text.lines() {
         let parts = line.split("\t")
-        if parts.len() != 3 { continue }
-        let count = std.num.parse_i64(parts[0]) ?? continue
-        let last = std.num.parse_i64(parts[1]) ?? continue
-        u.picks.insert(parts[2].clone(), Pick { count, last })
+        let is_habit = parts.len() == 5 && parts[0] == HABIT
+        if !is_habit && parts.len() != 3 { continue }
+        let count = std.num.parse_i64(parts[if is_habit { 1 } else { 0 }]) ?? continue
+        let last = std.num.parse_i64(parts[if is_habit { 2 } else { 1 }]) ?? continue
+        if is_habit {
+            let habits = u.habits.remove(parts[3]) ?? []
+            habits.push(Habit { key: parts[4].clone(), strength: std.num.clamp(count, 0, STRONGEST), last })
+            u.habits.insert(parts[3].clone(), habits)
+        } else {
+            u.picks.insert(parts[2].clone(), Pick { count, last })
+        }
     }
     u
 }

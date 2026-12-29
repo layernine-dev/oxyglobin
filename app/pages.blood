@@ -236,7 +236,7 @@ pub fn App.run_collected(mut a: App, action: str) needs { Everything } {
     let rows = std.mem.take(mut a.list.collected)
     if rows.is_empty() { return }
     Cocoa.redraw(a.panel.list, true)
-    a.learn(rows)
+    a.remember_picks(rows, "") // They may have been found by different words.
     let collected = cast.Collected { ids: [r.item.id.clone() for r in rows], action: action.clone() }
     a.obey(rows[0].plugin, a.ask(rows[0].plugin, cast.RUN_ALL, cast.packed(collected)))
 }

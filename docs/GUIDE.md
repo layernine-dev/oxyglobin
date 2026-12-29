@@ -37,6 +37,11 @@ If you close the panel in the middle of something, with the shortcut or a click 
 For 30 seconds you go on typing where you were, such as with the next number to add. After that, what you had typed is selected, so you
 can also just type something new. After you ran something, it starts empty.
 
+Oxyglobin learns what you pick. What you use often moves up, and most of all for the words you typed: if you type `s` and always pick
+Slack, then Slack comes first for `s`. One wrong pick does not change that. An alias still always wins. This is in
+`~/.config/oxyglobin/usage`, with what you typed for apps, commands, emoji and snippets, and only you can read it. It never has more
+than 1000 items and 500 searches. To forget it all, quit Oxyglobin and delete the file.
+
 ### Shortcuts, aliases and pins
 
 Any row can have them: a command, an app, even a text in the clipboard history. Select it, press `⌘K` and choose.
@@ -278,4 +283,5 @@ settings, so run one at a time. Your own build does not update itself. [`RELEASI
 | `examples/` | More plugins to learn from. Only their source is in the app |
 | `agents/` | What AI agents get. `build.sh` adds the source of all plugins, and Blood's own skill |
 
-`blood test` runs the tests, and `blood check` and `blood lint` the rest.
+`blood test` runs the tests, and `blood check` and `blood lint` the rest. `scripts/bench.sh` measures how fast and how large it all is, and
+fails over the limits in `scripts/bench.json`.

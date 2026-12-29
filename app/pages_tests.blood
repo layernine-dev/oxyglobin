@@ -126,6 +126,26 @@ test "Esc goes back one page at a time, to what was typed there" {
     }
 }
 
+@tag("mac")
+test "what was typed is remembered only for rows that want it" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            std.sys.Fs.make_dir_all("/none")?
+            a.set_query("Se")
+            a.remember_picks([cb_row("secret")], "se")
+            assert !std.sys.Fs.exists(a.usage_file)?
+            let row = cb_row("a")
+            row.item.learn = true
+            a.remember_picks([row], "se")
+            let text = std.sys.Fs.read_text(a.usage_file)?
+            assert text.contains("\tse\tcb/a\n") && !text.contains("secret")
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
 test "a list that is open already does not open on top of itself" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
