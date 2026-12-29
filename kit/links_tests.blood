@@ -1,0 +1,15 @@
+namespace cast
+
+test "only what tracks people goes from a link" {
+    assert clean_link("https://example.com/a?utm_source=x&id=7&fbclid=y#top") == "https://example.com/a?id=7#top"
+    assert clean_link("https://example.com/?UTM_Medium=x") == "https://example.com/"
+    assert clean_link("https://youtu.be/abc?si=x&t=42") == "https://youtu.be/abc?t=42"
+    assert clean_link("https://x.com/a/status/1?s=20&t=x") == "https://x.com/a/status/1"
+}
+
+test "everything else stays as it is" {
+    for text in [
+        "https://example.com/a?t=1&si=2&&b", "https://example.com/#a?utm_source=x", "https://notyoutube.com/?si=1", "utm_source=x",
+        "see https://example.com/?utm_source=x", "", " https://example.com/?a=1 ",
+    ] { assert clean_link(text) == text }
+}

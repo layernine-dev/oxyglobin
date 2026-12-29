@@ -183,3 +183,44 @@ test "the panel opens again where it was closed, but not much later or when the 
         }
     }
 }
+
+test "the settings start with the way in and the plugins, and typing finds the rest" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            a.choices.off.push(SwitchedOff { plugin: "zz", title: "Zz" })
+            a.show_settings()
+            assert [r.item.title.clone() for r in a.list.rows] == ["Open Oxyglobin", "cb", "em", "Zz"]
+            assert a.list.rows[1].item.subtitle == "On" && a.list.rows[3].item.subtitle == "Off"
+            a.change(a.list.rows[1].clone())
+            assert a.page is .Part(_) && [r.item.title.clone() for r in a.list.rows] == ["Turn cb Off", "Open cb"]
+            assert a.list.rows[1].item.subtitle == "No shortcut" && a.as_found(a.list.rows[1]).item.subtitle.is_empty()
+            a.set_query("open")
+            assert a.list.rows.len() == 1 && a.list.rows[0].key() == "cb/open"
+            let _ = a.handle(.Pressed(.Escape))
+            assert spot(a) == "settings:"
+            a.set_query("open em")
+            assert a.list.rows.len() == 1 && a.list.rows[0].key() == "em/open"
+            a.set_query("")
+            a.change(a.list.rows[3].clone())
+            assert [r.item.title.clone() for r in a.list.rows] == ["Turn Zz On"]
+            Cocoa.pool_pop(pool)
+        }
+    }
+}
+
+test "after a short look elsewhere, typing goes on where it ended" {
+    provide { std.Unsafe } {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
+            let pool = Cocoa.pool_push()
+            let a = no_app()
+            assert !a.is_going_on(cast.seconds())
+            a.set_query("12+")
+            a.set_aside()
+            let now = cast.seconds()
+            assert a.is_going_on(now + GO_ON - 1) && !a.is_going_on(now + GO_ON)
+            Cocoa.pool_pop(pool)
+        }
+    }
+}

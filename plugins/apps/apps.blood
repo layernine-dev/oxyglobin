@@ -2,7 +2,7 @@ namespace apps
 
 /// Finds and opens apps.
 layer Apps: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac } {
-    fn info() -> cast.Info { cast.Info { name: "Apps", every: 30.0 } }
+    fn info() -> cast.Info { cast.Info { name: "Apps", about: "Finds and opens apps", every: 30.0 } }
 
     fn start(mut me: cast.Memory) { me.items = installed() }
 

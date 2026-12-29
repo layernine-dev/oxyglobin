@@ -517,11 +517,13 @@ pub fn App.say(mut a: App, text: str) needs { Cocoa, cast.Mac, std.sys.Clock } {
 
 /// Goes on where the user was, if that is not long ago.
 priv fn App.open(mut a: App) needs { Everything } {
-    let is_back = a.pick_up(cast.seconds())
+    let now = cast.seconds()
+    let is_going_on = a.is_going_on(now)
+    let is_back = a.pick_up(now)
     if !is_back { a.show_search() }
     a.panel.show()
     // What was typed is still there, but does not get in the way of something new.
-    if is_back && !a.is_in_list() { a.panel.select_query() }
+    if is_back && !is_going_on && !a.is_in_list() { a.panel.select_query() }
 }
 
 /// Closes the panel because the user is done with it. The next time it starts with an empty search.
@@ -775,7 +777,7 @@ priv fn App.pick(mut a: App) needs { Everything } {
     let row = a.list.rows[a.list.selected].clone()
     match a.page.clone() {
         .Search | .Answer => a.run_row(row)
-        .Settings => a.change(row)
+        .Settings | .Part(_) => a.change(row)
         .Actions(target) => a.act(target, row.item.id)
         .Setting(target) => a.pick_setting(target, row.item.id)
         .Record(_) => a.pick_while_recording(row)

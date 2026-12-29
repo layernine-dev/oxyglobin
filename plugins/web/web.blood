@@ -15,7 +15,7 @@ priv fn sites() -> Vec<Site> {
 
 /// Opens links and searches the web. "gh blood" searches GitHub, and Google is last in every list.
 layer Web: cast.Plugin needs { cast.Mac } {
-    fn info() -> cast.Info { cast.Info { name: "Web" } }
+    fn info() -> cast.Info { cast.Info { name: "Web", about: "Opens links and searches the web" } }
 
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
         if query.is_empty() { return }

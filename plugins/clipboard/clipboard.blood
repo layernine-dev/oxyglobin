@@ -6,8 +6,10 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
     fn info() -> cast.Info {
         cast.Info {
             name: "Clipboard",
+            about: "Texts, pictures and files you copied",
             commands: [
                 cast.Item { id: OPEN.clone(), title: "Clipboard History", subtitle: "cb", icon: "clipboard", inside: "cb " }
+                cast.Item { id: PLAIN.clone(), title: "Paste as Plain Text", subtitle: "Clipboard", icon: "textformat" }
                 cast.Item { id: CLEAR.clone(), title: "Clear Clipboard History", subtitle: "Clipboard", icon: "trash" }
             ],
             keyword: "cb",
@@ -26,8 +28,17 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
                     ],
                     normal: "7",
                 }
+                cast.Setting {
+                    id: "links",
+                    title: "Clean Copied Links",
+                    icon: "link",
+                    choices: [
+                        cast.DropdownItem { id: "off", title: "Off", icon: "circle" }
+                        cast.DropdownItem { id: "on", title: "On, takes out what only tracks you", icon: "checkmark.circle" }
+                    ],
+                }
             ],
-            hotkeys: [cast.Hotkey { keys: "alt+shift+v", id: OPEN.clone() }],
+            hotkeys: [cast.Hotkey { keys: "alt+shift+v", id: OPEN.clone() }, cast.Hotkey { keys: "alt+shift+cmd+v", id: PLAIN.clone() }],
             every: 0.5,
         }
     }
@@ -65,6 +76,15 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
     fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
         if id == OPEN {
             out.query = .Some("cb ")
+            return
+        }
+        if id == PLAIN {
+            // Also a password, which goes nowhere else.
+            let copied = cast.clipboard_to_pass_on() ?? {
+                out.toast = "No text on the clipboard"
+                return
+            }
+            out.place = .Some(cast.Placing { content: .Text(copied.text.clone()), way: .Paste, is_private: copied.is_private })
             return
         }
         // There is no way back from this one, so it takes a second Enter.
@@ -135,6 +155,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
 
 /// The id of a text is the text, so these must be nothing that can be copied: no text has a NUL.
 priv const OPEN: str = "\0open"
+priv const PLAIN: str = "\0plain"
 pub const CLEAR: str = "\0clear"
 priv const CLEAR_ALL: str = "\0clear all"
 priv const NOT_SAVED: str = "Could not delete it from the disk"
@@ -152,6 +173,13 @@ priv fn remember(mut me: cast.Memory) needs { cast.Mac, std.sys.Fs, std.sys.Env,
         return
     }
     let text = cast.clipboard() ?? ""
+    let clean = cast.clean_link(text)
+    if clean != text && me.setting("links") == "on" && cast.clipboard_image().is_none() {
+        cast.copy(clean)
+        me.vars.insert("count", "${cast.clipboard_count()}")
+        add_text(mut me, clean)
+        return
+    }
     // Office apps add a picture to text, and browsers add a link to a picture.
     if text.trim().is_empty() || text.starts_with("http") {
         if cast.clipboard_image() is .Some(png) {

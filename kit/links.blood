@@ -1,0 +1,40 @@
+namespace cast
+
+/// Parameters that only tell a site where a click came from. All that start with `utm_` are too.
+priv const TRACKERS: [str; 18] = [
+    "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "yclid", "twclid", "ttclid", "igsh", "igshid", "mc_cid", "mc_eid",
+    "mkt_tok", "_hsenc", "_hsmi", "li_fat_id", "mibextid",
+]
+
+priv fn is_on(host: str, site: str) -> bool { host == site || host.ends_with(".$site") }
+
+/// Those that mean something else on other sites.
+priv fn trackers_of(host: str) -> Vec<str> {
+    if is_on(host, "youtube.com") || is_on(host, "youtu.be") { return ["si", "pp", "feature"] }
+    if is_on(host, "spotify.com") { return ["si"] }
+    if is_on(host, "x.com") || is_on(host, "twitter.com") { return ["s", "t", "ref_src", "ref_url"] }
+    if is_on(host, "reddit.com") { return ["share_id", "rdt", "ref_source", "ref_campaign"] }
+    []
+}
+
+/// `text` without the parameters that track people, if it is one link, and nothing else is changed. Other texts stay as they are.
+pub fn clean_link(text: str) -> str {
+    let link = text.trim()
+    let lower = link.lower()
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) || link.contains(" ") || link.contains("\n") { return text.clone() }
+    let end = link.find("#") ?? link.len()
+    let from = link[..end].find("?") ?? return text.clone()
+    let rest = lower[lower.find("://") ?? 0..from][3..]
+    let host = rest[..rest.find("/") ?? rest.len()]
+    let name = host[..host.rfind(":") ?? host.len()].clone()
+    let of_site = trackers_of(name)
+    let kept: Vec<str> = []
+    let has_changed = false
+    for pair in link[from + 1..end].clone().split("&") {
+        let key = pair[..pair.find("=") ?? pair.len()].lower()
+        if key.starts_with("utm_") || TRACKERS.any({ t => t == key }) || of_site.any({ t => t == key }) { has_changed = true } else { kept.push(pair.clone()) }
+    }
+    if !has_changed { return text.clone() }
+    let query = if kept.is_empty() { "" } else { "?${std.text.join(kept, "&")}" }
+    "${link[..from]}$query${link[end..]}"
+}

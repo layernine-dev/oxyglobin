@@ -133,6 +133,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `me.dropdown` has the `id` of the picked one, the first if there was no choice yet. After a change the app calls `search` again.
 
 **Settings**
+- `about` in `info` says in a few words what the plugin is for. The settings have a page for each plugin and show it there.
 - `settings` in `info` is for a choice that people make once: how long to keep something, what Enter does. The app shows it in its settings
   and in the `⌘K` menu, and saves what is picked. Do not make a settings page or file of your own.
 - `me.setting("keep")` has the `id` of the choice. Read it each time you need it, because it can change at any moment.
@@ -314,7 +315,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 ## Recipes
 
 **Open, run, copy** (`kit/mac.blood`): `cast.open(path_or_url)`, `cast.shell(command)`, `cast.copy(text)`, `cast.clipboard()`,
-`cast.copy_image(path)`, `cast.clipboard_image()`, `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving), `cast.copy_files(paths)`, `cast.clipboard_files()`, `cast.front_app()`, `cast.full_path("~/x")`.
+`cast.copy_image(path)`, `cast.clipboard_image()`, `cast.clipboard_to_pass_on()` (also private text, never keep or show it), `cast.clean_link(text)` (without tracking parameters), `cast.copy_file(path)` (pastes as a file, and a GIF keeps moving), `cast.copy_files(paths)`, `cast.clipboard_files()`, `cast.front_app()`, `cast.full_path("~/x")`.
 `cast.is_put_back()` is true while the clipboard only has back what it had before a `Placing`. `cast.write_private(path, bytes)` (`kit/files.blood`) saves a file that only the user can read.
 `shell` does not wait and gives no output. AppleScript works through it: `osascript -e …`.
 

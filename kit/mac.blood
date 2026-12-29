@@ -116,6 +116,16 @@ pub fn clipboard() -> Option<str> needs { Mac } {
     if found is .Some(text) { .Some(text_of(text)) } else { .None }
 }
 
+/// A text that was copied, and whether it is private.
+pub struct Copied { text: str, is_private: bool }
+
+/// Like `clipboard`, but also has what is private. Only for giving it to the user again right away: never keep or show it.
+pub fn clipboard_to_pass_on() -> Option<Copied> needs { Mac } {
+    let board = Mac.general_pasteboard(Mac.ns_pasteboard())
+    let text = Mac.get_string(board, ns(TEXT)) ?? return .None
+    .Some(Copied { text: text_of(text), is_private: is_private(board) })
+}
+
 priv fn is_private(board: Id) -> bool needs { Mac } {
     let types = Mac.types(board) ?? return false
     Mac.has_object(types, ns("org.nspasteboard.ConcealedType")) || Mac.has_object(types, ns("org.nspasteboard.TransientType"))

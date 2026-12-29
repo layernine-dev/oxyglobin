@@ -263,6 +263,12 @@ pub fn restore_clipboard(items: cast.Id) needs { Cocoa, cast.Mac } {
 /// Copies it for the user. False if its file is gone.
 priv fn put_on_clipboard(p: cast.Placing) -> bool needs { cast.Mac } { write_item(clipboard_item(p, false, "") ?? return false) }
 
+/// Whether the file is a GIF or a video.
+pub fn moves(path: str) -> bool {
+    let name = path.lower()
+    [".gif", ".mp4", ".mov", ".m4v", ".webm"].any({ e => name.ends_with(e) })
+}
+
 /// What a `Placing` is on the clipboard, for the app `target`. `.None` if its file is gone. With `for_a_moment`, clipboard
 /// histories leave it alone.
 priv fn clipboard_item(p: cast.Placing, for_a_moment: bool, target: str) -> Option<cast.Id> needs { cast.Mac } {
@@ -274,6 +280,8 @@ priv fn clipboard_item(p: cast.Placing, for_a_moment: bool, target: str) -> Opti
         }
         .Picture(path) => if target == "com.apple.MobileSMS" {
             cast.file_item(path, false) ?? return .None // It takes no pictures without a file.
+        } else if moves(path) {
+            cast.file_item(path, true) ?? return .None // A PNG would stand still.
         } else {
             let png = cast.png_of(path) ?? return .None
             let made = cast.Mac.autorelease(cast.Mac.init(cast.Mac.alloc(cast.Mac.ns_pasteboard_item())))

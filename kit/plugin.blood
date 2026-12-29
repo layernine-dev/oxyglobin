@@ -97,6 +97,8 @@ pub fn Memory.is_pinned(me: Memory, id: str) -> bool {
 @derive(bind.Pack)
 pub struct Info {
     name: str
+    /// What it is for, in a few words: `"Texts and pictures you copied"`. The settings show it.
+    about: str = ""
     /// Rows that are always there. The core finds them by title, and lists them in its settings, where the user can
     /// give them a shortcut or an alias. A row from `search` with the same `id` replaces one.
     commands: Vec<Item> = []
@@ -463,7 +465,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 17
+pub const ABI: u32 = 18
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0

@@ -5,6 +5,7 @@ layer Manage: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac, Bundle } {
     fn info() -> cast.Info {
         cast.Info {
             name: "Oxyglobin",
+            about: "Updates, plugins and the menu bar",
             keyword: "plugins",
             every: 300.0,
             commands: [

@@ -2,7 +2,7 @@ namespace calc
 
 /// Shows the result while you type a calculation. Enter copies it.
 layer Calc: cast.Plugin needs { cast.Mac } {
-    fn info() -> cast.Info { cast.Info { name: "Calculator" } }
+    fn info() -> cast.Info { cast.Info { name: "Calculator", about: "Works out what you type" } }
 
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
         if !is_calculation(query) { return }

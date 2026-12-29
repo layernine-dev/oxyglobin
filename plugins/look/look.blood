@@ -5,6 +5,7 @@ layer Look: cast.Plugin {
     fn info() -> cast.Info {
         cast.Info {
             name: "Look",
+            about: "The colors",
             theme: .Some(cast.Theme { placeholder: "What do you need?", accent: "#A82C3C" }),
         }
     }
