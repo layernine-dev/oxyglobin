@@ -33,3 +33,13 @@ Last, it updates the cask in [`layernine-dev/homebrew-tap`](https://github.com/l
 `dist/release/oxyglobin.rb` there by hand.
 
 Never replace a file of a published release. Make a new version instead.
+
+## Afterwards
+
+Replace the app in `/Applications` with the released one, not with the build in `dist/`:
+
+1. Download it to a new temporary folder: `gh release download vX.Y.Z --pattern "Oxyglobin-X.Y.Z.zip" --dir <folder>`. Unpack it there with
+   `ditto -x -k`.
+2. Go on only if `codesign --verify --deep --strict` and `spctl --assess --type exec` accept it, and its version is the new one.
+3. `pkill -x Oxyglobin`, remove `/Applications/Oxyglobin.app`, and `ditto` the new one there.
+4. `open /Applications/Oxyglobin.app`, and check that this is the one that runs.
