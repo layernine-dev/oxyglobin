@@ -27,7 +27,10 @@ pub service Menus {
     fn icons(owners: Vec<str>) -> Icons;
     /// Picks an entry. False if it is no longer there.
     fn pick(owners: Vec<str>, entry: Entry) -> bool;
-    /// Clicks the first icon, for one without a menu that could be read.
+    /// Whether the first icon is in the menu bar, where a click would reach it.
+    fn is_in_reach(owners: Vec<str>) -> bool;
+    /// Clicks the first icon, for one without a menu that could be read. With the mouse if it is in reach, because some apps look at
+    /// what the mouse did and ignore everything else.
     fn click(owners: Vec<str>) -> bool;
     /// Whether the menu bar still has an icon of the app.
     fn is_shown(owners: Vec<str>) -> bool;
@@ -35,7 +38,19 @@ pub service Menus {
     fn path_of(app: str) -> str;
 }
 
+/// `CGPoint`, and `CGSize`.
+@derive(Copy) @repr(C)
+pub struct Pair { x: f64, y: f64 }
+
 pub extern service Reach {
+    fn value_of(value: cast.Id, kind: u32, mut out: Pair) -> bool = "AXValueGetValue";
+    fn everything() -> cast.Id = "AXUIElementCreateSystemWide";
+    fn copy_element_at(everything: cast.Id, x: f32, y: f32, mut element: u64) -> i32 = "AXUIElementCopyElementAtPosition";
+    fn any_event(source: u64) -> Option<cast.Id> = "CGEventCreate";
+    fn mouse_event(source: u64, kind: u32, move at: Pair, button: u32) -> Option<cast.Id> = "CGEventCreateMouseEvent";
+    fn location(event: cast.Id) -> Pair = "CGEventGetLocation";
+    fn post(place: u32, event: cast.Id) = "CGEventPost";
+    fn put_mouse(move at: Pair) -> i32 = "CGWarpMouseCursorPosition";
     fn is_trusted(options: cast.Id) -> bool = "AXIsProcessTrustedWithOptions";
     fn app_element(process: i32) -> cast.Id = "AXUIElementCreateApplication";
     fn copy_attribute(element: cast.Id, name: cast.Id, mut value: u64) -> i32 = "AXUIElementCopyAttributeValue";
@@ -92,7 +107,17 @@ pub layer LiveMenus: Menus needs { Reach, Lists, cast.Mac } {
 
     fn click(owners: Vec<str>) -> bool {
         let icons = elements(owners)
-        !icons.is_empty() && is_done(Reach.perform(icons[0], cast.ns(PRESS)))
+        if icons.is_empty() { return false }
+        let at = middle(icons[0], processes(owners)) ?? return is_done(Reach.perform(icons[0], cast.ns(PRESS)))
+        let before = Reach.location(cast.Mac.autorelease(Reach.any_event(0) ?? return false))
+        for kind in [1u32, 2] { Reach.post(0, cast.Mac.autorelease(Reach.mouse_event(0, kind, move at, 0) ?? return false)) } // Down, up.
+        let _ = Reach.put_mouse(move before)
+        true
+    }
+
+    fn is_in_reach(owners: Vec<str>) -> bool {
+        let icons = elements(owners)
+        !icons.is_empty() && middle(icons[0], processes(owners)).is_some()
     }
 
     fn is_shown(owners: Vec<str>) -> bool {
@@ -111,6 +136,23 @@ pub layer LiveMenus: Menus needs { Reach, Lists, cast.Mac } {
 }
 
 priv const PRESS: str = "AXPress"
+
+/// The middle of an icon, if nothing else is there: it may be hidden, behind the notch, or below an app that fills the screen.
+priv fn middle(icon: cast.Id, owners: Vec<i32>) -> Option<Pair> needs { Reach, cast.Mac } {
+    let at = Pair { x: 0.0, y: 0.0 }
+    let size = Pair { x: 0.0, y: 0.0 }
+    if !Reach.value_of(attribute(icon, "AXPosition") ?? return .None, 1, mut at) { return .None }
+    if !Reach.value_of(attribute(icon, "AXSize") ?? return .None, 2, mut size) { return .None }
+    let middle = Pair { x: at.x + size.x / 2.0, y: at.y + size.y / 2.0 }
+    let found: u64 = 0
+    let screen = cast.Mac.autorelease(Reach.everything())
+    let _ = Reach.set_patience(screen, PATIENCE)
+    if Reach.copy_element_at(screen, middle.x.to_f32(), middle.y.to_f32(), mut found) != 0 || found == 0 { return .None }
+    let element = cast.Mac.autorelease(cast.Id.from_address(found))
+    let process: i32 = 0
+    let _ = Reach.owner(element, mut process)
+    if owners.contains(process) && text(element, "AXRole") == "AXMenuBarItem" { .Some(middle) } else { .None }
+}
 
 /// An app that does not answer in time may have a window or a menu open now. Doing it again could do it twice.
 priv fn is_done(code: i32) -> bool { code == 0 || code == -25204 }

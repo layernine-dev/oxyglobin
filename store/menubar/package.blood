@@ -3,7 +3,7 @@ Package {
     deps: [Dep { name: "cast", source: .Path { path: "../../kit" }, allow_ffi: true }]
     ffi: Ffi {
         symbols: [
-            "plugin", "CFPreferences*", "CFGetTypeID", "CFStringGetTypeID", "CFArrayGetTypeID", "AXUIElement*", "AXIsProcessTrustedWithOptions",
+            "plugin", "CFPreferences*", "CFGetTypeID", "CFStringGetTypeID", "CFArrayGetTypeID", "AXUIElement*", "AXIsProcessTrustedWithOptions", "AXValueGetValue", "CGEvent*", "CGWarpMouseCursorPosition",
             "NSPropertyListSerialization", "propertyListWithData:options:format:error:", "dataWithPropertyList:format:options:error:",
             "NSMutableDictionary", "NSArray", "NSString", "NSData", "NSNumber", "numberWithBool:", "boolValue", "isKindOfClass:", "objectForKey:", "setObject:forKey:",
             "NSRunningApplication", "runningApplicationsWithBundleIdentifier:", "processIdentifier", "URLForApplicationWithBundleIdentifier:",

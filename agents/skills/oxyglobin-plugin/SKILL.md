@@ -138,7 +138,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 - `settings` in `info` is for a choice that people make once: how long to keep something, what Enter does. The app shows it in its settings
   and in the `⌘K` menu, and saves what is picked. Do not make a settings page or file of your own.
 - One without `choices` is a row that does something instead: Enter calls `run` with its `id`. Use it for a list that the plugin only
-  knows when it runs: answer with `out.items`. `menubar.blood` does.
+  knows when it runs: answer with `out.query`, for a list of the keyword that can be searched, or with `out.items`. `menubar.blood` does.
 - `me.setting("keep")` has the `id` of the choice. Read it each time you need it, because it can change at any moment.
 - It is empty if the app cannot read the user's choices. Then delete nothing.
 - Choose a `normal` that suits most people, and add a setting only if people really differ. For what changes from search to search, use a

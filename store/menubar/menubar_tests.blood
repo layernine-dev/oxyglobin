@@ -25,7 +25,8 @@ layer SomeMenus: Menus needs { std.sys.Fs } {
         }
     }
     fn pick(owners: Vec<str>, entry: Entry) -> bool { entry.title == "Connect" && entry.path == [0, 0] }
-    fn click(owners: Vec<str>) -> bool { owners[0] == "com.b" }
+    fn is_in_reach(owners: Vec<str>) -> bool { true }
+    fn click(owners: Vec<str>) -> bool { owners[0] == "com.b" && (std.sys.Fs.read_text("/switches") ?? "").contains("com.b on") }
     fn is_shown(owners: Vec<str>) -> bool { false }
     fn path_of(app: str) -> str { "/Applications/${app[4..].upper()}.app" }
 }
@@ -71,9 +72,12 @@ test "what it hides comes back when it stops, and is hidden again when it starts
             provide { MenuBar } {
                 std.sys.write_text("/switches", "com.a on\ncom.b on\ncom.c off")?
                 let me = started()
-                let rows = ran(mut me, "apps").items.clone()
+                assert (ran(mut me, "apps").query ?? "") == "menu hide: "
+                let rows = found(mut me, "menu hide: ")
                 assert rows.len() == 3 && rows[0].title == "A" && rows[0].subtitle == "Shown" && rows[2].subtitle.starts_with("Turned off")
-                assert ran(mut me, "switch com.a").items[0].subtitle == "Hidden"
+                assert rows[0].score > rows[1].score
+                assert found(mut me, "menu hide: b").len() == 1 && found(mut me, "menu hide: zz")[0].id == "wait"
+                assert ran(mut me, "switch com.a").then == .Search && found(mut me, "menu hide: ")[0].subtitle == "Hidden"
                 assert switches() == "com.a off\ncom.b on\ncom.c off"
                 cast.Plugin.stop(mut me)
                 assert switches() == "com.a on\ncom.b on\ncom.c off" // The user turned C off, not we.
@@ -94,7 +98,7 @@ test "without access it asks for the file, and changes nothing" {
         provide { FileSwitches, SomeMenus } {
             provide { MenuBar } {
                 let me = started()
-                assert ran(mut me, "apps").items[0].id == "allow"
+                assert found(mut me, "menu hide: ")[0].id == "allow"
                 assert ran(mut me, "allow").unlock.ends_with(".plist")
                 cast.Plugin.stop(mut me)
                 assert !(std.sys.Fs.exists("/switches")?)
@@ -127,7 +131,7 @@ test "the menu of a hidden app is found by its name, and its entries by theirs" 
     }
 }
 
-test "an icon without a menu is clicked once the panel is gone" {
+test "an icon without a menu is shown, clicked once the panel is gone, and hidden again" {
     provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac } {
         provide { FileSwitches, SomeMenus } {
             provide { MenuBar } {
@@ -136,7 +140,11 @@ test "an icon without a menu is clicked once the panel is gone" {
                 let _ = ran(mut me, "switch com.b")
                 let reply = ran(mut me, "open com.b")
                 assert reply.then == .Hide && reply.query.is_none() && reply.again > 0.0
-                assert ticked(mut me).toast.is_empty()
+                assert switches() == "com.b on"
+                for _ in 0..2 { assert ticked(mut me).toast.is_empty() }
+                assert switches() == "com.b on"
+                let _ = ticked(mut me)
+                assert switches() == "com.b off"
             }
         }
     }

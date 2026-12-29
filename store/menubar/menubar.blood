@@ -9,7 +9,7 @@ layer MenuBar: cast.Plugin needs { Switches, Menus, std.sys.Fs, std.sys.Env, std
             about: "Hides icons in the menu bar",
             keyword: "menu",
             commands: [
-                cast.Item { id: "apps", title: "Hide Menu Bar Icons", subtitle: "Menu Bar Icons", icon: "menubar.rectangle" }
+                cast.Item { id: "apps", title: "Hide Menu Bar Icons", subtitle: "Menu Bar Icons", icon: "menubar.rectangle", inside: ALL.clone() }
                 cast.Item { id: "menus", title: "Open a Hidden Menu", subtitle: "menu", icon: "filemenu.and.selection", inside: LIST.clone() }
                 cast.Item { id: "restart", title: "Restart the Menu Bar", subtitle: "If it does not hide or show an icon", icon: "arrow.clockwise" }
             ],
@@ -31,6 +31,10 @@ layer MenuBar: cast.Plugin needs { Switches, Menus, std.sys.Fs, std.sys.Env, std
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
         let is_list = query.starts_with(LIST)
         if query.trim().is_empty() { return }
+        if query.starts_with(ALL) {
+            out.items = app_rows(mut me, query[ALL.len()..].trim())
+            return
+        }
         for app in hidden(me) {
             let name = name_of(app)
             let inside = "$LIST$name: "
@@ -64,7 +68,7 @@ layer MenuBar: cast.Plugin needs { Switches, Menus, std.sys.Fs, std.sys.Env, std
                     out.toast = "The menu bar starts again"
                 }
                 "wait" => out.then = .Stay
-                _ => out.items = app_rows(mut me)
+                _ => out.query = .Some(ALL.clone())
             }
         }
     }
@@ -72,12 +76,12 @@ layer MenuBar: cast.Plugin needs { Switches, Menus, std.sys.Fs, std.sys.Env, std
     /// The user allowed the file with the switches.
     fn answered(mut me: cast.Memory, id: str, answers: Vec<str>, mut out: cast.Reply) {
         hide_again(mut me)
-        out.items = app_rows(mut me)
+        out.query = .Some(ALL.clone())
     }
 
     fn tick(mut me: cast.Memory, mut out: cast.Reply) {
-        if me.vars.remove(CLICK) is .Some(app) {
-            if !Menus.click(owners_of(me, app)) { out.toast = "${name_of(app)} did not open" }
+        if me.vars.contains(CLICK) {
+            click_icon(mut me, mut out)
             return
         }
         if me.vars.contains(SHOWN) {
@@ -103,6 +107,8 @@ priv const PICK: str = "pick "
 
 /// The keyword, with which a query lists the hidden apps.
 priv const LIST: str = "menu "
+/// The same for the list of every app that can be hidden.
+priv const ALL: str = "menu hide: "
 
 // In `me`
 
@@ -180,8 +186,8 @@ priv fn hide_again(mut me: cast.Memory) needs { Switches, std.sys.Fs, std.sys.En
     me.keep(OFF, wanted)
 }
 
-/// Every app that can be hidden, by name.
-priv fn app_rows(mut me: cast.Memory) -> Vec<cast.Item> needs { Switches, Menus } {
+/// The apps that can be hidden, in the order of their names until something is typed.
+priv fn app_rows(mut me: cast.Memory, words: str) -> Vec<cast.Item> needs { Switches, Menus } {
     let all = Switches.all() ?? {
         return [cast.Item { id: "allow", title: "Allow Access to the Menu Bar Settings", subtitle: "macOS has you pick one file, once", icon: "lock.open" }]
     }
@@ -192,18 +198,20 @@ priv fn app_rows(mut me: cast.Memory) -> Vec<cast.Item> needs { Switches, Menus 
         if s.app.starts_with("com.apple.") || s.app.starts_with("dev.layernine.oxyglobin") { continue }
         let path = Menus.path_of(s.app)
         if path.is_empty() { continue } // It is no longer installed.
+        let points = cast.score(words, name_of(s.app)) ?? continue
         let is_hidden = hidden.contains(s.app)
         let state: str = if is_hidden { "Hidden" } else if s.is_on { "Shown" } else { "Turned off in System Settings" }
         let mark: str = if s.is_on && !is_hidden { "eye" } else { "eye.slash" }
-        rows.push(cast.Item { id: "$SWITCH${s.app}", title: name_of(s.app), subtitle: state, icon: path, accessory: .Some(cast.Accessory { icon: mark }) })
+        rows.push(cast.Item { id: "$SWITCH${s.app}", title: name_of(s.app), subtitle: state, icon: path, accessory: .Some(cast.Accessory { icon: mark }), score: points })
     }
     rows.sort_by { x, y => x.title.lower().cmp(y.title.lower()) }
-    if rows.is_empty() { rows.push(cast.Item { id: "wait", title: "No app has an icon in the menu bar", icon: "menubar.rectangle" }) }
+    if words.is_empty() { for i in 0..rows.len() { rows[i].score = 1000 - i.to_i64() } }
+    if rows.is_empty() { rows.push(cast.Item { id: "wait", title: "No app with this name has an icon in the menu bar", icon: "menubar.rectangle" }) }
     rows
 }
 
 /// Enter on one of these rows.
-priv fn switch(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Switches, Menus, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+priv fn switch(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Switches, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     let apps = hidden(me)
     let is_on = (Switches.all() ?? []).any { s => s.app == app && s.is_on }
     let hides = is_on && !apps.contains(app)
@@ -215,7 +223,7 @@ priv fn switch(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Switc
         me.vars.insert(CHECK_AT.clone(), "${cast.seconds() + 3}")
         out.again = 4.0
     }
-    out.items = app_rows(mut me)
+    out.then = .Search
 }
 
 // The menus
@@ -242,7 +250,10 @@ priv fn open_menu(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Sw
         out.again = 0.3
         out.query = .Some("$LIST$name: ")
     } else if icons.entries.is_empty() {
+        let _ = Switches.turn([app.clone()], true)
+        me.vars.insert(SHOWN.clone(), app.clone())
         me.vars.insert(CLICK.clone(), app.clone()) // Later, or it would lose the keyboard to the panel and close.
+        me.vars.insert(TRIES.clone(), "0")
         out.again = 0.3
     } else {
         me.vars.insert(READ.clone(), app.clone())
@@ -266,19 +277,44 @@ priv fn wait_for_icon(mut me: cast.Memory, mut out: cast.Reply) needs { Switches
         out.again = 0.7
         return
     }
+    if icons.count > 0 && icons.entries.is_empty() {
+        me.vars.insert(CLICK.clone(), app.clone())
+        me.vars.insert(TRIES.clone(), "0")
+        out.then = .Hide
+        out.again = 0.3
+        return
+    }
     let _ = me.vars.remove(SHOWN)
     let _ = Switches.turn([app.clone()], false)
     if icons.count == 0 {
         out.toast = "${name_of(app)} has no icon"
         out.then = .Search
-    } else if icons.entries.is_empty() {
-        me.vars.insert(CLICK.clone(), app.clone())
-        out.then = .Hide
-        out.again = 1.5
     } else {
         me.vars.insert(READ.clone(), app.clone())
         me.keep(ENTRIES, icons.entries)
         out.then = .Search
+    }
+}
+
+/// Clicks an icon without a menu once it is in its place in the menu bar, and hides it again after that.
+priv fn click_icon(mut me: cast.Memory, mut out: cast.Reply) needs { Switches, Menus } {
+    let app = me.vars.lookup(CLICK) ?? return
+    let owners = owners_of(me, app)
+    let tries = std.num.parse_u64(me.vars.lookup(TRIES) ?? "0") ?? 0
+    if tries < 12 && !Menus.is_in_reach(owners) {
+        me.vars.insert(TRIES.clone(), "${tries + 1}")
+        out.again = 0.25
+    } else if tries < 100 {
+        me.vars.insert(TRIES.clone(), "100") // It may still be moving.
+        out.again = 0.3
+    } else if tries == 100 {
+        if !Menus.click(owners) { out.toast = "${name_of(app)} did not open" }
+        me.vars.insert(TRIES.clone(), "101")
+        out.again = 1.0
+    } else {
+        let _ = me.vars.remove(CLICK)
+        let _ = me.vars.remove(SHOWN)
+        let _ = Switches.turn([app], false)
     }
 }
 

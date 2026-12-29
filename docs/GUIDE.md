@@ -163,12 +163,12 @@ would do. It never shows your texts.
 
 ### Menu bar icons
 
-"Menu Bar Icons" is in "Get Plugins", and needs macOS 27. "Hide Menu Bar Icons", or "Hidden Apps" in its settings, lists the apps. Enter
-hides one, or shows it again. The first time, macOS has you pick the file in which it keeps this: it is already selected, so choose "Allow".
+"Menu Bar Icons" is in "Get Plugins", and needs macOS 27. "Hide Menu Bar Icons", or "Hidden Apps" in its settings, lists the apps, and
+typing searches them. Enter hides one, or shows it again. The first time, macOS has you pick the file in which it keeps this: it is already selected, so choose "Allow".
 
 To use a hidden app, type its name and press Enter on the row "In the menu bar". Its menu is then in the panel, and typing searches it.
-`menu ` lists all hidden apps that run. If an icon has no menu but opens a window, that opens at the top of the screen. This needs the
-Accessibility permission.
+`menu ` lists all hidden apps that run. If an icon has no menu but opens a window, it comes back for a moment, is clicked, and is hidden
+again. This needs the Accessibility permission.
 
 It turns the switches in System Settings > Menu Bar off, and on again when you turn the plugin off, remove it or quit Oxyglobin. If
 Oxyglobin crashes, the icons stay hidden until it runs again, or until you turn them on there. An app that was started while it was hidden
