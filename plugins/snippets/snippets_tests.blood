@@ -56,6 +56,7 @@ priv fn placed(reply: cast.Reply) -> (str, u64, u64) {
     (text.clone(), p.erase, p.back)
 }
 
+@tag("mac")
 test "a trigger is replaced, and the longest one wins" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", ALL)
@@ -69,6 +70,7 @@ test "a trigger is replaced, and the longest one wins" {
     }
 }
 
+@tag("mac")
 test "words and upper case are respected" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", ALL)
@@ -82,6 +84,7 @@ test "words and upper case are respected" {
     }
 }
 
+@tag("mac")
 test "a regex gives its groups to the shell as variables" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", ALL)
@@ -96,6 +99,7 @@ test "a regex gives its groups to the shell as variables" {
     }
 }
 
+@tag("mac")
 test "a command that fails leaves everything as it is, and says why" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", ALL)
@@ -106,6 +110,7 @@ test "a command that fails leaves everything as it is, and says why" {
     }
 }
 
+@tag("mac")
 test "the user is asked first, and only in the right app" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", ALL)
@@ -121,6 +126,7 @@ test "the user is asked first, and only in the right app" {
     }
 }
 
+@tag("mac")
 test "a private snippet is marked, and never shown" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", ALL)
@@ -139,6 +145,7 @@ test "a private snippet is marked, and never shown" {
     }
 }
 
+@tag("mac")
 test "a snippet without a text only does something" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", ALL)
@@ -186,6 +193,7 @@ test "what was typed is never a part of a program" {
     }
 }
 
+@tag("mac")
 test "the key after a word stays, also for a regex and without an output" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", "[[snippet]]\nregex = \":n(?P<x>[0-9]+)\"\nword = \"both\"\ntext = \"<{{x}}>\"\n[[snippet]]\ntrigger = \"go\"\nword = \"both\"\nshell = \"true\"\n")
@@ -202,6 +210,7 @@ test "output ends without its new lines, whatever comes before them" {
     assert without_end("café\r\n\n") == "café" && without_end("\n") == "" && without_end("日本") == "日本"
 }
 
+@tag("mac")
 test "a file stays a file, and only a picture is one" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", "[[snippet]]\ntrigger = \":f\"\nfile = \"/x.png\"\n[[snippet]]\ntrigger = \":i\"\nimage = \"/x.png\"\n")
@@ -210,6 +219,7 @@ test "a file stays a file, and only a picture is one" {
     }
 }
 
+@tag("mac")
 test "a form that nobody answers is forgotten" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Snippets } {
         let me = file("a.toml", ALL)

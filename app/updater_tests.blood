@@ -1,5 +1,6 @@
 namespace oxyglobin
 
+@tag("mac")
 test "a program without a key for updates does not update itself" {
     provide { Cocoa, cast.Mac } { assert start_updater() is .None }
 }

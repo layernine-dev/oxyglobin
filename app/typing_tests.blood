@@ -9,6 +9,7 @@ test "long texts are cut between characters" {
     assert std.utf16.utf16_to_utf8_lossy(parts[1]) == "🎉"
 }
 
+@tag("mac")
 test "a key press carries the text and no modifiers" {
     provide { Cocoa, cast.Mac } {
         let events = key_events("👩🏻‍❤️‍💋‍👨🏻")
@@ -21,6 +22,7 @@ test "a key press carries the text and no modifiers" {
     }
 }
 
+@tag("mac")
 test "pasting presses the V of the user's keyboard with cmd alone" {
     provide { Cocoa, cast.Mac } {
         let events = paste_events()

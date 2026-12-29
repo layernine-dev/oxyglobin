@@ -80,6 +80,7 @@ test "the oldest leave when it gets too big, and the newest never does" {
     }
 }
 
+@tag("mac")
 test "clearing leaves what is pinned" {
     provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
         let me = memory("7")

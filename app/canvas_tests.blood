@@ -42,6 +42,7 @@ priv fn seen(sheet: cast.Id, x: i64, y: i64) -> str needs { Paper } {
     if Paper.red(color) > 0.8 { "red" } else if Paper.green(color) > 0.8 { "green" } else { "other" }
 }
 
+@tag("mac")
 test "shapes are where the plugin puts them, counted from the top left, and later ones are on top" {
     provide { std.Unsafe } {
         provide { Cocoa, cast.Mac, Paper } {
@@ -64,6 +65,7 @@ test "shapes are where the plugin puts them, counted from the top left, and late
     }
 }
 
+@tag("mac")
 test "text goes to the side that it should" {
     provide { std.Unsafe } {
         provide { Cocoa, cast.Mac, Paper } {
@@ -89,6 +91,7 @@ test "a color can be seen through, and has to be written in full" {
     assert (try parse_color("#FF00")).is_err() && (try parse_color("")).is_err()
 }
 
+@tag("mac")
 test "a symbol is made once for each look, and shows like one that was not kept" {
     provide { std.Unsafe } {
         provide { Cocoa, cast.Mac, Paper } {

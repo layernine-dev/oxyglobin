@@ -90,6 +90,7 @@ priv fn spot(a: App) -> str needs { Cocoa, cast.Mac } {
     "$page:${a.panel.query()}"
 }
 
+@tag("mac")
 test "Esc goes back one page at a time, to what was typed there" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
@@ -146,6 +147,7 @@ test "what was typed is remembered only for rows that want it" {
     }
 }
 
+@tag("mac")
 test "a list that is open already does not open on top of itself" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
@@ -171,6 +173,7 @@ test "a list that is open already does not open on top of itself" {
     }
 }
 
+@tag("mac")
 test "the panel opens again where it was closed, but not much later or when the user was done" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
@@ -207,6 +210,7 @@ test "the panel opens again where it was closed, but not much later or when the 
     }
 }
 
+@tag("mac")
 test "the settings start with the way in and the plugins, and typing finds the rest" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {
@@ -233,6 +237,7 @@ test "the settings start with the way in and the plugins, and typing finds the r
     }
 }
 
+@tag("mac")
 test "after a short look elsewhere, typing goes on where it ended" {
     provide { std.Unsafe } {
         provide { std.sys.MemFs, std.sys.Clock.Test, Cocoa, cast.Mac, Dl, Call, Mute } {

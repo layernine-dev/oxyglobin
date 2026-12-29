@@ -5,6 +5,7 @@ test "quoted text stays one word" {
     assert quote("it's; rm") == "'it'\\''s; rm'"
 }
 
+@tag("mac")
 test "a picture that is no PNG becomes one" {
     // The smallest GIF: one white pixel.
     let gif: Vec<u8> = [

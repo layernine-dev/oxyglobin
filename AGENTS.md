@@ -33,7 +33,8 @@ What users see is in `docs/GUIDE.md`. `README.md` stays very small.
 
 ## After every change
 
-1. `scripts/check.sh` is clean.
+1. `scripts/check.sh` is clean. On Linux it leaves out the tests with `@tag("mac")`, so a Mac has the last word. Tag each test that calls
+   macOS without a stand-in, and prefer tests that do not.
 2. Stop both apps, because a build under a running one has failed to sign, and both answer to the same keys:
    `pkill -x OxyglobinDev` and `pkill -x Oxyglobin`. Then run `scripts/build.sh`.
 3. If that worked, `open "dist/Oxyglobin Dev.app"`. The user tries it out in person, not in a VM.
