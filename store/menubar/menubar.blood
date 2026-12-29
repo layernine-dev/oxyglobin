@@ -73,6 +73,15 @@ layer MenuBar: cast.Plugin needs { Switches, Menus, std.sys.Fs, std.sys.Env, std
         }
     }
 
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if id.starts_with(OPEN) { out.push(cast.Action { id: "right", title: "Right-Click the Icon", icon: "cursorarrow.click.2" }) }
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
+        let app = id[OPEN.len()..].clone()
+        if can_open(me, app, mut out) { show_and_click(mut me, app, true, mut out) }
+    }
+
     /// The user allowed the file with the switches.
     fn answered(mut me: cast.Memory, id: str, answers: Vec<str>, mut out: cast.Reply) {
         hide_again(mut me)
@@ -123,6 +132,8 @@ priv const SHOWN: str = "shown"
 priv const TRIES: str = "tries"
 /// The app to click when the panel is gone.
 priv const CLICK: str = "click"
+/// There if that is to be a right click.
+priv const RIGHT: str = "right"
 /// The app that should be gone from the menu bar by the next `tick`.
 priv const CHECK: str = "check"
 /// When that is, in seconds.
@@ -228,18 +239,34 @@ priv fn switch(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Switc
 
 // The menus
 
-priv fn open_menu(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Switches, Menus } {
-    let owners = owners_of(me, app)
-    let name = name_of(app)
-    if !Menus.is_running(owners) {
-        out.toast = "$name is not running"
-        return
-    }
-    if !Menus.is_allowed() {
+/// Says what is missing if not.
+priv fn can_open(me: cast.Memory, app: str, mut out: cast.Reply) -> bool needs { Menus } {
+    if !Menus.is_running(owners_of(me, app)) {
+        out.toast = "${name_of(app)} is not running"
+    } else if !Menus.is_allowed() {
         out.toast = "To open its menu, allow Oxyglobin under Accessibility"
-        return
+    } else {
+        return true
     }
-    let icons = Menus.icons(owners)
+    false
+}
+
+/// Shows the icon, for `click_icon` to click it. Later, or what it opens would lose the keyboard to the panel and close.
+priv fn show_and_click(mut me: cast.Memory, app: str, is_right: bool, mut out: cast.Reply) needs { Switches } {
+    let _ = Switches.turn([app.clone()], true)
+    me.vars.insert(SHOWN.clone(), app.clone())
+    me.vars.insert(CLICK.clone(), app.clone())
+    me.vars.insert(TRIES.clone(), "0")
+    let _ = me.vars.remove(RIGHT)
+    if is_right { me.vars.insert(RIGHT.clone(), "") }
+    out.then = .Hide
+    out.again = 0.3
+}
+
+priv fn open_menu(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Switches, Menus } {
+    if !can_open(me, app, mut out) { return }
+    let name = name_of(app)
+    let icons = Menus.icons(owners_of(me, app))
     if icons.count == 0 {
         if !Switches.turn([app.clone()], true) {
             out.toast = "Could not open the menu of $name"
@@ -250,11 +277,7 @@ priv fn open_menu(mut me: cast.Memory, app: str, mut out: cast.Reply) needs { Sw
         out.again = 0.3
         out.query = .Some("$LIST$name: ")
     } else if icons.entries.is_empty() {
-        let _ = Switches.turn([app.clone()], true)
-        me.vars.insert(SHOWN.clone(), app.clone())
-        me.vars.insert(CLICK.clone(), app.clone()) // Later, or it would lose the keyboard to the panel and close.
-        me.vars.insert(TRIES.clone(), "0")
-        out.again = 0.3
+        show_and_click(mut me, app, false, mut out)
     } else {
         me.vars.insert(READ.clone(), app.clone())
         me.keep(ENTRIES, icons.entries)
@@ -278,10 +301,7 @@ priv fn wait_for_icon(mut me: cast.Memory, mut out: cast.Reply) needs { Switches
         return
     }
     if icons.count > 0 && icons.entries.is_empty() {
-        me.vars.insert(CLICK.clone(), app.clone())
-        me.vars.insert(TRIES.clone(), "0")
-        out.then = .Hide
-        out.again = 0.3
+        show_and_click(mut me, app, false, mut out)
         return
     }
     let _ = me.vars.remove(SHOWN)
@@ -308,7 +328,7 @@ priv fn click_icon(mut me: cast.Memory, mut out: cast.Reply) needs { Switches, M
         me.vars.insert(TRIES.clone(), "100") // It may still be moving.
         out.again = 0.3
     } else if tries == 100 {
-        if !Menus.click(owners) { out.toast = "${name_of(app)} did not open" }
+        if !Menus.click(owners, me.vars.contains(RIGHT)) { out.toast = "${name_of(app)} did not open" }
         me.vars.insert(TRIES.clone(), "101")
         out.again = 1.0
     } else {

@@ -31,7 +31,7 @@ pub service Menus {
     fn is_in_reach(owners: Vec<str>) -> bool;
     /// Clicks the first icon, for one without a menu that could be read. With the mouse if it is in reach, because some apps look at
     /// what the mouse did and ignore everything else.
-    fn click(owners: Vec<str>) -> bool;
+    fn click(owners: Vec<str>, is_right: bool) -> bool;
     /// Whether the menu bar still has an icon of the app.
     fn is_shown(owners: Vec<str>) -> bool;
     /// The path of the app, or empty.
@@ -105,12 +105,15 @@ pub layer LiveMenus: Menus needs { Reach, Lists, cast.Mac } {
         is_done(Reach.perform(row, cast.ns(PRESS)))
     }
 
-    fn click(owners: Vec<str>) -> bool {
+    fn click(owners: Vec<str>, is_right: bool) -> bool {
         let icons = elements(owners)
         if icons.is_empty() { return false }
-        let at = middle(icons[0], processes(owners)) ?? return is_done(Reach.perform(icons[0], cast.ns(PRESS)))
+        let at = middle(icons[0], processes(owners)) ?? return is_done(Reach.perform(icons[0], cast.ns(if is_right { "AXShowMenu" } else { PRESS })))
         let before = Reach.location(cast.Mac.autorelease(Reach.any_event(0) ?? return false))
-        for kind in [1u32, 2] { Reach.post(0, cast.Mac.autorelease(Reach.mouse_event(0, kind, move at, 0) ?? return false)) } // Down, up.
+        let button: u32 = if is_right { 1 } else { 0 }
+        for kind in [1u32, 2] { // Down, up. Those of the right button come after those of the left one.
+            Reach.post(0, cast.Mac.autorelease(Reach.mouse_event(0, kind + button * 2, move at, button) ?? return false))
+        }
         let _ = Reach.put_mouse(move before)
         true
     }

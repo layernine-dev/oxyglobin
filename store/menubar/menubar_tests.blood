@@ -26,7 +26,7 @@ layer SomeMenus: Menus needs { std.sys.Fs } {
     }
     fn pick(owners: Vec<str>, entry: Entry) -> bool { entry.title == "Connect" && entry.path == [0, 0] }
     fn is_in_reach(owners: Vec<str>) -> bool { true }
-    fn click(owners: Vec<str>) -> bool { owners[0] == "com.b" && (std.sys.Fs.read_text("/switches") ?? "").contains("com.b on") }
+    fn click(owners: Vec<str>, is_right: bool) -> bool { is_right == (owners[0] == "com.a") && (std.sys.Fs.read_text("/switches") ?? "").contains("${owners[0]} on") }
     fn is_shown(owners: Vec<str>) -> bool { false }
     fn path_of(app: str) -> str { "/Applications/${app[4..].upper()}.app" }
 }
@@ -145,6 +145,15 @@ test "an icon without a menu is shown, clicked once the panel is gone, and hidde
                 assert switches() == "com.b on"
                 let _ = ticked(mut me)
                 assert switches() == "com.b off"
+                std.sys.write_text("/switches", "com.a on")?
+                let _ = ran(mut me, "switch com.a")
+                let actions: Vec<cast.Action> = []
+                cast.Plugin.actions(mut me, "open com.a", mut actions)
+                let out = cast.Reply {}
+                cast.Plugin.act(mut me, "open com.a", actions[0].id, mut out) // Also with a menu, because the right button may have another.
+                assert out.then == .Hide && switches() == "com.a on"
+                for _ in 0..3 { assert ticked(mut me).toast.is_empty() }
+                assert switches() == "com.a off"
             }
         }
     }

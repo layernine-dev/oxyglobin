@@ -168,7 +168,7 @@ typing searches them. Enter hides one, or shows it again. The first time, macOS 
 
 To use a hidden app, type its name and press Enter on the row "In the menu bar". Its menu is then in the panel, and typing searches it.
 `menu ` lists all hidden apps that run. If an icon has no menu but opens a window, it comes back for a moment, is clicked, and is hidden
-again. This needs the Accessibility permission.
+again. `⌘K` on the row has "Right-Click the Icon", for apps that keep a menu there. This needs the Accessibility permission.
 
 It turns the switches in System Settings > Menu Bar off, and on again when you turn the plugin off, remove it or quit Oxyglobin. If
 Oxyglobin crashes, the icons stay hidden until it runs again, or until you turn them on there. An app that was started while it was hidden
