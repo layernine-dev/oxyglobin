@@ -261,7 +261,7 @@ Any web page can open such a link too, and most browsers only ask once. So a lin
 
 - Most commands are only shown, and run when you press Enter. Only what does no harm runs at once, such as Toggle Dark Mode. Emptying the Trash,
   shutting down and the like cannot be run by a link at all. The plugin decides which it is.
-- A text to search for is never run. If a plugin would look it up on the web, that waits until you press Enter or type.
+- A text to search for is never run. If a plugin would look it up on the web, or with another program, that waits until you press Enter or type.
 - For a moment after a link, Enter does nothing, in case you were typing in another app.
 - A link with a mistake in it does nothing, and Oxyglobin says so.
 
