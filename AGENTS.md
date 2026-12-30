@@ -29,7 +29,7 @@ What we build for the app must also be there for plugins, ours and those of user
 
 A building block is done when a plugin in `plugins/`, `store/` or `examples/` uses it, it has a test in `kit/` or `app/`, and
 `agents/skills/oxyglobin-plugin/SKILL.md` explains it. If a packed struct or an operation changed, `ABI` in `kit/plugin.blood` goes up.
-What users see is in `docs/GUIDE.md`. `README.md` stays very small.
+What users see is in `docs/GUIDE.md`. `README.md` stays small: a line for each plugin.
 
 ## After every change
 

@@ -12,6 +12,39 @@ cd ~/.config/oxyglobin && claude "a plugin that lists my open pull requests"
 
 See the [guide](docs/GUIDE.md) for shortcuts, settings, writing plugins and building the app.
 
+## What runs in its veins
+
+Oxyglobin itself is only the bloodstream. Everything it carries is a plugin, and you can turn off each one.
+
+| | |
+|---|---|
+| ![Seven copied texts, two of them collected](docs/pictures/clipboard.jpg) | ![Four files with "invoice" in their name](docs/pictures/files.jpg) |
+| ![100 US dollars in euros](docs/pictures/calc.jpg) | ![A drop of blood and three vampires](docs/pictures/emoji.jpg) |
+| ![The text of a snippet](docs/pictures/snippets.jpg) | ![Commands for half of the display](docs/pictures/windows.jpg) |
+
+In the blood from birth:
+
+| Plugin | What it does |
+|---|---|
+| **Apps** | Finds and opens your apps, and learns which ones you crave |
+| **Calculator** | Percent, units, currencies and time zones: `20% off 150`, `5 km to mi`, `100 usd to eur`, `15:00 Berlin in Tokyo` |
+| **Clipboard** | Never forgets what you copied, not even the text in pictures. Collect several items and paste them together. Keys and tokens it recognizes do not get in |
+| **Snippets** | Turns short words into long texts, files or the output of a script, in any app |
+| **System** | Dark mode for creatures of the night. Also lock, sleep, restart and an empty Trash |
+| **Web** | Opens links, and searches Google, GitHub, YouTube and more |
+
+By transfusion, from "Get Plugins":
+
+| Plugin | What it does |
+|---|---|
+| **Emoji** | `em blood` finds 🩸 and 🧛 |
+| **File Search** | `fi invoice` finds files by name, and only when you ask for files |
+| **Windows** | Puts the window in front into a half, a third or a quarter of the display |
+| **Menu Commands** | `mc zoom` finds a command in the menus of the app in front |
+| **Menu Bar Icons** | Hides icons in the menu bar, and opens their menus from the panel |
+
+## Low blood pressure
+
 It stays fast and small. These limits are met or beaten after every change, on a Mac with an A18 Pro:
 
 | | Limit |
