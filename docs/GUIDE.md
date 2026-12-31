@@ -85,6 +85,7 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 | `emoji` | `em party` finds 🎉. Enter types it into the app you were in |
 | `files` | `fi invoice 2026` finds files by name. See [File search](#file-search) |
 | `windows` | Puts the window in front into a half, a quarter or a third of the display. See [Windows](#windows) |
+| `magnets` | Joins floating windows across apps. See [Magnetic Windows](#magnetic-windows) |
 | `commands` | `mc zoom` finds commands in the menus of the app in front, and Enter picks one. See [Menu commands](#menu-commands) |
 | `menubar` | Hides icons in the menu bar, and opens their menus from the panel. See [Menu bar icons](#menu-bar-icons) |
 
@@ -276,6 +277,26 @@ Enter opens one. `⌘K` has Show in Finder, Paste into the App in Front, Copy Fi
 It asks the index of Spotlight, and keeps nothing itself. So it does not find what Spotlight leaves out, such as folders under System
 Settings > Spotlight > Search Privacy. It looks in your home folder with iCloud Drive, and skips hidden folders, `node_modules` and the rest of
 `~/Library`. "Where to Look" in its settings changes that to the whole Mac, with `~/Library`.
+
+### Magnetic Windows
+
+Install **Magnetic Windows** from **Get Plugins** and run **Start Magnetic Windows**. Allow control of the apps you want to join.
+If no prompt appears, open **System Settings → Privacy & Security → System & App Protection Override**.
+Use **+ → Oxyglobin → Choose Apps** and add the apps there. Then drag again. Drag a title bar near another window on the same display. Pause until the two rims
+join, then release. Drag a third window to the bottom of the right one to share that column. The group grows into available space as the two windows settle.
+
+- Drag any member by its title bar. The others follow and settle into place after release. Fine colored threads appear only when you pull the windows apart. Drag a window edge along a seam to move the divider.
+  Drag an outside edge to resize the group. Apps can limit the sizes they accept.
+- Hold ⌥ while dragging to pull a window out or to pass another window without joining.
+- Use **Minimize Window Group** and **Restore Window Group** to put the group away and bring it back.
+- In the plugin settings, pick a magnet color (Blood Red by default) and snap distance. Enable **Adaptive Window Layout**
+  to size the focused window using scroll areas and control bounds where available. Otherwise it keeps its
+  current proportions and size within the available space. Manually resized windows keep their chosen size.
+  A group moves as one rectangle and keeps its split ratios. Covered windows move only when needed to
+  expose a clickable title bar, where space permits. **Screen Margin** and **Exposed Title Bar** control
+  the inset and the width to keep visible. Run **Start Magnetic Windows** again to apply changes immediately.
+- **Stop Magnetic Windows** leaves the windows in place and forgets the groups. Groups last until you stop the
+  plugin or quit Oxyglobin. Enable **Start with Oxyglobin** to activate it automatically next time.
 
 ### Windows
 

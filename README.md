@@ -40,8 +40,13 @@ By transfusion, from "Get Plugins":
 | **Emoji** | `em blood` finds 🩸 and 🧛 |
 | **File Search** | `fi invoice` finds files by name, and only when you ask for files |
 | **Windows** | Puts the window in front into a half, a third or a quarter of the display |
+| **[Magnetic Windows](docs/GUIDE.md#magnetic-windows)** | Joins floating windows from different apps so you can move and resize them together |
 | **Menu Commands** | `mc zoom` finds a command in the menus of the app in front |
 | **Menu Bar Icons** | Hides icons in the menu bar, and opens their menus from the panel |
+
+[![Three windows snap together, resize along a shared edge and move as a group](docs/pictures/magnetic-windows.webp)](docs/pictures/magnetic-windows.mp4)
+
+[Watch Magnetic Windows up close (17 seconds, MP4, 60 fps)](docs/pictures/magnetic-windows.mp4)
 
 ## Low blood pressure
 

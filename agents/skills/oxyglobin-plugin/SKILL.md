@@ -663,3 +663,17 @@ Tests must not change the user's Mac: no `cast.shell`, `cast.open` or `cast.copy
   with `cast.write_private`.
 - **Never lose data.** If a file exists but cannot be read, say so and do not save over it. Save with `std.sys.Fs.write_atomic`.
 - **Say what failed.** A short toast, such as "Could not save the task".
+
+### Linked rectangles in a Swift helper
+
+Compile `"$here/../../../kit/WindowLayout.swift"` with your helper, where `here="$(dirname "$0")"`.
+See `store/magnets/helper/`. Use `WindowLayout.window(id)` for a leaf and
+`.split(across: true, fraction: 0.6, left, right)` for a left/right pair. Pass false for top/bottom.
+`frames(in:gap:sizes:)` takes a bounding rectangle, gap and minimum sizes by integer ID in points,
+and returns nil if the layout cannot fit. Coordinates start at the top left. Use `replacing(_:with:)`
+to subdivide or remove a leaf, and `resized(_:from:to:in:gap:)` to propagate a changed edge.
+Use `JoinEdge.accommodating` to expand outside seams within display bounds. For floating windows
+or whole groups, pass a home frame, minimum, optional content extent and manual flag to `FloatingUnit`.
+Use `focused(on:margin:strip:)` on the front unit and `reachable(behind:on:strip:)` in stacking order
+on the others. Pass the already placed rectangles as covers. The layout itself never reads or moves a window.
+For elastic motion, call `WindowFollower.advance(toward:seconds:)` once per display frame with the target displacement and elapsed seconds. It returns true at rest. Use `JoinEdge.tension(_:from:gap:)` to measure separation beyond the resting gap and `WindowFollower.neck(at:)` for the strand half-width in points.
