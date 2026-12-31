@@ -1,0 +1,92 @@
+namespace magnets
+
+layer Magnets: cast.Plugin {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Magnetic Windows",
+            about: "Drag windows together to join them. Option-drag to separate.",
+            every: 300.0,
+            commands: [
+                cast.Item { id: "start", title: "Start Magnetic Windows", icon: "rectangle.connected.to.line.below" }
+                cast.Item { id: "stop", title: "Stop Magnetic Windows", icon: "stop.circle" }
+                cast.Item { id: "minimize", title: "Minimize Window Group", icon: "minus.square" }
+                cast.Item { id: "restore", title: "Restore Window Group", icon: "plus.square" }
+            ],
+            settings: [
+                cast.Setting { id: "launch", title: "Start with Oxyglobin", choices: [
+                    cast.DropdownItem { id: "off", title: "Off" }
+                    cast.DropdownItem { id: "on", title: "On" }
+                ] }
+                cast.Setting { id: "color", title: "Magnet Color", normal: "eb2346", choices: [
+                    cast.DropdownItem { id: "eb2346", title: "Blood Red" }
+                    cast.DropdownItem { id: "ffac39", title: "Amber" }
+                    cast.DropdownItem { id: "32d6ba", title: "Mint" }
+                    cast.DropdownItem { id: "469aff", title: "Blue" }
+                    cast.DropdownItem { id: "b27aff", title: "Violet" }
+                ] }
+                cast.Setting { id: "adaptive", title: "Adaptive Window Layout", choices: [
+                    cast.DropdownItem { id: "off", title: "Off" }
+                    cast.DropdownItem { id: "on", title: "On" }
+                ] }
+                cast.Setting { id: "margin", title: "Screen Margin", normal: "16", choices: [
+                    cast.DropdownItem { id: "8", title: "8 pt" }
+                    cast.DropdownItem { id: "16", title: "16 pt" }
+                    cast.DropdownItem { id: "32", title: "32 pt" }
+                ] }
+                cast.Setting { id: "strip", title: "Exposed Title Bar", normal: "72", choices: [
+                    cast.DropdownItem { id: "48", title: "48 pt" }
+                    cast.DropdownItem { id: "72", title: "72 pt" }
+                    cast.DropdownItem { id: "120", title: "120 pt" }
+                ] }
+                cast.Setting { id: "distance", title: "Snap Distance", normal: "64", choices: [
+                    cast.DropdownItem { id: "24", title: "24 pt" }
+                    cast.DropdownItem { id: "40", title: "40 pt" }
+                    cast.DropdownItem { id: "64", title: "64 pt" }
+                ] }
+            ]
+        }
+    }
+
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) {
+        if me.vars.contains("loaded") { return }
+        me.vars.insert("loaded", "yes")
+        if me.setting("launch") == "on" { launch(me, "resume", mut out) }
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        me.vars.insert("loaded", "yes")
+        if id == "stop" {
+            out.stop.push("desk")
+            out.toast = "Magnetic Windows stopped"
+            return
+        }
+        launch(me, id, mut out)
+    }
+
+    fn heard(mut me: cast.Memory, id: str, got: cast.Heard, mut out: cast.Reply) {
+        match got {
+            .Line(line) => if line == "settings" { configure(me, mut out) } else { out.toast = line.clone() }
+            .Ended => out.toast = "Magnetic Windows quit"
+        }
+    }
+}
+
+priv fn launch(me: cast.Memory, id: str, mut out: cast.Reply) {
+    out.start.push(cast.Program { id: "desk", path: "${me.folder}/magnets" })
+    configure(me, mut out)
+    out.send.push(cast.Line { id: "desk", text: id.clone() })
+}
+
+priv fn configure(me: cast.Memory, mut out: cast.Reply) {
+    let color = me.setting("color")
+    let distance = me.setting("distance")
+    let adaptive = me.setting("adaptive")
+    let margin = me.setting("margin")
+    let strip = me.setting("strip")
+    out.send.push(cast.Line { id: "desk", text: "settings $color $distance $adaptive $margin $strip" })
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host } { provide { Magnets } { cast.serve(state, op, input, mut out) } }
+}
