@@ -1,0 +1,168 @@
+/// Reading what a site says in JSON, without a word about what can be missing: what is not there is empty.
+namespace kit
+
+/// A part of a JSON text, or `""` for what is not there.
+pub struct Json { priv raw: str }
+
+pub fn json(text: str) -> Json { Json { raw: text.clone() } }
+
+/// Whether `text` is JSON from its start to its end.
+pub fn is_json(text: str) -> bool {
+    let whole = try whole_value(text)
+    if whole is .Ok(_) {
+        // One value, and then only white space: `1 2` is two values, not one.
+        let end = std.json.Cursor.new(text)
+        let skipped = try end.skip_value()
+        return skipped is .Ok(_) && end.at_end()
+    }
+    false
+}
+
+priv fn whole_value(text: str) -> u64 fails { std.json.Bad } { std.json.Cursor.new(text).raw()?.len() }
+
+/// What is at `path`, names and numbers with dots between them, such as `data.items.0.name`.
+pub fn Json.at(j: Json, path: str) -> Json {
+    let found = try raw_at(j.raw, path)
+    Json { raw: if found is .Ok(t) { t } else { "" } }
+}
+
+priv fn raw_at(text: str, path: str) -> str fails { std.json.Bad } {
+    let here = text.clone()
+    let steps = path.split(".")
+    let at: u64 = 0
+    while at < steps.len() {
+        let step = (steps[at]).clone()
+        let next = step_into(here, step)?
+        // A name can have dots in it, such as `@odata.nextLink`.
+        while next.len() == 0u64 && at + 1u64 < steps.len() {
+            at += 1u64
+            step.push(".")
+            step.push(steps[at])
+            next = step_into(here, step)?
+        }
+        here = next
+        at += 1u64
+    }
+    here
+}
+
+/// The part called `step` of an object, or with that number of a list.
+priv fn step_into(text: str, step: str) -> str fails { std.json.Bad } {
+    if text.len() == 0u64 { return "" }
+    let c = std.json.Cursor.new(text)
+    let kind = c.kind()?
+    if kind is .Object {
+        let .Some(next) = c.get_field(step)? else { return "" }
+        return std.text.from_utf8_lossy(next.raw()?)
+    }
+    if !(kind is .Array) { return "" }
+    let n = std.num.parse_u64(step) ?? 18446744073709551615u64
+    let i: u64 = 0
+    while c.next_elem()? is .Some(one) {
+        if i == n { return std.text.from_utf8_lossy(one.raw()?) }
+        i += 1u64
+    }
+    ""
+}
+
+/// The part itself, as JSON.
+pub fn Json.written(j: Json) -> str { if j.there() { j.raw.clone() } else { "null" } }
+
+/// Whether there is something, and not `null`.
+pub fn Json.there(j: Json) -> bool { j.raw.len() > 0u64 && j.raw.trim() != "null" }
+
+/// What it says as a text: also a number or `true`, as it stands there. `""` for nothing, a list or an object.
+pub fn Json.text(j: Json) -> str {
+    let said = try plain_text(j.raw)
+    if said is .Ok(t) { t } else { "" }
+}
+
+priv fn plain_text(raw: str) -> str fails { std.json.Bad } {
+    if raw.len() == 0u64 { return "" }
+    let c = std.json.Cursor.new(raw)
+    match c.kind()? {
+        .Str => c.as_str()?
+        .Number | .Bool => std.text.from_utf8_lossy(c.raw()?)
+        _ => ""
+    }
+}
+
+/// The text at `path`.
+pub fn Json.say(j: Json, path: str) -> str { j.at(path).text() }
+
+/// The number at `path`, also one that stands there as a text, without what is behind its dot. 0 for none.
+pub fn Json.count(j: Json, path: str) -> i64 {
+    let said = j.say(path)
+    std.num.parse_i64(said) ?? (std.num.parse_f64(said) ?? 0.0).to_i64()
+}
+
+pub fn Json.number(j: Json, path: str) -> f64 { std.num.parse_f64(j.say(path)) ?? 0.0 }
+pub fn Json.is(j: Json, path: str) -> bool { j.say(path) == "true" }
+
+/// All in the list at `path`, or in the text itself when it is `""`.
+pub fn Json.list(j: Json, path: str) -> Vec<Json> {
+    let from = if path.len() == 0u64 { j.raw.clone() } else { j.at(path).raw }
+    let all = try elements(from)
+    if all is .Ok(v) { v } else { [] }
+}
+
+priv fn elements(raw: str) -> Vec<Json> fails { std.json.Bad } {
+    let out: Vec<Json> = []
+    if raw.len() == 0u64 { return out }
+    let each = std.json.Cursor.new(raw)
+    if !(each.kind()? is .Array) { return out }
+    while each.next_elem()? is .Some(one) { out.push(Json { raw: std.text.from_utf8_lossy(one.raw()?) }) }
+    out
+}
+
+/// All in the object at `path`, a name and what it has each.
+pub fn Json.pairs(j: Json, path: str) -> Vec<(str, Json)> {
+    let from = if path.len() == 0u64 { j.raw.clone() } else { j.at(path).raw }
+    let all = try fields(from)
+    if all is .Ok(v) { v } else { [] }
+}
+
+priv fn fields(raw: str) -> Vec<(str, Json)> fails { std.json.Bad } {
+    let out: Vec<(str, Json)> = []
+    if raw.len() == 0u64 { return out }
+    let each = std.json.Cursor.new(raw)
+    if !(each.kind()? is .Object) { return out }
+    while each.next_field()? is .Some(f) { out.push((plain_text("\"${std.text.from_utf8_lossy(f.key_raw)}\"")?, Json { raw: std.text.from_utf8_lossy(f.value.raw()?) })) }
+    out
+}
+
+/// `text` as a string in JSON, with its quotes, for what is sent to a site.
+pub fn in_json(text: str) -> str { std.json.encode(text) }
+
+/// JSON as a person reads it: each part on a line of its own, two spaces further in than what it is in.
+pub fn readable(text: str) -> str {
+    let out = ""
+    let depth: u64 = 0
+    let quoted = false
+    let escaped = false
+    let from: u64 = 0
+    for i in 0u64..text.len() {
+        let c = text.byte(i)
+        if quoted {
+            if escaped { escaped = false } else if c == 92u8 { escaped = true } else if c == 34u8 { quoted = false }
+            continue
+        }
+        if c == 34u8 { quoted = true; continue }
+        let opens = c == 123u8 || c == 91u8
+        let closes = c == 125u8 || c == 93u8
+        let space = c == 32u8 || c == 10u8 || c == 9u8 || c == 13u8
+        if !(opens || closes || space || c == 44u8 || c == 58u8) { continue }
+        out.push(text[from..i])
+        from = i + 1u64
+        if opens {
+            depth += 1u64
+            out.push("${text[i..i + 1u64]}\n${"  ".repeat(depth)}")
+        } else if closes {
+            if depth > 0u64 { depth -= 1u64 }
+            out.push("\n${"  ".repeat(depth)}${text[i..i + 1u64]}")
+        } else if c == 44u8 { out.push(",\n${"  ".repeat(depth)}") }
+        else if c == 58u8 { out.push(": ") }
+    }
+    out.push(text[from..])
+    out
+}

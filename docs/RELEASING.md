@@ -15,11 +15,12 @@ A release is made on a Mac, not by GitHub, so the certificate never leaves the k
 
 ## Steps
 
-1. Push everything to `main`, and wait for the checks on GitHub.
-2. Write what changed for users into a Markdown file outside the repository. The app shows it before it updates.
-3. Stop the running apps: `pkill -x OxyglobinDev` and `pkill -x Oxyglobin`.
-4. Try it: `DRY_RUN=1 scripts/release.sh X.Y.Z NOTES.md` does all but publish, and leaves the files in `dist/release`.
-5. Publish it: `scripts/release.sh X.Y.Z NOTES.md`.
+1. `python3 scripts/recipes.py` updates the list of recipes that "Recipes" offers. Look at what it changed, and commit it.
+2. Push everything to `main`, and wait for the checks on GitHub.
+3. Write what changed for users into a Markdown file outside the repository. The app shows it before it updates.
+4. Stop the running apps: `pkill -x OxyglobinDev` and `pkill -x Oxyglobin`.
+5. Try it: `DRY_RUN=1 scripts/release.sh X.Y.Z NOTES.md` does all but publish, and leaves the files in `dist/release`.
+6. Publish it: `scripts/release.sh X.Y.Z NOTES.md`.
 
 The script checks, builds, signs and notarizes, and then publishes:
 

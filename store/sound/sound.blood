@@ -1,0 +1,78 @@
+namespace sound
+
+/// Changes the speaker and the microphone that macOS uses.
+layer Sound: cast.Plugin needs { Devices } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Sound Switcher",
+            about: "Changes the speaker and the microphone",
+            commands: [cast.Item { id: OPEN.clone(), title: "Change Speaker or Microphone", subtitle: "sound", icon: "hifispeaker", inside: LIST.clone() }],
+            keyword: "sound",
+        }
+    }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        let typed = query.lower()
+        let is_list = query.starts_with(LIST)
+        if !is_list && !typed.starts_with("use ") { return }
+        let words = typed[if is_list { LIST.len() } else { 4 }..].trim().clone()
+        if !is_list && words.is_empty() { return }
+        let all = Devices.all()
+        for i in 0..all.len() {
+            let d = all[i].clone()
+            if d.name.lower().contains(words) { out.items.push(row(d, if is_list { 100 - i.to_i64() } else { 5000 - i.to_i64() })) }
+        }
+        if is_list && out.items.is_empty() { out.items.push(cast.Item { id: "nothing", title: "Nothing with this name is connected", icon: "speaker.slash" }) }
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id == OPEN {
+            out.query = .Some(LIST.clone())
+            return
+        }
+        let is_input = id.starts_with(INPUT)
+        if !is_input && !id.starts_with(OUTPUT) {
+            out.then = .Stay
+            return
+        }
+        let wanted = id[if is_input { INPUT.len() } else { OUTPUT.len() }..].clone()
+        for d in Devices.all() {
+            if d.id != wanted || d.is_input != is_input { continue }
+            out.toast = if !Devices.choose(wanted, is_input) { "Could not change to ${d.name}" } else if is_input { "${d.name} listens now" } else { "Sound plays on ${d.name}" }
+            return
+        }
+        out.toast = "It is not connected"
+    }
+}
+
+priv const LIST: str = "sound "
+priv const OPEN: str = "open"
+/// What is before the id of a device in that of its row.
+pub const INPUT: str = "input "
+pub const OUTPUT: str = "output "
+
+priv fn row(d: Device, score: i64) -> cast.Item {
+    let way = match d.way {
+        "blue" | "blea" => "Bluetooth"
+        "usb " => "USB"
+        "airp" => "AirPlay"
+        "hdmi" => "HDMI"
+        "dprt" => "Display"
+        "virt" | "grup" => "Virtual"
+        "ccwd" | "ccwl" => "iPhone"
+        _ => ""
+    }
+    cast.Item {
+        id: "${if d.is_input { INPUT } else { OUTPUT }}${d.id}",
+        title: d.name.clone(),
+        subtitle: "${if d.is_input { "Microphone" } else { "Speaker" }}${if way.is_empty() { "" } else { ", $way" }}",
+        icon: if d.is_input { "mic" } else if d.way == "blue" { "headphones" } else { "hifispeaker" },
+        accessory: if d.is_on { .Some(cast.Accessory { icon: "checkmark" }) } else { .None },
+        score,
+    }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Audio, LiveDevices, Sound } { cast.serve(state, op, input, mut out) }
+}

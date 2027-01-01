@@ -1,0 +1,15 @@
+namespace oracle
+
+test "every question gets an answer" {
+    provide { std.sys.Clock.Live, cast.Mac, Oracle } {
+        let me = cast.Memory {}
+        let asked = cast.Reply {}
+        cast.Plugin.search(mut me, "goblin shall I?", mut asked)
+        assert asked.items[0].id == "ask shall I?"
+        for _ in 0..50 {
+            let out = cast.Reply {}
+            cast.Plugin.run(mut me, "ask shall I?", mut out)
+            assert out.items.len() == 1 && ANSWERS.any({ a => a == out.items[0].title }) && out.items[0].subtitle == "shall I?"
+        }
+    }
+}

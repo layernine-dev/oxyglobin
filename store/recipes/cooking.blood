@@ -1,0 +1,318 @@
+namespace recipes
+
+/// What is open: a command of a recipe, with what the row that led there handed over.
+@derive(Eq, bind.Pack)
+pub struct Place { recipe: str, command: str, value: str = "" }
+
+/// An answer that is not done. `helper/` has the interpreter, as a program of its own, because some recipes think for seconds. It says what it
+/// wants from sites, ends, and is started again with all that came, until it has the rows. `is_doing` if it does something instead.
+@derive(bind.Pack)
+pub struct Pot {
+    /// Tells it from others, in the `id` of a `cast.Fetch`.
+    number: i64
+    place: Place
+    typed: str
+    filter: str
+    is_doing: bool = false
+    /// The next page that is wanted, or empty for the first.
+    more: str = ""
+    answers: Vec<Said> = []
+    urls: Vec<str> = []
+    got: Vec<Got> = []
+    rounds: u64 = 0
+    /// The program runs. Else it waits for sites.
+    is_cooking: bool = true
+}
+
+@derive(bind.Pack)
+pub struct Said { id: str, text: str }
+
+/// What a site said. `status` is -1 until it has.
+@derive(bind.Pack)
+pub struct Got { status: i64, text: str }
+
+/// An answer that is done, as the lines of the interpreter.
+@derive(bind.Pack)
+pub struct Shown { place: Place, typed: str, filter: str, text: str, at: i64 }
+
+// In `me`
+priv const PLACES: str = "places"
+priv const OPEN_NOW: str = "open now"
+pub const POT: str = "pot"
+/// The same for what is done, which goes on while the user looks at something else.
+pub const DOING: str = "doing"
+
+/// At most this many requests, and this many times in a row, as in Bloodcast.
+priv const AT_ONCE: u64 = 6
+priv const ROUNDS: u64 = 8
+priv const BIGGEST: u64 = 8_000_000
+/// Seconds for which rows stay good.
+priv const FRESH: i64 = 300
+
+pub fn query_of(r: Recipe, command: str) -> str {
+    if r.commands.is_empty() || r.commands[0].id == command { "$LIST${r.id}: " } else { "$LIST${r.id}.$command: " }
+}
+
+/// The place that the start of what is typed names, and the rest.
+pub fn place_in(me: cast.Memory, typed: str) -> Option<(Place, str)> {
+    let end = typed.find(":") ?? return .None
+    let head = typed[..end].clone()
+    let rest = typed[end + 1..].trim().clone()
+    if head.contains("/") {
+        let slash = head.find("/") ?? return .None
+        let number = std.num.parse_u64(head[slash + 1..]) ?? return .None
+        let places = me.kept<Vec<Place>>(PLACES) ?? []
+        return if number < places.len() && places[number].recipe == head[..slash] { .Some((places[number].clone(), rest)) } else { .None }
+    }
+    let dot = head.find(".") ?? head.len()
+    let r = recipe_called(me, head[..dot]) ?? return .None
+    let wanted = if dot < head.len() { head[dot + 1..].clone() } else { "" }
+    .Some((Place { recipe: r.id.clone(), command: r.command(wanted).id.clone() }, rest))
+}
+
+/// The query for a place that a row leads to.
+pub fn go_to(mut me: cast.Memory, place: Place) -> str {
+    let places = me.kept<Vec<Place>>(PLACES) ?? []
+    let at = places.find_index({ p => p == place }) ?? {
+        places.push(place.clone())
+        places.len() - 1
+    }
+    me.keep(PLACES, places)
+    "$LIST${place.recipe}/$at: "
+}
+
+priv fn place_open(me: cast.Memory) -> Place { me.kept<Place>(OPEN_NOW) ?? Place { recipe: "", command: "" } }
+pub fn now_open(me: cast.Memory) -> str { place_open(me).recipe }
+pub fn command_open(me: cast.Memory) -> str { place_open(me).command }
+
+pub fn open_query(me: cast.Memory) -> str {
+    let p = place_open(me)
+    let r = recipe_called(me, p.recipe) ?? return LIST.clone()
+    if p.value.is_empty() { return query_of(r, p.command) }
+    let at = (me.kept<Vec<Place>>(PLACES) ?? []).find_index({ one => one == p }) ?? return LIST.clone()
+    "$LIST${p.recipe}/$at: "
+}
+
+/// A command was picked: opens its list, or does it, if that is all.
+pub fn open_command(mut me: cast.Memory, id: str, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    let dot = id.find(".") ?? return
+    let r = recipe_called(me, id[..dot]) ?? return
+    let c = r.command(id[dot + 1..].clone())
+    if !r.lacks.is_empty() {
+        out.toast = r.lacks.clone()
+        return
+    }
+    let now = settings_of(r)
+    for i in 0..now.len() {
+        if r.settings[i].is_needed && now[i].1.is_empty() {
+            ask_settings(me, r.id, mut out)
+            return
+        }
+    }
+    if c.is_quiet { do_value(mut me, Place { recipe: r.id.clone(), command: c.id.clone() }, [], mut out) } else { out.query = .Some(query_of(r, c.id)) }
+}
+
+/// The rows of a place, as far as they are there.
+pub fn show_place(mut me: cast.Memory, place: Place, typed: str, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    me.keep(OPEN_NOW, place)
+    let r = recipe_called(me, place.recipe) ?? return
+    if !r.lacks.is_empty() {
+        out.items.push(note_row(r.lacks))
+        return
+    }
+    let c = r.command(place.command)
+    let filter = me.vars.lookup("filter ${r.id}.${c.id}") ?? (if c.filters.is_empty() { "" } else { c.filters[0].value.clone() })
+    let asked = if c.is_live { typed.clone() } else { "" }
+    if !is_shown(me, place, asked, filter) {
+        let waiting = me.kept<Pot>(POT)
+        let is_cooking = if waiting is .Some(pot) { pot.place == place && pot.typed == asked && pot.filter == filter && pot.more.is_empty() } else { false }
+        if is_cooking {
+            // The same again, or the core stops it.
+            if waiting is .Some(pot) { if pot.is_cooking { out.jobs.push(pot.job(POT, r)) } else { pot.ask_sites(POT, mut out) } }
+        } else {
+            let fresh = Pot { number: std.sys.Clock.now().to_i64(), place: place.clone(), typed: asked.clone(), filter: filter.clone() }
+            cook(mut me, move fresh, POT, mut out)
+        }
+    }
+    // What was there before still helps, until the answer comes.
+    let shown = me.kept<Shown>(SHOWN)
+    if shown is .Some(s) && s.place == place { show_rows(s, r, c, if c.is_live { "" } else { typed }, mut out) }
+    if out.items.is_empty() {
+        let is_done = is_shown(me, place, asked, filter)
+        let hint = if c.hint.is_empty() { "Nothing found" } else { c.hint.clone() }
+        out.items.push(if is_done { note_row(if typed.is_empty() { hint } else { "Nothing found" }) } else { cast.Item { id: "wait", title: "Asking ${r.name}", motion: .Loader } })
+    }
+    if !place.value.is_empty() { out.items.push(cast.Item { id: "$COMMAND${r.id}.${c.id}", title: "Back to ${if c.title.is_empty() { r.name } else { c.title }}", icon: "chevron.backward", score: -1 }) }
+}
+
+priv fn is_shown(me: cast.Memory, place: Place, typed: str, filter: str) -> bool needs { std.sys.Clock } {
+    if me.kept<Shown>(SHOWN) is .Some(s) { s.place == place && s.typed == typed && s.filter == filter && cast.seconds() - s.at < FRESH } else { false }
+}
+
+/// Does what a row or a command says.
+pub fn do_value(mut me: cast.Memory, place: Place, answers: Vec<Said>, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    let pot = Pot { number: std.sys.Clock.now().to_i64(), place: place.clone(), typed: "", filter: "", is_doing: true, answers: answers.clone() }
+    cook(mut me, move pot, DOING, mut out)
+}
+
+pub fn load_more(mut me: cast.Memory, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    out.then = .Stay
+    let s = me.kept<Shown>(SHOWN) ?? return
+    let more = value_in(s.text, "more")
+    if more.is_empty() { return }
+    let pot = Pot { number: std.sys.Clock.now().to_i64(), place: s.place.clone(), typed: s.typed.clone(), filter: s.filter.clone(), more }
+    cook(mut me, move pot, POT, mut out)
+}
+
+/// What the last line with `word` says.
+pub fn value_in(text: str, word: str) -> str {
+    let said = ""
+    for line in text.lines() { if line.starts_with("$word ") { said = plain_line(line[word.len() + 1..].clone()) } }
+    said
+}
+
+/// Has the recipe answer. `taste` gets what it says.
+priv fn cook(mut me: cast.Memory, move pot: Pot, name: str, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    let r = recipe_called(me, pot.place.recipe) ?? return
+    pot.is_cooking = true
+    try {
+        std.sys.Fs.make_dir_all("${folder()}/${r.id}/kept")?
+        std.sys.Fs.make_dir_all(cast.data_folder("recipes"))?
+        cast.write_private(question_file(name), std.bytes.of_str(question(r, pot)))?
+    } catch {
+        std.sys.IoError { .. } => {
+            out.toast = "Could not write to the disk"
+            return
+        }
+    }
+    out.jobs.push(pot.job(name, r))
+    if pot.is_doing { out.then = .Stay }
+    me.keep(name, pot)
+}
+
+pub fn question_file(name: str) -> str needs { std.sys.Env } { "${cast.data_folder("recipes")}/$name" }
+
+/// It runs in the folder where the recipe keeps its lists.
+priv fn Pot.job(pot: Pot, name: str, r: Recipe) -> cast.Job needs { std.sys.Env } {
+    let p = pot.place.clone()
+    cast.Job {
+        id: "$name ${pot.number} ${pot.rounds}",
+        path: "/bin/sh",
+        arguments: ["-c", r#"cd "$1" && exec "$2" "$3" "$4" "$5" "$6" <"$7""#, "cook", "${folder()}/${r.id}/kept", r.program.clone(), if pot.is_doing { "do" } else { "rows" }, p.command, p.value, pot.typed.clone(), question_file(name)],
+    }
+}
+
+/// What the program reads: the facts, and what came from each site. Before each is a line with its length, after the number of the error if it
+/// failed.
+priv fn question(r: Recipe, pot: Pot) -> str needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    let facts = ""
+    for (word, said) in facts_for(r, pot) { facts.push("$word ${said.replace("\\", "\\\\").replace("\n", "\\n")}\n") }
+    let out = "${facts.len()}\n$facts"
+    for g in pot.got {
+        if g.status >= 200 && g.status < 300 { out.push("${g.text.len()}\n${g.text}") } else if g.status >= 400 { out.push("-${g.status} ${g.text.len()}\n${g.text}") } else { out.push("-1\n") }
+    }
+    out
+}
+
+/// The program has ended: with the answer, or with what it wants first.
+pub fn taste(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    let parts = id.split(" ")
+    let name = parts[0].clone()
+    let pot = me.kept<Pot>(name) ?? return
+    if !pot.is_cooking || id != "$name ${pot.number} ${pot.rounds}" { return } // Nobody wants it any more.
+    let _ = try std.sys.Fs.remove(question_file(name)) // It may have been private.
+    let r = recipe_called(me, pot.place.recipe) ?? return
+    let text = match got.ending {
+        .Exit(0) => whole_lines(got.output)
+        .Stopped => "nothing ${r.name} took too long\n"
+        _ => "nothing ${r.name} did not work\n"
+    }
+    let wanted: Vec<str> = []
+    for line in text.lines() { if line.starts_with("fetch ") { wanted.push(plain_line(line[6..].clone())) } }
+    if wanted.is_empty() {
+        let _ = me.values.remove(name)
+        if pot.is_doing { finish_doing(mut me, pot.place, text, mut out) } else { finish_rows(mut me, pot, text, mut out) }
+        return
+    }
+    pot.rounds += 1
+    if pot.rounds > ROUNDS || wanted.len() > AT_ONCE {
+        let _ = me.values.remove(name)
+        finish_rows(mut me, pot, "nothing ${r.name} asks for too much\n", mut out)
+        return
+    }
+    for url in wanted {
+        pot.urls.push(url.clone())
+        // To a site that it did not name, nothing goes.
+        pot.got.push(Got { status: if may_ask(r.hosts, url) { -1 } else { 0 }, text: "" })
+    }
+    if !pot.got.any({ g => g.status == -1 }) {
+        cook(mut me, move pot, name, mut out)
+        return
+    }
+    pot.is_cooking = false
+    pot.ask_sites(name, mut out)
+    me.keep(name, pot)
+}
+
+/// Without the end of a line that was cut, because of very much only the start comes.
+priv fn whole_lines(text: str) -> str { if text.ends_with("\n") { text.clone() } else { text[..text.rfind("\n") ?? 0].clone() } }
+
+/// Those that have not answered. The core does not ask for one again that is on its way.
+priv fn Pot.ask_sites(pot: Pot, name: str, mut out: cast.Reply) {
+    for i in 0..pot.got.len() { if pot.got[i].status == -1 { out.fetch.push(cast.Fetch { id: "$name ${pot.number} $i", url: pot.urls[i].clone() }) } }
+}
+
+/// Whether `hosts` has the site of `url`, or `*.example.org` and it is below that.
+pub fn may_ask(hosts: Vec<str>, url: str) -> bool {
+    if !url.starts_with("https://") { return false }
+    let rest = url[8..].clone()
+    let end = rest.len()
+    for sign in ["/", "?", "#", "\\"] { end = std.num.min(end, rest.find(sign) ?? end) }
+    let host = rest[..end].lower()
+    // Something before an @ only looks like a site.
+    if host.contains("@") { return false }
+    hosts.any({ h => h == host || (h.starts_with("*.") && host.ends_with(h[1..])) })
+}
+
+/// A site has answered.
+pub fn take_answer(mut me: cast.Memory, id: str, got: cast.Fetched, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    let parts = id.split(" ")
+    if parts.len() != 3 { return }
+    let name = parts[0].clone()
+    let pot = me.kept<Pot>(name) ?? return
+    let at = std.num.parse_u64(parts[2]) ?? return
+    if "${pot.number}" != parts[1] || at >= pot.got.len() || pot.got[at].status != -1 { return } // Of something that nobody wants any more.
+    let bytes = if got.file.is_empty() { [] } else { std.sys.Fs.read(got.file) ?? [] }
+    let is_too_big = bytes.len() > BIGGEST
+    pot.got[at] = Got { status: if is_too_big || got.status < 0 { 0 } else { got.status }, text: if is_too_big { "" } else { std.text.from_utf8_lossy(bytes) } }
+    if pot.got.any({ g => g.status == -1 }) { me.keep(name, pot) } else { cook(mut me, move pot, name, mut out) }
+}
+
+priv fn finish_rows(mut me: cast.Memory, pot: Pot, text: str, mut out: cast.Reply) needs { std.sys.Clock } {
+    let all = text.clone()
+    if !pot.more.is_empty() && me.kept<Shown>(SHOWN) is .Some(before) && before.place == pot.place && before.typed == pot.typed && before.filter == pot.filter {
+        // The line for the next page is a new one, or there is none.
+        all = "${std.text.join([l.clone() for l in before.text.lines() if !l.starts_with("more ")], "\n")}\n$text"
+    }
+    me.keep(SHOWN, Shown { place: pot.place.clone(), typed: pot.typed.clone(), filter: pot.filter.clone(), text: all, at: cast.seconds() })
+    out.then = .Search
+}
+
+/// What the interpreter knows besides the question.
+priv fn facts_for(r: Recipe, pot: Pot) -> Vec<(str, str)> needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    let now = std.sys.Clock.wall()
+    let facts: Vec<(str, str)> = [
+        ("now", "${now.ns / 1_000_000_000}")
+        ("moment", "${now.ns / 1_000_000}")
+        ("zone", "${std.sys.Clock.zone_offset(now) ?? 0}")
+        ("language", Language.of_user())
+        ("home", std.sys.Env.var("HOME") ?? "")
+        ("system", "macos")
+    ]
+    for (id, value) in settings_of(r) { if !value.is_empty() { facts.push(("set", "$id $value")) } }
+    for a in pot.answers { facts.push(("answer", "${a.id} ${a.text}")) }
+    if !pot.filter.is_empty() { facts.push(("filter", pot.filter.clone())) }
+    if !pot.more.is_empty() { facts.push(("more", pot.more.clone())) }
+    if r.reads_clipboard && Outside.clipboard() is .Some(copied) { facts.push(("clipboard", copied.clone())) }
+    facts
+}

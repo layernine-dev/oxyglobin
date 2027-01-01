@@ -1,0 +1,157 @@
+namespace timers
+
+/// What the user wants to be told, and when.
+@derive(Eq)
+pub struct Wish {
+    when: When
+    /// The days on which it repeats, Monday first: 1, 2, 4 and so on. 0 is once.
+    days: i64 = 0
+    /// Not today, but the day after.
+    is_tomorrow: bool = false
+    label: str = ""
+}
+
+@derive(Copy, Eq)
+pub enum When {
+    /// Seconds.
+    In(i64)
+    /// Minutes after midnight.
+    At(i64)
+}
+
+pub const EVERY_DAY: i64 = 127
+pub const WEEKDAYS: i64 = 31
+
+/// Words that say on which days, with a space in place of an end.
+priv fn day_words() -> Vec<(str, i64)> {
+    [
+        ("every day ", EVERY_DAY), ("daily ", EVERY_DAY), ("jeden tag ", EVERY_DAY), ("täglich ", EVERY_DAY)
+        ("every weekday ", WEEKDAYS), ("weekdays ", WEEKDAYS), ("on weekdays ", WEEKDAYS), ("werktags ", WEEKDAYS)
+        ("every weekend ", 96), ("weekends ", 96), ("jedes wochenende ", 96)
+        ("every monday ", 1), ("every tuesday ", 2), ("every wednesday ", 4), ("every thursday ", 8), ("every friday ", 16), ("every saturday ", 32), ("every sunday ", 64)
+        ("jeden montag ", 1), ("jeden dienstag ", 2), ("jeden mittwoch ", 4), ("jeden donnerstag ", 8), ("jeden freitag ", 16), ("jeden samstag ", 32), ("jeden sonntag ", 64)
+    ]
+}
+
+/// `10 min tea`, `at 7:30 weekdays`, `tomorrow 9am call mum`, `halb acht`, and with the words first: `to call mum at 5pm`. English and
+/// German. A number alone counts as minutes.
+pub fn read_wish(text: str) -> Option<Wish> {
+    let whole = text.trim().clone()
+    if read_from_start(whole) is .Some(wish) { return .Some(wish) }
+    for word in [" in ", " at ", " um "] {
+        let at = whole.lower().rfind(word) ?? continue
+        if at + word.len() > whole.len() || !whole.is_char_boundary(at) { continue }
+        let wish = read_from_start(whole[at + 1..]) ?? continue
+        if !wish.label.is_empty() { continue }
+        return .Some(Wish { label: without(whole[..at].trim(), LEADING), ..wish })
+    }
+    .None
+}
+
+/// Before what is to be done.
+priv const LEADING: [str; 7] = ["to ", "for ", "that ", "an ", "dass ", "daran, ", "zu "]
+
+priv fn without(text: str, words: [str]) -> str {
+    for w in words { if text.lower().starts_with(w) { return text[w.len()..].trim().clone() } }
+    text.clone()
+}
+
+priv fn read_from_start(text: str) -> Option<Wish> {
+    let rest = "${text.trim()} "
+    let days: i64 = 0
+    let is_tomorrow = false
+    let is_hour = false
+    loop {
+        let before = rest.len()
+        take_days(mut rest, mut days, mut is_tomorrow)
+        for w in ["at ", "um "] {
+            if rest.lower().starts_with(w) {
+                is_hour = true
+                rest = rest[w.len()..].clone()
+            }
+        }
+        for w in ["in ", "for ", "für "] { if rest.lower().starts_with(w) { rest = rest[w.len()..].clone() } }
+        if rest.len() == before { break }
+    }
+    let low = rest.trim().lower()
+    let when: When = .In(0)
+    let after = ""
+    if half_hour(low) is .Some(found) {
+        when = .At(found.minutes)
+        after = found.rest.clone()
+    } else if cast.read_clock(low) is .Some(found) {
+        when = .At(found.minutes)
+        after = found.rest.clone()
+    } else if cast.read_span(low) is .Some(found) {
+        when = .In(found.seconds)
+        after = found.rest.clone()
+    } else {
+        let end = low.find(" ") ?? low.len()
+        let number = std.num.parse_i64(low[..end]) ?? return .None
+        let is_time = is_hour || days != 0 || is_tomorrow
+        if number < 0 || (is_time && number > 23) || (!is_time && (number == 0 || number > 1440)) { return .None }
+        when = if is_time { .At(number * 60) } else { .In(number * 60) }
+        after = low[end..].trim().clone()
+    }
+    if when is .In(_) && (days != 0 || is_tomorrow) { return .None }
+    // As the user wrote it, with its capitals.
+    let written = rest.trim()
+    let label = if written.len() == low.len() && written.is_char_boundary(written.len() - after.len()) { written[written.len() - after.len()..].clone() } else { after }
+    label.push(" ")
+    if when is .At(_) { take_days(mut label, mut days, mut is_tomorrow) }
+    .Some(Wish { when, days, is_tomorrow, label: without(label.trim(), LEADING) })
+}
+
+priv fn take_days(mut text: str, mut days: i64, mut is_tomorrow: bool) {
+    for (w, mask) in day_words() {
+        if !text.lower().starts_with(w) { continue }
+        days |= mask
+        text = text[w.len()..].clone()
+    }
+    for w in ["tomorrow ", "morgen "] {
+        if !text.lower().starts_with(w) { continue }
+        is_tomorrow = true
+        text = text[w.len()..].clone()
+    }
+}
+
+/// `halb acht` is 7:30, and `half past 7` too.
+priv fn half_hour(low: str) -> Option<cast.ClockTime> {
+    let is_german = low.starts_with("halb ")
+    if !is_german && !low.starts_with("half past ") { return .None }
+    let words = low[if is_german { 5 } else { 10 }..].clone()
+    let end = words.find(" ") ?? words.len()
+    let names = ["eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+    let hour = std.num.parse_i64(words[..end]) ?? 0
+    for i in 0..names.len() { if names[i] == words[..end] { hour = (i % 12 + 1).to_i64() } }
+    if hour < 1 || hour > 24 { return .None }
+    .Some(cast.ClockTime { minutes: if is_german { hour * 60 - 30 } else { hour % 24 * 60 + 30 }, is_half_day: false, rest: words[end..].trim().clone() })
+}
+
+/// When it is due for the first time after `now`.
+pub fn Wish.due(w: Wish, now: i64) -> i64 needs { std.sys.Clock } {
+    match w.when {
+        .In(seconds) => now + seconds
+        .At(minutes) => if w.days != 0 { next_on(minutes, w.days, now) } else if w.is_tomorrow { cast.at_clock(minutes, 1, now) } else { cast.next_clock(minutes, now) }
+    }
+}
+
+/// The next time that it is `minutes` after midnight on one of `days`.
+pub fn next_on(minutes: i64, days: i64, now: i64) -> i64 needs { std.sys.Clock } {
+    for ahead in 0i64..8 {
+        let at = cast.at_clock(minutes, ahead, now)
+        if at > now && days & (1 << weekday(at)) != 0 { return at }
+    }
+    cast.next_clock(minutes, now)
+}
+
+/// 0 is Monday.
+pub fn weekday(seconds: i64) -> i64 needs { std.sys.Clock } { (std.time.days_from_civil(cast.local_time(seconds).date) + 3) % 7 }
+
+pub fn show_days(days: i64) -> str {
+    if days == EVERY_DAY { return "every day" }
+    if days == WEEKDAYS { return "on weekdays" }
+    if days == 96 { return "on weekends" }
+    let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    std.text.join([names[i].clone() for i in 0..7 if days & (1 << i.to_i64()) != 0], ", ")
+}

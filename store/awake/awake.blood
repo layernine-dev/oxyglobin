@@ -1,0 +1,273 @@
+namespace awake
+
+/// Keeps the Mac from falling asleep by itself: for some time, until a time of day, or until it is turned off. `caffeinate`, which comes
+/// with macOS, does the work. `popup.blood` draws what opens below the icon in the menu bar.
+layer Awake: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Keep Awake",
+            about: "Keeps your Mac from falling asleep",
+            commands: [
+                cast.Item { id: LIST.clone(), title: "Keep Awake", subtitle: "awake 2h", icon: ICON.clone(), inside: KEYWORD.clone() }
+                cast.Item { id: TOGGLE.clone(), title: "Toggle Keep Awake", subtitle: "Until you turn it off", icon: ICON.clone() }
+            ],
+            keyword: "awake",
+            settings: [
+                cast.Setting {
+                    id: "bar",
+                    title: "Icon in the Menu Bar",
+                    icon: "menubar.rectangle",
+                    choices: [cast.DropdownItem { id: "always", title: "Always" }, cast.DropdownItem { id: "on", title: "While Your Mac Is Kept Awake" }],
+                },
+            ],
+            every: 1.0,
+        }
+    }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        let now = cast.seconds()
+        if !query.starts_with(KEYWORD) {
+            let typed = query.lower()
+            for start in ["keep awake ", "stay awake ", "wach halten ", "wach bleiben "] {
+                if !typed.starts_with(start) { continue }
+                if read_wish(typed[start.len()..]) is .Some(wish) { out.items.push(wish_row(wish, now, 5000)) }
+            }
+            return
+        }
+        let typed = query[KEYWORD.len()..].trim().lower()
+        if !typed.is_empty() {
+            let wish = read_wish(typed) ?? {
+                out.items.push(cast.Item { id: "help", title: "Type how long, or until when", subtitle: "45 min, 2h or until 18:00", icon: "questionmark.circle" })
+                return
+            }
+            out.items.push(wish_row(wish, now, 0))
+            return
+        }
+        if me.kept<Vigil>(VIGIL) is .Some(vigil) {
+            out.items.push(cast.Item { id: STOP.clone(), title: "Stop Keeping Awake", subtitle: vigil.about(now), icon: "moon.zzz", score: 100 })
+        }
+        for i in 0..SPANS.len() { out.items.push(wish_row(.For(SPANS[i]), now, 50 - i.to_i64())) }
+        out.items.push(wish_row(.Always, now, 20))
+        out.items.push(cast.Item {
+            id: DISPLAY.clone(),
+            title: "Keep the Display On Too",
+            icon: "display",
+            accessory: if keeps_display() { .Some(cast.Accessory { icon: "checkmark" }) } else { .None },
+            score: 10,
+        })
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) { pick(mut me, id, mut out) }
+
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) {
+        let vigil = me.kept<Vigil>(VIGIL) ?? return
+        if vigil.until != 0 && vigil.until <= cast.seconds() { stop(mut me, mut out) }
+        out.then = .Search // The time that is left has changed.
+    }
+
+    /// It was ended by someone else, such as in Activity Monitor.
+    fn heard(mut me: cast.Memory, id: str, got: cast.Heard, mut out: cast.Reply) {
+        if !(got is .Ended) || me.kept<Vigil>(VIGIL).is_none() { return }
+        stop(mut me, mut out)
+        out.then = .Search
+    }
+
+    fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) {
+        let is_on = me.kept<Vigil>(VIGIL).is_some()
+        if is_on || me.setting("bar") != "on" { out.push(cast.BarItem { id: BAR.clone(), icon: if is_on { ICON.clone() } else { "cup.and.saucer" } }) }
+    }
+
+    /// The menu of a right click.
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if id == BAR { out.push(cast.Action { id: TOGGLE.clone(), title: if me.kept<Vigil>(VIGIL).is_some() { "Stop Keeping Awake" } else { "Keep Awake" }, icon: ICON.clone() }) }
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) { pick(mut me, action, mut out) }
+
+    fn draw(mut me: cast.Memory, id: str, mut out: cast.Canvas) {
+        draw_popup(me.kept<Vigil>(VIGIL), keeps_display(), cast.seconds(), me.kept<cast.Spot>(MOUSE), mut out)
+    }
+
+    fn input(mut me: cast.Memory, id: str, event: cast.Input, mut out: cast.Reply) {
+        match event {
+            .MouseMove(at) => me.keep(MOUSE, at)
+            .MouseUp(at) => {
+                let picked = button_at(at) ?? return
+                if picked == UNTIL {
+                    out.popup = .Close
+                    out.query = .Some("${KEYWORD}until ")
+                } else {
+                    pick(mut me, picked, mut out)
+                    out.toast = "" // The popup shows it.
+                    out.then = .Stay
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub const KEYWORD: str = "awake "
+priv const LIST: str = "list"
+pub const TOGGLE: str = "toggle"
+pub const DISPLAY: str = "display"
+priv const STOP: str = "stop"
+/// What the button for a time of day does.
+pub const UNTIL: str = "until"
+/// What is in the menu bar, and what opens below it.
+priv const BAR: str = "bar"
+priv const PAGE: str = "page"
+priv const ICON: str = "cup.and.saucer.fill"
+// In `me`
+priv const VIGIL: str = "vigil"
+priv const MOUSE: str = "mouse"
+
+/// Seconds, as the list and the popup offer them.
+pub const SPANS: [i64; 6] = [900, 1800, 3600, 7200, 14_400, 28_800]
+
+/// What goes on while the Mac is kept awake.
+@derive(Copy, Eq, bind.Pack)
+pub struct Vigil {
+    /// In seconds since 1970. 0 is without an end.
+    until: i64
+}
+
+pub fn Vigil.about(v: Vigil, now: i64) -> str needs { std.sys.Clock } {
+    if v.until == 0 { return "Until you turn it off" }
+    // Not "1 h 59 min" right after picking 2 hours.
+    let left = (std.num.max(v.until - now, 0) + 59) / 60 * 60
+    "Until ${cast.show_clock(v.until)}, ${cast.show_span(left)} left"
+}
+
+@derive(Copy, Eq)
+pub enum Wish {
+    /// Seconds.
+    For(i64)
+    /// Minutes after midnight.
+    Until(i64)
+    Always
+}
+
+/// The `id` of a row. It says what was meant and not when that is over, so that a pin or a shortcut for it works every day.
+pub fn Wish.id(w: Wish) -> str {
+    match w {
+        .For(seconds) => "for $seconds"
+        .Until(minutes) => "until $minutes"
+        .Always => "always"
+    }
+}
+
+pub fn wish_of(id: str) -> Option<Wish> {
+    if id == "always" { return .Some(.Always) }
+    let space = id.find(" ") ?? return .None
+    let number = std.num.parse_i64(id[space + 1..]) ?? return .None
+    match id[..space] {
+        "for" => .Some(.For(number))
+        "until" => .Some(.Until(number))
+        _ => .None
+    }
+}
+
+/// `45 min`, `for 2h`, `90`, `until 6pm`, `bis 18 uhr` and `18:00`, in small letters.
+pub fn read_wish(text: str) -> Option<Wish> {
+    let words = text.trim().clone()
+    let is_until = false
+    for start in ["until ", "till ", "bis ", "for ", "für "] {
+        if !words.starts_with(start) { continue }
+        is_until = start != "for " && start != "für "
+        words = words[start.len()..].trim().clone()
+        break
+    }
+    if ["forever", "always", "immer"].any({ w => w == words }) { return .Some(.Always) }
+    if cast.read_clock(words) is .Some(clock) { return if clock.rest.is_empty() { .Some(.Until(clock.minutes)) } else { .None } }
+    let number = std.num.parse_i64(words) ?? -1
+    if number >= 0 {
+        // A number alone is an hour after "until", and else minutes.
+        if is_until { return if number >= 0 && number < 24 { .Some(.Until(number * 60)) } else { .None } }
+        return if number > 0 && number <= 10_080 { .Some(.For(number * 60)) } else { .None }
+    }
+    let span = cast.read_span(words) ?? return .None
+    if is_until || !span.rest.is_empty() { .None } else { .Some(.For(span.seconds)) }
+}
+
+priv fn Wish.end(w: Wish, now: i64) -> i64 needs { std.sys.Clock } {
+    match w {
+        .For(seconds) => now + seconds
+        .Until(minutes) => cast.next_clock(minutes, now)
+        .Always => 0
+    }
+}
+
+priv fn wish_row(w: Wish, now: i64, score: i64) -> cast.Item needs { std.sys.Clock } {
+    let (title, subtitle) = match w {
+        .For(seconds) => ("Keep Awake for ${cast.show_span(seconds)}", "Until ${cast.show_clock(w.end(now))}")
+        .Until(_) => ("Keep Awake until ${cast.show_clock(w.end(now))}", "For ${cast.show_span(w.end(now) - now)}")
+        .Always => ("Keep Awake", "Until you turn it off")
+    }
+    cast.Item { id: w.id(), title, subtitle, icon: ICON.clone(), score }
+}
+
+priv fn begin(mut me: cast.Memory, wish: Wish, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let now = cast.seconds()
+    let vigil = Vigil { until: wish.end(now) }
+    me.keep(VIGIL, vigil)
+    start(keeps_display(), mut out)
+    out.toast = if vigil.until == 0 { "Your Mac stays awake until you turn it off" } else { "Your Mac stays awake until ${cast.show_clock(vigil.until)}" }
+}
+
+priv fn stop(mut me: cast.Memory, mut out: cast.Reply) {
+    let _ = me.values.remove(VIGIL)
+    out.stop.push(PROGRAM.clone())
+    out.toast = "Your Mac may fall asleep again"
+}
+
+priv const PROGRAM: str = "caffeinate"
+
+/// In place of the one that runs. It ends with Oxyglobin, which is the parent of the shell, also if that crashes.
+priv fn start(with_display: bool, mut out: cast.Reply) {
+    out.stop.push(PROGRAM.clone())
+    let what = if with_display { "-di" } else { "-i" }
+    out.start.push(cast.Program { id: PROGRAM.clone(), path: "/bin/sh", arguments: ["-c", "exec /usr/bin/caffeinate $what -w $$PPID"] })
+}
+
+priv fn pick(mut me: cast.Memory, id: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    match id {
+        x if x == LIST => out.query = .Some(KEYWORD.clone())
+        x if x == BAR => out.popup = .Open { id: PAGE.clone(), under: BAR.clone(), width: WIDTH, height: HEIGHT }
+        x if x == DISPLAY => {
+            switch_display(me, mut out)
+            out.then = .Search
+        }
+        x if x == TOGGLE => if me.kept<Vigil>(VIGIL).is_some() { stop(mut me, mut out) } else { begin(mut me, .Always, mut out) }
+        x if x == STOP => stop(mut me, mut out)
+        _ => if wish_of(id) is .Some(wish) { begin(mut me, wish, mut out) } else { out.then = .Stay }
+    }
+}
+
+/// A file that is there if the display stays on too. It can be changed in the popup, where settings cannot.
+priv fn display_file() -> str needs { std.sys.Env } { "${cast.data_folder("awake")}/display" }
+
+pub fn keeps_display() -> bool needs { std.sys.Fs, std.sys.Env } { std.sys.Fs.exists(display_file()) ?? false }
+
+/// Counts at once.
+priv fn switch_display(me: cast.Memory, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env } {
+    try {
+        if keeps_display() {
+            std.sys.Fs.remove(display_file())?
+        } else {
+            std.sys.Fs.make_dir_all(cast.data_folder("awake"))?
+            std.sys.write_text(display_file(), "")?
+        }
+    } catch {
+        std.sys.IoError { .. } => {
+            out.toast = "Could not save that"
+            return
+        }
+    }
+    if me.kept<Vigil>(VIGIL).is_some() { start(keeps_display(), mut out) }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, Awake } { cast.serve(state, op, input, mut out) }
+}

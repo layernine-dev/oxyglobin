@@ -1,0 +1,305 @@
+namespace recipes
+
+/// A recipe as its `about.txt` tells it.
+@derive(bind.Pack)
+pub struct Recipe {
+    /// The name of its folder.
+    id: str
+    name: str
+    about: str = ""
+    by: str = ""
+    version: str = ""
+    /// The sites that it may ask: `api.example.org`, or `*.example.org` for all below it.
+    hosts: Vec<str> = []
+    /// Whether it may know what is on the clipboard.
+    reads_clipboard: bool = false
+    settings: Vec<Question> = []
+    commands: Vec<Command> = []
+    /// The path of the program that answers for it.
+    program: str = ""
+    /// What it needs that Oxyglobin cannot do, or empty.
+    lacks: str = ""
+}
+
+@derive(bind.Pack)
+pub struct Command {
+    id: str
+    title: str
+    about: str = ""
+    words: str = ""
+    hint: str = ""
+    icon: str = ""
+    /// It makes its rows from what is typed. Of others, the rows that fit are shown.
+    is_live: bool = false
+    /// It shows nothing, and only does something.
+    is_quiet: bool = false
+    filters: Vec<Choice> = []
+}
+
+@derive(bind.Pack)
+pub struct Choice { value: str, title: str }
+
+/// A setting, or what a row asks before it does something.
+@derive(bind.Pack)
+pub struct Question {
+    id: str
+    title: str
+    kind: str = "text"
+    start: str = ""
+    choices: Vec<Choice> = []
+    is_needed: bool = false
+}
+
+pub fn Recipe.command(r: Recipe, id: str) -> Command {
+    for c in r.commands { if c.id == id { return c.clone() } }
+    if r.commands.is_empty() { Command { id: id.clone(), title: r.name.clone() } } else { r.commands[0].clone() }
+}
+
+/// `{folder()}/crates/` has `about.txt`, `recipe.txt`, `license.txt`, and what it keeps: `settings.txt` and `kept/`.
+pub fn folder() -> str needs { std.sys.Env } { "${std.sys.Env.var("HOME") ?? ""}/.config/oxyglobin/recipes" }
+
+/// As for the folder of an extension of Bloodcast. It becomes a part of a path.
+pub fn is_recipe_name(name: str) -> bool {
+    for b in std.bytes.of_str(name) { if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-') { return false } }
+    !name.is_empty() && name.len() <= 60
+}
+
+pub fn read_book(mut me: cast.Memory) needs { std.sys.Fs, std.sys.Env } {
+    let book: Vec<Recipe> = []
+    for entry in std.sys.Fs.list(folder()) ?? [] {
+        if !is_recipe_name(entry.name) { continue }
+        let about = std.sys.Fs.read_text("${folder()}/${entry.name}/about.txt") ?? continue
+        let text = std.sys.Fs.read_text("${folder()}/${entry.name}/recipe.txt") ?? continue
+        let r = read_recipe(entry.name, about, text)
+        r.program = "${me.folder}/cook"
+        book.push(move r)
+    }
+    me.items = []
+    for r in book {
+        for c in r.commands {
+            me.items.push(cast.Item {
+                id: "$COMMAND${r.id}.${c.id}",
+                title: c.title.clone(),
+                subtitle: if !r.lacks.is_empty() { r.lacks.clone() } else if c.title == r.name || c.title.is_empty() { r.about.clone() } else { r.name.clone() },
+                icon: sign(c.icon),
+                inside: if c.is_quiet || !r.lacks.is_empty() { "" } else { query_of(r, c.id) },
+                learn: true,
+            })
+        }
+    }
+    me.keep(BOOK, book)
+}
+
+pub fn recipe_called(me: cast.Memory, id: str) -> Option<Recipe> {
+    for r in me.kept<Vec<Recipe>>(BOOK) ?? [] { if r.id == id { return .Some(r.clone()) } }
+    .None
+}
+
+pub fn read_recipe(id: str, about: str, text: str) -> Recipe {
+    let r = Recipe { id: id.clone(), name: id.clone(), lacks: lacks_in(about, text) }
+    let icon = ""
+    for s in lines_in(about) {
+        let (first, rest) = two_words(s.1)
+        match s.0 {
+            "needs" => if first == "internet" { r.hosts.push(rest) } else if first == "clipboard" { r.reads_clipboard = true }
+            "setting" => r.settings.push(Question { id: first, title: rest })
+            "command" => r.commands.push(Command { id: first, title: rest, icon: icon.clone() })
+            "name" => r.name = s.1.clone()
+            "by" => r.by = s.1.clone()
+            "version" => r.version = s.1.clone()
+            _ => if !r.commands.is_empty() {
+                let i = r.commands.len() - 1
+                match s.0 {
+                    "about" => r.commands[i].about = s.1.clone()
+                    "words" => r.commands[i].words = s.1.clone()
+                    "hint" => r.commands[i].hint = s.1.clone()
+                    "icon" => r.commands[i].icon = s.1.clone()
+                    "live" => r.commands[i].is_live = true
+                    "quiet" => r.commands[i].is_quiet = true
+                    "filter" => r.commands[i].filters.push(Choice { value: first, title: rest })
+                    _ => {}
+                }
+            } else if !r.settings.is_empty() {
+                let i = r.settings.len() - 1
+                take_line(mut r.settings[i], s.0, s.1)
+            } else if s.0 == "about" {
+                r.about = s.1.clone()
+            } else if s.0 == "icon" {
+                icon = s.1.clone()
+            }
+        }
+    }
+    r
+}
+
+/// A line about the question before it.
+pub fn take_line(mut q: Question, word: str, said: str) {
+    match word {
+        "kind" => q.kind = said.clone()
+        "start" => q.start = said.clone()
+        "must" => q.is_needed = true
+        "choice" => {
+            let (value, title) = two_words(said)
+            q.choices.push(Choice { value, title })
+        }
+        _ => {}
+    }
+}
+
+/// What a question looks like as a field. `now` is what was said before.
+pub fn Question.field(q: Question, now: str) -> cast.Field {
+    let choices = q.options()
+    let normal = now.clone()
+    for c in choices { if c.value == now { normal = c.title.clone() } }
+    cast.Field { title: q.title.clone(), normal, choices: [c.title.clone() for c in choices] }
+}
+
+pub fn Question.options(q: Question) -> Vec<Choice> {
+    if q.kind == "switch" { [Choice { value: "yes", title: "On" }, Choice { value: "no", title: "Off" }] } else { q.choices.clone() }
+}
+
+/// What the recipe is told, for what the user picked or typed.
+pub fn Question.value(q: Question, answer: str) -> str {
+    for c in q.options() { if c.title == answer { return c.value.clone() } }
+    answer.clone()
+}
+
+/// What counts until the user says something.
+pub fn Question.first(q: Question) -> str { if q.start.is_empty() && !q.choices.is_empty() { q.choices[0].value.clone() } else { q.start.clone() } }
+
+/// What a recipe needs that is not there. `scripts/recipes.py` has the same list, for the ones that are offered.
+pub fn lacks_in(about: str, text: str) -> str {
+    let unknown = ["run", "script", "talk", "image", "save", "into", "most", "send", "attach", "part", "input", "method", "body", "header", "answer-header", "wallpaper", "copy-picture", "copy-secret", "remind", "show"]
+    for s in lines_in(text) {
+        if unknown.any({ w => w == s.0 }) { return "Uses “${s.0}”, which Oxyglobin does not know" }
+        if s.0 == "also" && s.1.starts_with("run ") { return "Runs a program, which Oxyglobin does not do for recipes" }
+    }
+    for s in lines_in(about) {
+        if s.0 == "kind" && (s.1 == "secret" || s.1 == "account") { return "Wants a key or an account, which Oxyglobin does not do for recipes" }
+        if s.0 != "needs" { continue }
+        let (what, where) = two_words(s.1)
+        if what == "internet" && (where.contains("{") || where.contains(":")) { return "Asks a site that you choose, which Oxyglobin does not do for recipes" }
+        if what != "internet" && what != "clipboard" { return "Needs “$what”, which Oxyglobin does not do for recipes" }
+    }
+    ""
+}
+
+/// The lines of both files, as a word and a text. Not the lists that come after the rest of a recipe.
+priv fn lines_in(text: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for line in text.lines() {
+        let clean = line.trim()
+        if clean.starts_with("[data ") { break }
+        if !clean.is_empty() && !clean.starts_with("#") && !clean.starts_with("[") { out.push(two_words(clean)) }
+    }
+    out
+}
+
+pub fn two_words(text: str) -> (str, str) {
+    let end = text.find(" ") ?? text.len()
+    (text[..end].clone(), text[end..].trim().clone())
+}
+
+// Those that can be installed
+
+/// A line of `files/catalog.txt`, which `scripts/recipes.py` makes. The first line there is the version of the collection that all of them
+/// come from, so what is installed is what was there when this was looked through.
+pub struct Offer { id: str, version: str, title: str, about: str, hosts: str }
+
+priv const CATALOG: str = "catalog"
+priv const SOURCE: str = "https://raw.githubusercontent.com/ChloeVPin/Bloodcast-extensions"
+
+priv fn catalog(mut me: cast.Memory) -> str needs { std.sys.Fs } {
+    if me.vars.lookup(CATALOG) is .Some(text) { return text.clone() }
+    let text = std.sys.Fs.read_text("${me.folder}/catalog.txt") ?? ""
+    me.vars.insert(CATALOG.clone(), text.clone())
+    text
+}
+
+pub fn offers(mut me: cast.Memory) -> Vec<Offer> needs { std.sys.Fs } {
+    let out: Vec<Offer> = []
+    for line in catalog(mut me).lines() {
+        let parts = line.split("\t")
+        if parts.len() == 5 { out.push(Offer { id: parts[0].clone(), version: parts[1].clone(), title: parts[2].clone(), about: parts[3].clone(), hosts: parts[4].clone() }) }
+    }
+    out
+}
+
+priv fn offer_called(mut me: cast.Memory, id: str) -> Option<Offer> needs { std.sys.Fs } {
+    for o in offers(mut me) { if o.id == id { return .Some(o.clone()) } }
+    .None
+}
+
+pub fn preview_offer(mut me: cast.Memory, id: str, mut out: cast.Preview) needs { std.sys.Fs } {
+    let o = offer_called(mut me, id) ?? return
+    out.text = "${o.about}\n\nEnter installs it."
+    out.details.push(cast.Detail { label: "May ask", value: if o.hosts.is_empty() { "Nobody, it works offline" } else { o.hosts.replace(" ", ", ") } })
+    out.details.push(cast.Detail { label: "From", value: "ChloeVPin/Bloodcast-extensions" })
+}
+
+priv const FILES: [str; 3] = ["about.txt", "recipe.txt", "license.txt"]
+
+pub fn get(mut me: cast.Memory, id: str, mut out: cast.Reply) needs { std.sys.Fs } {
+    out.then = .Stay
+    if offer_called(mut me, id).is_none() || !is_recipe_name(id) { return }
+    let version = catalog(mut me).lines()[0].clone()
+    for file in FILES { out.fetch.push(cast.Fetch { id: "$GET$id/$file", url: "$SOURCE/$version/extensions/$id/$file" }) }
+    out.toast = "Installing"
+}
+
+/// One of the files is here. They are put in place once all of them are.
+pub fn take_file(mut me: cast.Memory, id: str, got: cast.Fetched, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env } {
+    let slash = id.find("/") ?? return
+    let name = id[..slash].clone()
+    let text = got.text() ?? {
+        // One message is enough for all three.
+        if id.ends_with(FILES[0]) { out.toast = "Could not download it" }
+        return
+    }
+    me.vars.insert("$GET$id", text)
+    let all: Vec<str> = []
+    for file in FILES { all.push((me.vars.lookup("$GET$name/$file") ?? return).clone()) }
+    for file in FILES { let _ = me.vars.remove("$GET$name/$file") }
+    let o = offer_called(mut me, name) ?? return
+    let r = read_recipe(name, all[0], all[1])
+    if !r.lacks.is_empty() || std.text.join(r.hosts, " ") != o.hosts {
+        out.toast = "It is not what was offered, so it was not installed"
+        return
+    }
+    try {
+        std.sys.Fs.make_dir_all("${folder()}/$name")?
+        for i in 0..FILES.len() { std.sys.write_text("${folder()}/$name/${FILES[i]}", all[i])? }
+        out.toast = "${o.title} is installed"
+    } catch {
+        std.sys.IoError { .. } => out.toast = "Could not save it"
+    }
+    read_book(mut me)
+    out.then = .Search
+}
+
+// Settings
+
+/// What the user said, and what counts for the rest.
+pub fn settings_of(r: Recipe) -> Vec<(str, str)> needs { std.sys.Fs, std.sys.Env } {
+    let said: Map<str, str> = Map.new()
+    for line in (std.sys.Fs.read_text("${folder()}/${r.id}/settings.txt") ?? "").lines() {
+        let end = line.find(" ") ?? continue
+        said.insert(line[..end].clone(), line[end + 1..].clone())
+    }
+    [(q.id.clone(), said.lookup(q.id) ?? q.first()) for q in r.settings]
+}
+
+pub fn ask_settings(me: cast.Memory, id: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env } {
+    let r = recipe_called(me, id) ?? return
+    let now = settings_of(r)
+    if r.settings.is_empty() { out.then = .Stay } else { out.ask = .Some(cast.Form { id: "settings $id", title: r.name.clone(), fields: [r.settings[i].field(now[i].1) for i in 0..now.len()] }) }
+}
+
+pub fn save_settings(mut me: cast.Memory, id: str, answers: Vec<str>, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env } {
+    let r = recipe_called(me, id) ?? return
+    let lines: Vec<str> = []
+    for i in 0..std.num.min(answers.len(), r.settings.len()) { lines.push("${r.settings[i].id} ${r.settings[i].value(answers[i]).replace("\n", " ")}") }
+    try { std.sys.write_text("${folder()}/$id/settings.txt", std.text.join(lines, "\n"))? } catch { std.sys.IoError { .. } => out.toast = "Could not save it" }
+    let _ = me.values.remove(SHOWN)
+    out.query = .Some(if now_open(me) == id { open_query(me) } else { query_of(r, if r.commands.is_empty() { "" } else { r.commands[0].id }) })
+}

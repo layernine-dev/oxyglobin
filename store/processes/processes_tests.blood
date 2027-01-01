@@ -1,0 +1,75 @@
+namespace processes
+
+priv const OUTPUT: str = "50 90
+   50     1   0.1  60000 Thu Jan  1 10:00:00 2026 /Applications/Oxyglobin.app/Contents/MacOS/Oxyglobin
+   90    50   0.0   1000 Thu Jan  1 12:00:00 2026 /bin/sh
+   91    90   0.0   1000 Thu Jan  1 12:00:00 2026 /bin/ps
+  101     1   2.0  50000 Thu Jan  1 10:00:01 2026 /Applications/My Web.app/Contents/Frameworks/Web Helper.app/Contents/MacOS/Web Helper
+  100     1   1.5 100000 Thu Jan  1 10:00:00 2026 /Applications/My Web.app/Contents/MacOS/My Web
+  200     1  40.0  20000 Thu Jan  1 11:00:00 2026 node
+  201     1   0.0   2000 Thu Jan  1 11:00:00 2026 -zsh
+  300     1   0.0   9000 Thu Jan  1 09:00:00 2026 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+PORTS
+p200
+f20
+n*:3000
+f21
+n[::1]:3000
+p300
+f9
+n*:5000
+FOLDERS
+p200
+fcwd
+n/Users/me/shop
+"
+
+layer Agrees: Quitting { fn quit(pid: i64) -> bool { pid == 100 } }
+
+test "helpers count for their app, and Oxyglobin is not there" {
+    let all = listed(OUTPUT)
+    assert [p.name.clone() for p in all] == ["My Web", "node", "zsh", "ControlCenter"]
+    assert all[0].pid == 100 && all[0].count == 2 && all[0].memory == 150_000 * 1024 && all[0].processor == 3.5
+    assert all[1].ports == ["3000"] && all[1].folder == "/Users/me/shop" && all[1].started == "Thu Jan 1 11:00:00 2026"
+    assert all[3].is_system && !all[1].is_system
+    assert listed("").is_empty()
+}
+
+test "a port in the search" {
+    assert port_in("port 3000") == .Some("3000") && port_in("Port 80") == .Some("80")
+    for other in ["port", "port x", "port 99999", "portal 3", "3000"] { assert port_in(other).is_none() }
+}
+
+priv fn found(mut me: cast.Memory, query: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.search(mut me, query, mut out)
+    out
+}
+
+priv fn done(mut me: cast.Memory, id: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.run(mut me, id, mut out)
+    out
+}
+
+test "it is listed once, and ends only what the user is sure of" {
+    provide { std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac, Agrees, Processes } {
+        let me = cast.Memory {}
+        assert found(mut me, "port").jobs.is_empty() && found(mut me, "kill ").jobs.len() == 1
+        let answer = cast.Reply { then: .Stay }
+        cast.Plugin.finished(mut me, LISTING, cast.Finished { ending: .Exit(0), output: OUTPUT.clone() }, mut answer)
+        assert answer.then == .Search
+        let all = found(mut me, "kill ")
+        assert all.jobs.is_empty() && all.items.len() == 3
+        assert found(mut me, "port 3000").items[0].id == "200"
+        let asked = done(mut me, "200")
+        assert asked.jobs.is_empty() && asked.items[0].id == "end 200"
+        let ended = done(mut me, "end 200")
+        assert ended.jobs[0].variables[2].value == "TERM" && ended.jobs[0].id == "node"
+        assert done(mut me, "force 200").jobs[0].variables[2].value == "KILL"
+        let system = done(mut me, "300")
+        assert system.jobs.is_empty() && system.items.is_empty() && system.then == .Stay
+        let quit = done(mut me, "100")
+        assert quit.items.is_empty() && !quit.toast.is_empty()
+    }
+}

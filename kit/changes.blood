@@ -1,0 +1,236 @@
+namespace cast
+
+/// A text written in another way.
+pub struct Changed { title: str, text: str }
+
+/// The name of a variable or a file is not longer than this.
+priv const LONGEST_NAME: u64 = 80
+
+/// What `text` can be turned into: other capitals, sorted lines, readable JSON, Base64 and more. Only what is possible and makes a
+/// difference, so for a color that is just how else to write it. The titles are written the way they write, and never change.
+pub fn changes_of(text: str) -> Vec<Changed> {
+    let out: Vec<Changed> = []
+    if read_color(text) is .Some(color) {
+        add(mut out, text, "Hex", .Some(hex_color(color)))
+        add(mut out, text, "RGB", .Some("rgb(${color[0]}, ${color[1]}, ${color[2]})"))
+        add(mut out, text, "HSL", .Some(hsl_color(color)))
+        return out
+    }
+    add(mut out, text, "Readable JSON", lay_out_json(text, true))
+    add(mut out, text, "Compact JSON", lay_out_json(text, false))
+    add(mut out, text, "UPPERCASE", .Some(text.replace("ß", "SS").upper()))
+    add(mut out, text, "lowercase", .Some(text.lower()))
+    add(mut out, text, "Title Case", .Some(with_capitals(text, true)))
+    add(mut out, text, "Sentence case", .Some(with_capitals(text, false)))
+    let words = words_of_name(text)
+    if words.len() > 1 {
+        add(mut out, text, "camelCase", .Some("${words[0]}${std.text.join([capitalized(w) for w in words[1..]], "")}"))
+        add(mut out, text, "snake_case", .Some(std.text.join(words, "_")))
+        add(mut out, text, "kebab-case", .Some(std.text.join(words, "-")))
+    }
+    add(mut out, text, "Without Spaces Around It", .Some(text.trim().clone()))
+    let lines = text.lines()
+    if lines.len() > 1 {
+        add(mut out, text, "On One Line", .Some(std.text.join([l.trim().clone() for l in lines if !l.trim().is_empty()], " ")))
+        let sorted = lines.clone()
+        sorted.sort_by { a, b => a.lower().cmp(b.lower()) }
+        add(mut out, text, "Sorted Lines", .Some(ended_like(text, sorted)))
+        add(mut out, text, "Without Repeated Lines", .Some(ended_like(text, once_each(lines))))
+    }
+    let encoded = ""
+    std.enc.push_percent(mut encoded, text, .Component)
+    add(mut out, text, "URL-Encoded", .Some(encoded))
+    if text.contains("%") { add(mut out, text, "URL-Decoded", without_percent(text)) }
+    add(mut out, text, "Base64", .Some(std.enc.base64_str(text, .Standard)))
+    add(mut out, text, "From Base64", from_base64(text))
+    out
+}
+
+priv fn add(mut out: Vec<Changed>, from: str, title: str, to: Option<str>) {
+    if to is .Some(text) && text != from && !text.trim().is_empty() && !out.any({ c => c.text == text }) {
+        out.push(Changed { title: title.clone(), text: text.clone() })
+    }
+}
+
+priv fn ended_like(text: str, lines: Vec<str>) -> str { if text.ends_with("\n") { "${std.text.join(lines, "\n")}\n" } else { std.text.join(lines, "\n") } }
+
+/// Empty lines stay, because they keep apart what is around them.
+priv fn once_each(lines: Vec<str>) -> Vec<str> {
+    let seen: Set<str> = Set.new()
+    [l.clone() for l in lines if l.trim().is_empty() || seen.insert(l.clone())]
+}
+
+priv fn is_capital(c: std.text.Char) -> bool { std.text.lower_char(c) != c }
+
+priv fn capitalized(word: str) -> str {
+    let end: u64 = 1
+    while end < word.len() && !word.is_char_boundary(end) { end += 1 }
+    "${word[..end].upper()}${word[end..]}"
+}
+
+/// A capital for each word, or only for each sentence. A word with capitals inside, such as `NASA` or `iPhone`, was written like that
+/// on purpose and stays, unless all of the text shouts.
+priv fn with_capitals(text: str, is_each: bool) -> str {
+    let shouts = text.upper() == text
+    let out = ""
+    let word = ""
+    let is_start = true
+    for c in "$text\n".chars() {
+        if std.text.is_alphanumeric(c) || ((c == '\'' || c == '’') && !word.is_empty()) {
+            std.text.push_char(mut word, c)
+            continue
+        }
+        if !word.is_empty() {
+            let low = word.lower()
+            let has_own = !shouts && low != word && capitalized(low) != word
+            out.push(if has_own { word.clone() } else if is_each || is_start { capitalized(low) } else { low })
+            word = ""
+            is_start = false
+        }
+        std.text.push_char(mut out, c)
+        if c == '.' || c == '!' || c == '?' || c == '\n' { is_start = true }
+    }
+    out[..out.len() - 1].clone()
+}
+
+/// The words of a short text in small letters, also of one that is a name already: `readHTTPHeader` and `max_size`.
+priv fn words_of_name(text: str) -> Vec<str> {
+    let name = text.trim()
+    let out: Vec<str> = []
+    if name.len() > LONGEST_NAME || name.contains("\n") { return out }
+    let all: Vec<std.text.Char> = []
+    for c in name.chars() { all.push(c) }
+    let word = ""
+    for i in 0..all.len() {
+        let c = all[i]
+        if c == '\'' || c == '’' { continue } // "don't" is one word.
+        let is_letter = std.text.is_alphanumeric(c)
+        // `readHTTP` and `HTTPHeader`: a capital begins a word after a small letter, or before one.
+        let begins = is_letter && i > 0 && is_capital(c) && (!is_capital(all[i - 1]) || (i + 1 < all.len() && std.text.is_alphabetic(all[i + 1]) && !is_capital(all[i + 1])))
+        if (!is_letter || begins) && !word.is_empty() { out.push(std.mem.take(mut word).lower()) }
+        if is_letter { std.text.push_char(mut word, c) }
+    }
+    if !word.is_empty() { out.push(word.lower()) }
+    out
+}
+
+/// The same JSON with a line for each value, or with no space at all. Only spaces change: numbers and texts stay as they were written.
+/// `.None` if it is no object or list.
+priv fn lay_out_json(text: str, is_open: bool) -> Option<str> {
+    let json = text.trim()
+    if !(json.starts_with("{") || json.starts_with("[")) { return .None }
+    let _ = std.json.decode_value_bytes(std.bytes.of_str(json), 200) ?? return .None
+    let out = std.bytes.Bytes.with_capacity(json.len())
+    let depth: u64 = 0
+    let is_text = false
+    let was_escape = false
+    let last: u8 = 0
+    for b in std.bytes.of_str(json) {
+        if is_text {
+            out.push_byte(b)
+            if was_escape { was_escape = false } else if b == '\\' { was_escape = true } else if b == '"' { is_text = false }
+            last = b
+            continue
+        }
+        if b <= ' ' { continue }
+        let closes = b == '}' || b == ']'
+        if closes { depth -= 1 }
+        // Nothing in between: `{}` stays together.
+        let is_after_open = last == '{' || last == '['
+        if is_open && (closes != is_after_open || last == ',') {
+            out.push_byte('\n')
+            for _ in 0..depth { out.push_str("  ") }
+        }
+        out.push_byte(b)
+        if b == '{' || b == '[' { depth += 1 }
+        if b == ':' && is_open { out.push_byte(' ') }
+        if b == '"' { is_text = true }
+        last = b
+    }
+    .Some(out.to_str() ?? return .None)
+}
+
+/// Text that stands in links as `%20` and the like. `.None` if it is none.
+pub fn without_percent(text: str) -> Option<str> {
+    let from = std.bytes.of_str(text)
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < from.len() {
+        if from[i] != '%' {
+            out.push(from[i])
+            i += 1
+            continue
+        }
+        if i + 2 >= from.len() { return .None }
+        out.push(digit(from[i + 1])? * 16 + digit(from[i + 2])?)
+        i += 3
+    }
+    .Some(std.text.from_utf8(out) ?? return .None)
+}
+
+/// The value of a digit in hexadecimal.
+priv fn digit(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' { .Some(b - '0') } else if b >= 'a' && b <= 'f' { .Some(b - 'a' + 10) } else if b >= 'A' && b <= 'F' { .Some(b - 'A' + 10) } else { .None }
+}
+
+/// Only if it is a text. Short words look like Base64 by chance.
+priv fn from_base64(text: str) -> Option<str> {
+    let code = text.trim().clone()
+    while code.ends_with("=") { code = code[..code.len() - 1].clone() }
+    if code.len() < 8 { return .None }
+    let bytes = std.enc.base64_decode_vec(code.replace("-", "+").replace("_", "/"), .StandardNoPad) ?? return .None
+    for b in bytes { if b < ' ' && b != '\t' && b != '\n' && b != '\r' { return .None } }
+    .Some(std.text.from_utf8(bytes) ?? return .None)
+}
+
+/// `#e33`, `#e5484d`, `rgb(229, 72, 77)` and `hsl(358, 75%, 59%)` as red, green and blue. Not one that can be seen through, because
+/// that would get lost.
+pub fn read_color(text: str) -> Option<Vec<u64>> {
+    let t = text.trim().lower()
+    if t.len() > 40 { return .None }
+    if t.starts_with("#") {
+        let digits: Vec<u64> = []
+        for b in std.bytes.of_str(t[1..]) { digits.push(digit(b)?.to_u64()) }
+        if digits.len() == 3 { return .Some([d * 17 for d in digits]) }
+        return if digits.len() == 6 { .Some([digits[i * 2] * 16 + digits[i * 2 + 1] for i in 0..3]) } else { .None }
+    }
+    let is_hsl = t.starts_with("hsl(")
+    if !(is_hsl || t.starts_with("rgb(")) || !t.ends_with(")") { return .None }
+    let parts: Vec<f64> = []
+    for word in t[4..t.len() - 1].clone().replace(",", " ").split(" ") {
+        if word.is_empty() { continue }
+        let number = if is_hsl { word.replace("%", "").replace("deg", "") } else { word.clone() }
+        parts.push(std.num.parse_f64(number) ?? return .None)
+    }
+    if parts.len() != 3 || parts.any({ p => !(p >= 0.0 && p <= 360.0) }) { return .None }
+    if !is_hsl { return if parts.any({ p => p > 255.0 }) { .None } else { .Some([(p + 0.5).to_u64() for p in parts]) } }
+    if parts[1] > 100.0 || parts[2] > 100.0 { return .None }
+    let light = parts[2] / 100.0
+    let reach = parts[1] / 100.0 * std.num.min(light, 1.0 - light)
+    let out: Vec<u64> = []
+    for start in [0.0f64, 8.0, 4.0] {
+        let k = start + parts[0] / 30.0
+        if k >= 12.0 { k -= 12.0 }
+        out.push(((light - reach * std.num.clamp(std.num.min(k - 3.0, 9.0 - k), -1.0, 1.0)) * 255.0 + 0.5).to_u64())
+    }
+    .Some(out)
+}
+
+priv fn hex_color(color: Vec<u64>) -> str {
+    let digits = "0123456789abcdef"
+    let out = "#"
+    for part in color { for d in [part / 16, part % 16] { out.push(digits[d..d + 1]) } }
+    out
+}
+
+priv fn hsl_color(color: Vec<u64>) -> str {
+    let (r, g, b) = (color[0].to_f64() / 255.0, color[1].to_f64() / 255.0, color[2].to_f64() / 255.0)
+    let most = std.num.max(r, std.num.max(g, b))
+    let least = std.num.min(r, std.num.min(g, b))
+    let span = most - least
+    let light = (most + least) / 2.0
+    let hue = if span == 0.0 { 0.0 } else if most == r { (g - b) / span } else if most == g { 2.0 + (b - r) / span } else { 4.0 + (r - g) / span }
+    if hue < 0.0 { hue += 6.0 }
+    let full = if span == 0.0 { 0.0 } else { span / (1.0 - (2.0 * light - 1.0).abs()) }
+    "hsl(${(hue * 60.0 + 0.5).to_u64() % 360}, ${(full * 100.0 + 0.5).to_u64()}%, ${(light * 100.0 + 0.5).to_u64()}%)"
+}

@@ -1,0 +1,782 @@
+/// Runs a recipe: an extension that is a few lines of text instead of a program. It says which site to ask, what a row
+/// shows, and what Return does. Bloodcast starts this for every extension that has a `recipe.txt` and no program.
+namespace recipe
+
+/// A line of a recipe as its word and its text.
+pub struct Step {
+    pub word: str
+    pub said: str
+}
+
+/// What is known of the extension from its `about.txt`.
+pub struct Owner {
+    pub name: str = ""
+    /// The first setting that is a secret or an account, for a site that refuses it.
+    pub secret: str = ""
+    pub signs_in: bool = false
+}
+
+struct Run {
+    pub r: kit.Rows = kit.Rows {}
+    /// The whole recipe, for the lists that it brings along.
+    pub text: str = ""
+    pub k: Known
+    pub owner: Owner = Owner {}
+    /// How many answers were used, and whether one is missing or went wrong.
+    pub used: u64 = 0
+    pub waits: bool = false
+    pub over: bool = false
+    pub rows: u64 = 0
+    /// The title of the row that is being written.
+    pub row: str = ""
+    pub section: str = ""
+    /// The page that is being written, line by line.
+    pub page: Vec<str> = []
+    pub paging: bool = false
+    pub said: bool = false
+    /// What belongs to an action that is not there goes with it.
+    pub dropped: bool = false
+    /// The same for what is done after it, with `then`: only the first one takes all of them along.
+    pub headless: bool = false
+    /// The row that it is at has no title. An element of a list then ends there, and else what belongs to that row is left out.
+    pub skips: bool = false
+    pub in_list: bool = false
+}
+
+pub fn steps_in(text: str) -> Vec<Step> {
+    let out: Vec<Step> = []
+    // For each `each` and `when` that is open, how many `else when` it holds: each one is a `when` of its own, with its own end.
+    let open: Vec<u64> = []
+    // Some editors on Windows begin a file with a mark.
+    for line in (std.text.strip_prefix(text, "\u{FEFF}") ?? text).lines() {
+        let l = line.trim().clone()
+        if l.len() == 0u64 || l.starts_with("#") { continue }
+        if l.starts_with("[data ") { break }
+        if l.starts_with("[") && l.ends_with("]") {
+            out.push(Step { word: "[", said: l[1u64..l.len() - 1u64].trim().clone() })
+            continue
+        }
+        let (word, said) = first_word(l)
+        if word == "each" || word == "when" { open.push(0u64) }
+        if word == "else" && said.starts_with("when ") && open.len() > 0u64 {
+            open[open.len() - 1u64] += 1u64
+            out.push(Step { word: word.clone(), said: "" })
+            out.push(Step { word: "when", said: said[5u64..].trim().clone() })
+            continue
+        }
+        if word == "end" && open.len() > 0u64 {
+            for n in 0u64..open[open.len() - 1u64] { out.push(Step { word: word.clone(), said: "" }) }
+            open.truncate(open.len() - 1u64)
+        }
+        out.push(Step { word, said })
+    }
+    out
+}
+
+/// The list `name` that stands in a recipe behind everything else, under `[data NAME]`: lines with tabs between their columns, or JSON.
+pub fn list_in(text: str, name: str) -> str {
+    let mark = "\n[data $name]\n"
+    if !text.contains(mark) { return "" }
+    let list = text[(std.text.find(text, mark) ?? 0u64) + mark.len()..].clone()
+    list[0u64..std.text.find(list, "\n[data ") ?? list.len()].clone()
+}
+
+pub fn owner_in(about: str) -> Owner {
+    let out = Owner {}
+    let last = ""
+    for s in steps_in(about) {
+        if s.word == "name" && out.name.len() == 0u64 { out.name = s.said.clone() }
+        if s.word == "setting" { last = s.said.split(" ")[0u64].clone() }
+        if s.word == "kind" && (s.said == "secret" || s.said == "account") && out.secret.len() == 0u64 {
+            out.secret = last.clone()
+            out.signs_in = s.said == "account"
+        }
+    }
+    out
+}
+
+/// Where the block for the question begins and ends, and how long the word is that chose it: `[search]`, `[search versions]` for
+/// a value that begins with that word, `[do search star]` for something to do. `*` stands for every command that has no such block itself.
+priv fn block_for(steps: Vec<Step>, a: kit.Ask) -> Option<(u64, u64, u64)> {
+    let best: Option<(u64, u64, u64)> = .None
+    let rank: u64 = 0
+    for i in 0u64..steps.len() {
+        if steps[i].word != "[" { continue }
+        let words = [w.clone() for w in steps[i].said.split(" ") if w.len() > 0u64]
+        let does = words.len() > 0u64 && words[0u64] == "do"
+        if does { let _ = words.remove(0u64) ?? "" }
+        if does != a.does || words.len() == 0u64 || (words[0u64] != a.command && words[0u64] != "*") { continue }
+        let word = if words.len() > 1u64 { words[1u64].clone() } else { "" }
+        if word.len() > 0u64 && a.value != word && !a.value.starts_with("$word ") { continue }
+        let good: u64 = (if word.len() > 0u64 { 3u64 } else { 1u64 }) + (if words[0u64] == "*" { 0u64 } else { 1u64 })
+        if good <= rank { continue }
+        rank = good
+        best = .Some((i + 1u64, end_of_block(steps, i + 1u64), word.len()))
+        if good == 4u64 { break }
+    }
+    best
+}
+
+priv fn end_of_block(steps: Vec<Step>, from: u64) -> u64 {
+    let end = from
+    while end < steps.len() && steps[end].word != "[" { end += 1u64 }
+    end
+}
+
+/// The lines from `from` to `to`, with those of `[part NAME]` where they say `use NAME`. A part can use others, but not without end.
+priv fn with_parts(steps: Vec<Step>, from: u64, to: u64, depth: u64, mut out: Vec<Step>) {
+    for i in from..to {
+        if steps[i].word != "use" { out.push(steps[i].clone()); continue }
+        let name = "part ${steps[i].said}"
+        let at = steps.find_index(|s| s.word == "[" && s.said == name) ?? steps.len()
+        if at < steps.len() && depth < 8u64 { with_parts(steps, at + 1u64, end_of_block(steps, at + 1u64), depth + 1u64, mut out) }
+    }
+}
+
+/// The answer of the recipe `text` to `a`.
+pub fn cook(text: str, about: str, a: kit.Ask) -> kit.Rows { cook_with(text, about, a, []).0 }
+
+/// The same with what it remembers, before and after.
+pub fn cook_with(text: str, about: str, a: kit.Ask, kept: Vec<Kept>) -> (kit.Rows, Vec<Kept>) {
+    let steps = steps_in(text)
+    let run = Run { k: Known { ask: a.clone(), kept: kept.clone(), recipe: text.clone() }, owner: owner_in(about), text: text.clone() }
+    let .Some((from, to, word)) = block_for(steps, a) else {
+        kit.nothing(mut run.r, "This does nothing yet")
+        return (run.r, [])
+    }
+    run.k.value = if word == 0u64 { a.value.clone() } else if a.value.len() > word { a.value[word + 1u64..].clone() } else { "" }
+    let lines: Vec<Step> = []
+    with_parts(steps, from, to, 0u64, mut lines)
+    follow(mut run, lines, 0u64, lines.len())
+    end_page(mut run)
+    if !run.waits && !run.over && !a.does && run.rows == 0u64 && !run.said { kit.nothing(mut run.r, "Nothing found") }
+    // It is done only when all answers are there.
+    (run.r, if run.waits { [] } else { run.k.kept })
+}
+
+/// Where the `each` or `when` at `at` ends, and its `else` before that, if it has one.
+priv fn end_of(steps: Vec<Step>, at: u64, to: u64) -> (u64, u64) {
+    let open: u64 = 0
+    let other = to
+    for i in at..to {
+        match steps[i].word {
+            "each" | "when" => open += 1u64
+            "else" => if open == 1u64 { other = i }
+            "end" => {
+                open -= 1u64
+                if open == 0u64 { return (i, if other < i { other } else { i }) }
+            }
+            _ => {}
+        }
+    }
+    (to, other)
+}
+
+/// The lines right behind a source, an action or an `each` that belong to it.
+priv fn belongs(steps: Vec<Step>, at: u64, to: u64, words: Vec<str>) -> u64 {
+    let end = at
+    while end < to && words.any(|w| w == steps[end].word) { end += 1u64 }
+    end
+}
+
+/// What does not belong to the row before it.
+priv const NEW_ROWS: [str; 16] = ["read", "row", "section", "nothing", "each", "when", "fetch", "also", "run", "script", "data", "kept", "let", "set", "keep", "forget"]
+
+fn follow(mut run: Run, steps: Vec<Step>, from: u64, to: u64) {
+    let at = from
+    while at < to && !run.over && !(run.skips && run.in_list) {
+        let s = steps[at].clone()
+        if run.skips && NEW_ROWS.find_index(|w| w == s.word) is .None {
+            at += 1u64
+            continue
+        }
+        run.skips = false
+        match s.word {
+            "fetch" | "also" | "run" | "script" | "image" | "talk" => {
+                // One that needs what is still to come has to wait for it. `also` does not.
+                if run.waits && s.word != "also" { return }
+                let end = if s.word == "talk" { belongs(steps, at + 1u64, to, ["tell", "hear", "bytes", "as", "failed"]) } else if s.word == "image" { belongs(steps, at + 1u64, to, ["fit", "format", "quality", "beside", "save", "as", "failed"]) } else { belongs(steps, at + 1u64, to, ["method", "header", "body", "send", "part", "attach", "with", "input", "save", "into", "most", "as", "failed", "answer-header"]) }
+                source(mut run, steps, at, end)
+                at = end
+                continue
+            }
+            "each" => {
+                let (end, _) = end_of(steps, at, to)
+                if !run.waits { each(mut run, steps, at, end) }
+                at = end
+            }
+            "when" => {
+                let (end, other) = end_of(steps, at, to)
+                if is_so(run.k, s.said) { follow(mut run, steps, at + 1u64, other) } else if other < end { follow(mut run, steps, other + 1u64, end) }
+                at = end
+            }
+            "data" => {
+                run.k.here = [Here { one: read(list_in(run.text, s.said)) }]
+            }
+            // One that is there already gets another text, also from inside a list: for sums and texts that grow.
+            "set" => {
+                let (name, rest) = first_word(s.said)
+                let text = kit.json(kit.in_json(fill(run.k, rest, .Text).text))
+                for n in 0u64..run.k.named.len() {
+                    let i = run.k.named.len() - 1u64 - n
+                    if run.k.named[i].0 == name {
+                        run.k.named[i].1 = text
+                        break
+                    }
+                }
+            }
+            "kept" => run.k.here = [Here { one: kit.json(kit.in_json(list_of(run.k.kept, s.said))) }]
+            "keep" | "forget" => if run.k.ask.does && !run.waits {
+                let (name, rest) = first_word(s.said)
+                let f = fill(run.k, rest, .Text)
+                if s.word == "keep" { if f.says() { keep(mut run.k.kept, name, f.text) } } else if rest.len() == 0u64 || f.says() { forget(mut run.k.kept, name, f.text) }
+            }
+            "as" => if run.k.here.len() > 0u64 { run.k.named.push((s.said.clone(), run.k.here[run.k.here.len() - 1u64].one.clone())) }
+            // A list that stands in a text, such as one on the clipboard.
+            "read" => {
+                let (name, rest) = first_word(s.said)
+                run.k.named.push((name, read(fill(run.k, rest, .Text).text)))
+            }
+            "let" => {
+                let cut = std.text.find(s.said, " ") ?? s.said.len()
+                run.k.named.push((s.said[0u64..cut].clone(), kit.json(kit.in_json(fill(run.k, s.said[cut..].trim(), .Text).text))))
+            }
+            _ => if !run.waits { say(mut run, s) }
+        }
+        at += 1u64
+    }
+}
+
+/// How what is filled into a body is written: as in JSON when the recipe itself begins some, `{"` or `[`. In one that begins with a
+/// name in braces, such as `body {value}`, it goes out as it is.
+priv fn body_kind(said: str) -> Into { if said.starts_with("[") || (said.starts_with("{") && !(said.len() > 1u64 && (is_name(said.byte(1u64)) || said.byte(1u64) == 61u8))) { .Json } else { .Text } }
+
+/// `text` as JSON, or as one text when it is none.
+priv fn read(text: str) -> kit.Json {
+    let t = text.trim()
+    // An answer can be one text with its quotation marks around it, such as an address to download from.
+    if t.len() > 1u64 && t.starts_with("\"") && (std.text.find(t[1u64..], "\"") ?? 0u64) == t.len() - 2u64 { return kit.json(t) }
+    if (t.starts_with("{") || t.starts_with("[")) && kit.is_json(t) { kit.json(t) } else { kit.json(kit.in_json(text)) }
+}
+
+/// Whether rows stand there that what went wrong must not take the place of.
+priv fn says_it(run: Run) -> bool { run.k.ask.does || kit.further(run.k.ask).len() > 0u64 }
+
+/// Use the answer to what is asked for at `at`, or ask for it.
+fn source(mut run: Run, steps: Vec<Step>, at: u64, end: u64) {
+    let i = run.used
+    run.used += 1u64
+    let name = ""
+    for n in at + 1u64..end { if steps[n].word == "as" { name = steps[n].said.clone() } }
+    if run.k.ask.came.get_cloned(i) is .Some(came) {
+        // Those of a site that was asked for them stay known while others are asked.
+        for n in at + 1u64..end { if steps[n].word == "answer-header" {
+            run.k.heads = if run.k.ask.beside.get_view(i) is .Some(b) { b.heads.clone() } else { [] }
+            break
+        } }
+        match came {
+            .Text(text) => {
+                let part = read(text)
+                if name.len() > 0u64 { run.k.named.push((name, part)) } else { run.k.here = [Here { one: part }] }
+            }
+            .Failed(code) => {
+                run.over = true
+                run.k.refusal = kit.refusal(run.k.ask, i)
+                // A site that was asked too fast is asked again soon.
+                if code == 429 && !run.k.ask.does { kit.again(mut run.r, 5u64) }
+                for n in at + 1u64..end {
+                    if steps[n].word != "failed" { continue }
+                    let (number, said) = first_word(steps[n].said)
+                    if number != "*" && number != "$code" { continue }
+                    if said == "go on" { run.over = false } else {
+                        let f = fill(run.k, said, .Text)
+                        // It asks for the words of the site, and there are none.
+                        if !f.says() { break }
+                        if says_it(run) { kit.say(mut run.r, f.text) } else { kit.nothing(mut run.r, f.text) }
+                    }
+                    return
+                }
+                if steps[at].word == "image" {
+                    if says_it(run) { kit.say(mut run.r, "This picture can't be used") } else { kit.nothing(mut run.r, "This picture can't be used") }
+                } else if steps[at].word == "script" { no_answer(mut run, run.owner.name.clone()) } else if tool_of(steps[at]) is .Some(tool) { no_answer(mut run, tool) } else { tell_why(mut run, code) }
+            }
+        }
+        return
+    }
+    run.waits = true
+    // `also run TOOL` starts a tool beside the others.
+    let tool = steps[at].word == "also" && steps[at].said.starts_with("run ")
+    let word = if tool { "run" } else if steps[at].word == "also" { "fetch" } else { steps[at].word.clone() }
+    let what = fill(run.k, if tool { steps[at].said[4u64..].clone() } else { steps[at].said.clone() }, if word == "fetch" { .Address } else if word == "script" { .Script } else { .Text }).text
+    match word {
+        "fetch" => kit.fetch(mut run.r, what)
+        "script" => kit.script(mut run.r, what)
+        "image" => kit.image(mut run.r, what)
+        "talk" => kit.talk(mut run.r, what)
+        _ => kit.run(mut run.r, what, [])
+    }
+    for n in at + 1u64..end {
+        let said = steps[n].said.clone()
+        match steps[n].word {
+            "method" => kit.method(mut run.r, said)
+            "header" => {
+                let cut = std.text.find(said, ":") ?? said.len()
+                if cut == said.len() { continue }
+                let value = fill(run.k, said[cut + 1u64..].trim(), .Text).text
+                kit.header(mut run.r, said[0u64..cut], value)
+            }
+            "body" => kit.body(mut run.r, fill(run.k, said, body_kind(said)).text)
+            "send" => kit.send(mut run.r, fill(run.k, said, .Text).text)
+            "part" | "attach" => {
+                // One that has nothing to say is left out.
+                let (name, what) = first_word(said)
+                let f = fill(run.k, what, .Text)
+                if f.says() { if steps[n].word == "part" { kit.part(mut run.r, name, f.text) } else { kit.attach(mut run.r, name, f.text) } }
+            }
+            "input" => kit.input(mut run.r, fill(run.k, said, .Text).text)
+            "with" => {
+                let f = fill(run.k, said, .Text)
+                if f.says() { kit.with(mut run.r, f.text) }
+            }
+            "answer-header" => kit.answer_header(mut run.r, said)
+            "save" => kit.save(mut run.r, fill(run.k, said, .Text).text)
+            "into" => kit.into(mut run.r, fill(run.k, said, .Text).text)
+            "most" => kit.write(mut run.r, "most", said)
+            "tell" => kit.tell(mut run.r, fill(run.k, said, body_kind(said)).text)
+            "hear" | "bytes" => kit.write(mut run.r, steps[n].word, said)
+            "fit" | "format" | "quality" | "beside" => {
+                let f = fill(run.k, said, .Text)
+                if f.says() { kit.write(mut run.r, steps[n].word, f.text) }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn first_word(text: str) -> (str, str) {
+    let cut = std.text.find(text, " ") ?? text.len()
+    (text[0u64..cut].clone(), text[cut..].trim().clone())
+}
+
+/// The tool that a step runs: `run NAME`, or `also run NAME`.
+fn tool_of(step: Step) -> Option<str> {
+    if step.word == "run" { return .Some(step.said.clone()) }
+    if step.said.starts_with("run ") { .Some(first_word(step.said[4u64..]).0) } else { .None }
+}
+
+/// An app or a tool said nothing.
+fn no_answer(mut run: Run, who: str) {
+    let why = "$who did not answer. Is it installed?"
+    if run.k.ask.does { kit.say(mut run.r, why) } else { kit.nothing(mut run.r, why) }
+}
+
+/// Say why there is no answer. A site that refuses a key, or wants one, leads to the setting for it.
+fn tell_why(mut run: Run, code: i64) {
+    if (code == 401 || code == 403) && run.owner.secret.len() > 0u64 {
+        let has = kit.setting(run.k.ask, run.owner.secret).len() > 0u64
+        if run.owner.signs_in {
+            kit.nothing(mut run.r, "${run.owner.name} wants you to sign in again")
+            if !run.k.ask.does {
+                kit.row(mut run.r, "Sign In Again")
+                kit.settings(mut run.r, run.owner.secret)
+            }
+            return
+        }
+        // Without a key a site says the same when it was asked too often.
+        kit.nothing(mut run.r, "${run.owner.name} ${if has { "does not accept this key" } else { "wants a key for more" }}")
+        if !run.k.ask.does {
+            kit.row(mut run.r, if has { "Change the Key" } else { "Add Your Key" })
+            kit.note(mut run.r, "${run.owner.name} ${if has { "does not accept this one" } else { "needs one" }}")
+            kit.settings(mut run.r, run.owner.secret)
+        }
+        return
+    }
+    let why = kit.trouble_with(code, run.owner.name, run.k.refusal)
+    if says_it(run) { kit.say(mut run.r, why) } else { kit.nothing(mut run.r, why) }
+}
+
+/// Whether `said` is so: `name`, `!name`, `name = text`, `name != text`, `name > 5`, `name < 5`, `name has text`, `name in LIST`, or `=` with
+/// something to reckon that comes to 1.
+pub fn is_so(k: Known, said: str) -> bool {
+    // `when =price > 5 && left > 0`
+    if said.starts_with("=") { return value_of(k, said).0 == "1" }
+    // `when filter = attach && !attached`, `when !a || b = c`: `||` parts first.
+    let either = parted(said, " || ")
+    if either.len() > 1u64 { return either.any(|p| is_so(k, p)) }
+    let both = parted(said, " && ")
+    if both.len() > 1u64 { return both.all(|p| is_so(k, p)) }
+    // `when !(name has x)`
+    if said.starts_with("!(") && said.ends_with(")") { return !is_so(k, said[2u64..said.len() - 1u64]) }
+    // `when !name has x`
+    if said.starts_with("!") && said.split(" ").len() > 1u64 { return !is_so(k, said[1u64..]) }
+    let words = said.split(" ")
+    if words.len() >= 2u64 {
+        let sign = words[1u64].clone()
+        let switch = words[0u64].starts_with("set.")
+        let left = value_of(k, words[0u64]).0
+        let behind = words[0u64].len() + sign.len() + 2u64
+        let right = if behind < said.len() { fill(k, said[behind..].trim(), .Text).text } else { "" }
+        match sign {
+            "=" => return left == right || switch && switched(left) == switched(right)
+            "!=" => return left != right && !(switch && switched(left) == switched(right))
+            ">" => return (std.num.parse_f64(left) ?? 0.0) > (std.num.parse_f64(right) ?? 0.0)
+            "<" => return (std.num.parse_f64(left) ?? 0.0) < (std.num.parse_f64(right) ?? 0.0)
+            ">=" => return (std.num.parse_f64(left) ?? 0.0) >= (std.num.parse_f64(right) ?? 0.0)
+            "<=" => return (std.num.parse_f64(left) ?? 0.0) <= (std.num.parse_f64(right) ?? 0.0)
+            "in" => return is_kept(k.kept, right, left)
+            "has" => return left.lower().contains(right.lower())
+            _ => {}
+        }
+    }
+    let not = said.starts_with("!")
+    let name = if not { said[1u64..].clone() } else { said.clone() }
+    let (value, _) = value_of(k, name)
+    (holds(value) && !(name.starts_with("set.") && switched(value) == "off")) != not
+}
+
+/// A condition cut at `sign`, where it stands in no braces.
+priv fn parted(said: str, sign: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let open: u64 = 0
+    let held: str = ""
+    for piece in said.split(sign) {
+        held = if open > 0u64 { "$held$sign$piece" } else { piece.clone() }
+        open = 0u64
+        for i in 0u64..held.len() {
+            if held.byte(i) == 123u8 { open += 1u64 }
+            if held.byte(i) == 125u8 && open > 0u64 { open -= 1u64 }
+        }
+        if open == 0u64 { out.push(held.clone()) }
+    }
+    out
+}
+
+/// A switch is kept as `yes` or `no`, and a recipe may say `on` or `off`.
+priv fn switched(said: str) -> str { match said { "yes" => "on", "no" => "off", _ => said.clone() } }
+
+/// Go through a list: `each PATH`, `each lines`, `each pairs PATH`, `each tags NAME`, `each feed`. Right behind it can stand
+/// `match TEXT` (every typed word has to be in it), `once TEXT` (only the first of those that say the same), `sort PATH` with `down`, and `take 30`. The path can come from braces.
+fn each(mut run: Run, steps: Vec<Step>, at: u64, end: u64) {
+    let body = belongs(steps, at + 1u64, end, ["match", "once", "sort", "reverse", "take", "shuffle"])
+    // Of a long list, only the lines that can match are read: one of columns alone lacks no word that its line lacks.
+    let words: Vec<str> = []
+    for n in at + 1u64..body {
+        if steps[n].word == "match" && only_columns(steps[n].said) { words = [w.clone() for w in run.k.ask.typed.lower().split(" ") if w.len() > 0u64] }
+    }
+    let all = elements_of(run.k, steps[at].said, words)
+    let most = all.len()
+    for n in at + 1u64..body {
+        let said = steps[n].said.clone()
+        match steps[n].word {
+            "take" => most = std.num.parse_u64(if said.contains("{") { fill(run.k, said, .Text).text } else { said }) ?? most
+            "shuffle" => all = shuffled(run.k, all)
+            "reverse" => all.reverse()
+            "once" => all = only_once(run.k, all, said)
+            "match" => all = [one.clone() for one in all if matches(run.k, one, said)]
+            "sort" => {
+                let how = if said.contains("{") { fill(run.k, said, .Text).text } else { said }
+                let down = how.ends_with(" down")
+                all = sorted(run.k, all, if down { how[0u64..how.len() - 5u64].clone() } else { how }, down)
+            }
+            _ => {}
+        }
+    }
+    let depth = run.k.here.len()
+    if depth > 0u64 && all.len() > 0u64 && run.k.here[depth - 1u64].names.len() == 0u64 {
+        let names = [p.0.clone() for p in run.k.here[depth - 1u64].one.pairs("")]
+        if names.len() > 0u64 { run.k.here[depth - 1u64].names = "\t${std.text.join(names, "\t")}\t" }
+    }
+    let before = run.k.named.len()
+    let nr = run.k.nr
+    let within = run.in_list
+    run.in_list = true
+    for i in 0u64..all.len() {
+        if i >= most || run.over { break }
+        run.k.here.push(Here { one: all[i].clone() })
+        run.k.nr = i + 1u64
+        follow(mut run, steps, body, end)
+        run.skips = false
+        run.k.here.truncate(depth)
+        run.k.named.truncate(before)
+    }
+    run.k.nr = nr
+    run.in_list = within
+}
+
+priv fn with_one(k: Known, one: kit.Json) -> Known {
+    let here = k.here.clone()
+    here.push(Here { one: one.clone() })
+    Known { ask: k.ask.clone(), value: k.value.clone(), here, named: k.named.clone(), nr: k.nr, recipe: k.recipe.clone(), refusal: k.refusal.clone(), heads: k.heads.clone() }
+}
+
+priv fn matches(k: Known, one: kit.Json, said: str) -> bool {
+    let text = fill(with_one(k, one), said, .Text).text.lower()
+    k.ask.typed.lower().split(" ").all(|w| w.len() == 0u64 || text.contains(w))
+}
+
+priv fn only_once(k: Known, all: Vec<kit.Json>, said: str) -> Vec<kit.Json> {
+    let seen = Map.new<str, bool>()
+    let out: Vec<kit.Json> = []
+    for one in all {
+        let text = fill(with_one(k, one), said, .Text).text.lower()
+        if seen.contains(text) { continue }
+        seen.insert(text, true)
+        out.push(one.clone())
+    }
+    out
+}
+
+priv fn sorted(k: Known, all: Vec<kit.Json>, path: str, down: bool) -> Vec<kit.Json> {
+    let keys: Vec<(str, f64, u64)> = []
+    // What says nothing there comes last, whichever way the rest is turned.
+    let silent: Vec<bool> = []
+    for i in 0u64..all.len() {
+        let said = value_of(with_one(k, all[i]), path).0
+        silent.push(said.len() == 0u64)
+        keys.push((said.lower(), std.num.parse_f64(said) ?? 0.0, i))
+    }
+    // As numbers when all of them are, or versions, or times.
+    let count = keys.all(|x| x.0.len() == 0u64 || x.1 != 0.0 || x.0.starts_with("0"))
+    if !count || keys.any(|x| x.0.split(".").len() > 1u64) {
+        if keys.all(|x| x.0.len() == 0u64 || is_version(x.0)) && keys.any(|x| x.0.split(".").len() > 2u64) {
+            keys = [(version_key(x.0), 0.0, x.2) for x in keys]
+            count = false
+        } else if !count && keys.all(|x| x.0.len() == 0u64 || moment(x.0) is .Some(_)) {
+            keys = [("", (moment(x.0) ?? 0).to_f64(), x.2) for x in keys]
+            count = true
+        }
+    }
+    keys.sort_by { a, b =>
+        let less = if count { a.1 < b.1 } else { a.0 < b.0 }
+        let more = if count { a.1 > b.1 } else { a.0 > b.0 }
+        if less == more { std.Ordering.Equal } else if less != down { std.Ordering.Less } else { std.Ordering.Greater }
+    }
+    let out = [all[x.2].clone() for x in keys if !silent[x.2]]
+    for x in keys { if silent[x.2] { out.push(all[x.2].clone()) } }
+    out
+}
+
+/// `1.10.2` and `v2.0.0-beta.1` are versions.
+priv fn is_version(said: str) -> bool {
+    let v = if said.starts_with("v") { said[1u64..].clone() } else { said.clone() }
+    all_digits(v.split(".")[0u64])
+}
+
+priv fn all_digits(said: str) -> bool {
+    for i in 0u64..said.len() { if said.byte(i) < 48u8 || said.byte(i) > 57u8 { return false } }
+    said.len() > 0u64
+}
+
+priv fn padded_digits(said: str) -> str {
+    let more: u64 = if all_digits(said) && said.len() < 12u64 { 12u64 - said.len() } else { 0u64 }
+    "${"0".repeat(more)}$said."
+}
+
+/// A version as a text that sorts as it should: 1.9 before 1.10, and a beta before what it became.
+pub fn version_key(said: str) -> str {
+    let v = if said.starts_with("v") { said[1u64..].clone() } else { said.clone() }
+    let dash = std.text.find(v, "-") ?? v.len()
+    let first = padded_version(v[0u64..dash].clone())
+    if dash == v.len() { "$first~" } else { "$first${padded_version(v[dash + 1u64..].clone())}" }
+}
+
+priv fn padded_version(said: str) -> str {
+    let key = ""
+    for piece in said.split(".") { key = "$key${padded_digits(piece)}" }
+    key
+}
+
+/// What `each` goes through.
+priv fn elements_of(k: Known, said: str, words: Vec<str>) -> Vec<kit.Json> {
+    let (kind, rest) = first_word(said)
+    match kind {
+        "letters" | "words" | "numbers" => listed(kind, fill(k, rest, .Text).text)
+        "lines" => [line_of(l) for l in part_or_all(k, rest).text().lines() if l.trim().len() > 0u64 && may_match(l, words)]
+        "pairs" => [kit.json("{\"key\":${kit.in_json(p.0)},\"is\":${p.1.written()}}") for p in part_or_all(k, rest).pairs("")]
+        "tags" => [kit.json("{\"said\":${kit.in_json(p.0)},\"in\":${kit.in_json(p.1)}}") for p in kit.tags(part_or_all(k, "").text(), rest)]
+        "feed" => fed(k, rest)
+        // One part, so that what is inside of it is found without going through the rest.
+        "part" => { let one = part_or_all(k, rest); if one.there() { [one] } else { [] } }
+        _ => part_or_all(k, said).list("")
+    }
+}
+
+/// `each letters TEXT`, `each words TEXT` and `each numbers 1 to 12`.
+priv fn listed(kind: str, said: str) -> Vec<kit.Json> {
+    if kind == "letters" { return [kit.json(kit.in_json(l)) for l in letters_in(said)] }
+    if kind == "words" { return [kit.json(kit.in_json(w)) for w in words_in(said)] }
+    let two = said.split(" to ")
+    let from = std.num.parse_i64(two[0u64].trim()) ?? 0
+    let to = std.num.parse_i64(if two.len() > 1u64 { two[1u64].trim() } else { "" }) ?? from - 1
+    [kit.json("\"${from + i}\"") for i in 0..std.num.min(to - from + 1, 1000)]
+}
+
+/// `each feed` reads an RSS or Atom feed, unless the answer has a list of that name.
+priv fn fed(k: Known, rest: str) -> Vec<kit.Json> {
+    let list = if rest.len() == 0u64 { part_at(k, "feed").list("") } else { [] }
+    if list.len() > 0u64 { list } else { feed(part_or_all(k, rest).text()) }
+}
+
+/// Whether `said` names columns by their number and nothing else, such as `{1} {2}`.
+priv fn only_columns(said: str) -> bool {
+    said.split(" ").all(|w| w.starts_with("{") && w.ends_with("}") && (std.num.parse_u64(w.replace("{", "").replace("}", "")) ?? 0u64) > 0u64)
+}
+
+priv fn may_match(line: str, words: Vec<str>) -> bool {
+    if words.len() == 0u64 || line.starts_with("{") { return true }
+    let low = line.lower()
+    words.all(|w| low.contains(w))
+}
+
+/// A line that is an object of JSON has parts with names. Any other is text.
+priv fn line_of(l: str) -> kit.Json { if l.starts_with("{") { read(l) } else { kit.json(kit.in_json(l)) } }
+
+priv fn part_or_all(k: Known, path: str) -> kit.Json { part_at(k, if path.len() > 0u64 { path } else { "." }) }
+
+/// The entries of an RSS or Atom feed, each with `title`, `link`, `date`, `by`, `about` and `picture`.
+priv fn feed(text: str) -> Vec<kit.Json> {
+    let out: Vec<kit.Json> = []
+    let atom = !text.contains("<item")
+    for one in kit.parts(text, if atom { "entry" } else { "item" }) {
+        let link = kit.inside(one, "link")
+        if link.len() == 0u64 { for l in kit.tags(one, "link") { if link.len() == 0u64 || kit.attribute(l.0, "rel") == "alternate" { link = kit.attribute(l.0, "href") } } }
+        let date = first_of(one, ["pubDate", "published", "updated", "dc:date"])
+        let about = first_of(one, ["description", "summary", "content", "content:encoded"])
+        let picture = ""
+        for tag in ["media:thumbnail", "media:content", "enclosure"] { for m in kit.tags(one, tag) { if picture.len() == 0u64 { picture = kit.attribute(m.0, "url") } } }
+        out.push(kit.json("{\"title\":${kit.in_json(kit.inside(one, "title"))},\"link\":${kit.in_json(link)},\"date\":${kit.in_json(date)},\"by\":${kit.in_json(first_of(one, ["dc:creator", "author", "name"]))},\"about\":${kit.in_json(about)},\"picture\":${kit.in_json(picture)}}"))
+    }
+    out
+}
+
+priv fn first_of(one: str, tags: Vec<str>) -> str {
+    for t in tags {
+        let said = kit.inside(one, t)
+        if said.len() > 0u64 { return said }
+    }
+    ""
+}
+
+/// A line of the answer. One with nothing to fill in what it asks for is left out, with all that belongs to it.
+fn say(mut run: Run, s: Step) {
+    if s.word == "page" {
+        if run.paging && s.said.len() == 0u64 { run.page.push(""); return }
+        let f = fill(run.k, s.said, .Text)
+        // A label behind it belongs to the page, whatever was left out before it.
+        if !run.paging { run.dropped = true }
+        run.paging = true
+        if f.says() {
+            run.page.push(f.text)
+            run.dropped = false
+        }
+        return
+    }
+    end_page(mut run)
+    match s.word {
+        "label" | "question" | "kind" | "choice" | "start" | "about" | "link" | "site" | "with" => if run.dropped { return }
+        // One that has nothing to say leaves those beside it alone, but not the thing that all of them follow.
+        "then" => { if run.headless { return }; run.dropped = false }
+        _ => { run.dropped = false; run.headless = false }
+    }
+    let address = s.word == "open" || s.word == "picture" || (s.word == "then" && s.said.starts_with("open "))
+    let f = if s.word == "note" || s.word == "beside" { noted(run.k, s.said) } else { fill(run.k, s.said, if address { .Address } else { .Text }) }
+    // No app was chosen: it opens as usual.
+    if s.word == "with" && f.text.trim().len() == 0u64 { return }
+    if s.word == "clear-clipboard" { return kit.write(mut run.r, s.word, "") }
+    // A line about a button or a question that has nothing to say leaves out only itself, not the questions behind it.
+    if !f.says() && s.word is "label" | "start" | "about" | "choice" | "link" | "kind" | "site" { return }
+    if !f.says() || (!f.whole() && (address || s.word == "row" || s.word == "more" || s.word.starts_with("copy"))) {
+        run.dropped = true
+        if s.word != "then" { run.headless = true }
+        // Without its title there is no row.
+        if s.word == "row" { run.skips = true }
+        return
+    }
+    match s.word {
+        "section" => {
+            if f.text == run.section { return }
+            run.section = f.text.clone()
+        }
+        "row" => {
+            run.rows += 1u64
+            run.row = f.text.clone()
+        }
+        "more" => if f.text.trim().len() == 0u64 { return }
+        // Nothing is said twice, and what is code in a description has no marks in a row.
+        "beside" => {
+            if f.text == run.row { return }
+            if f.text.split("`").len() % 2u64 == 1u64 { f.text = f.text.replace("`", "") }
+        }
+        "nothing" | "say" => run.said = true
+        _ => {}
+    }
+    kit.write(mut run.r, s.word, f.text)
+}
+
+/// What stands between the dots of `said`, where a dot in braces is none: `{open|map:true=Open · now}` is one piece.
+priv fn pieces_of(said: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in said.split(" · ") {
+        let before = if out.len() > 0u64 { out[out.len() - 1u64].clone() } else { "" }
+        if before.split("{").len() > before.split("}").len() { out[out.len() - 1u64] = "$before · $part" } else { out.push(part.clone()) }
+    }
+    out
+}
+
+/// A note has pieces with a dot between them. Each stands there only when it says something.
+priv fn noted(k: Known, said: str) -> Filled {
+    let out = Filled {}
+    let pieces: Vec<str> = []
+    for piece in pieces_of(said) {
+        let f = fill(k, piece, .Text)
+        out.asked += f.asked
+        out.had += f.had
+        if f.says() && f.text.trim().len() > 0u64 { pieces.push(f.text) }
+    }
+    out.text = std.text.join(pieces, " · ")
+    out
+}
+
+fn end_page(mut run: Run) {
+    if !run.paging { return }
+    let text = std.text.join(run.page, "\n").trim()
+    if text.len() > 0u64 {
+        kit.page(mut run.r, text)
+        run.said = true
+    }
+    run.page = []
+    run.paging = false
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Random } {
+    let text: str = std.sys.Fs.read_text("../recipe.txt") ?? ""
+    let about: str = std.sys.Fs.read_text("../about.txt") ?? ""
+    let a = kit.asked()
+    if by_chance(text) && kit.fact(a, "luck").len() == 0u64 { a.facts.push(("luck", std.enc.hex_str((try std.sys.Random.bytes(32u64)).ok() ?? Vec.filled<u8>(0u64, 0u8)))) }
+    // It is started in the folder for its own files.
+    let kept: Vec<Kept> = []
+    for name in kept_names(steps_in(text)) { kept.push(Kept { name: name.clone(), text: std.sys.Fs.read_text("$name.txt") ?? "" }) }
+    let (rows, after) = cook_with(text, about, a, kept)
+    for k in after {
+        if k.changed && !write(k) { kit.say(mut rows, "That could not be saved") }
+    }
+    kit.answer(rows)
+}
+
+/// Written beside it first, so that a list is never half there.
+priv fn write(k: Kept) -> bool needs { std.sys.Fs } {
+    // One that can't be read counted as empty. What is in it stays.
+    let was: Option<str> = try std.sys.Fs.read_text("${k.name}.txt")
+    if was is .None && (std.sys.Fs.exists("${k.name}.txt") ?? true) { return false }
+    let half = ".${k.name}.half"
+    let opened = try std.sys.Fs.open_mode_os(std.path.OsPath.from_str(half), .Truncate, 384u32)
+    let whole = match move opened {
+        .Err(_) => false
+        .Ok(fd) => {
+            let wrote = try std.sys.Fs.write_all(fd, k.text)
+            let closed = try std.sys.Fs.close(move fd)
+            wrote is .Ok && closed is .Ok
+        }
+    }
+    whole && (try std.sys.Fs.rename(half, "${k.name}.txt")) is .Ok
+}

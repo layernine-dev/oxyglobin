@@ -29,6 +29,10 @@ Blood is new and changes often. Do not write it from memory: read the `blood` sk
 
 Never edit `kit/` or the skills: the app overwrites them when it starts.
 
+If the user only wants what one public https address says as rows, a recipe is enough, and needs no compiler: two text files in
+`~/.config/oxyglobin/recipes/<name>/`, for the plugin "Recipes" of "Get Plugins". See
+https://github.com/ChloeVPin/Bloodcast/blob/main/docs/recipes.md. It cannot send anything, and knows no keys.
+
 ## The files
 
 The folder, the package and the namespace have the same name: small letters, digits and `_`, starting with a letter. Keep every
@@ -342,6 +346,11 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 | [`sketch.blood`](examples/sketch.blood) | A canvas that stands still, the mouse, and keeping a value between calls |
 | [`load.blood`](examples/load.blood) | A drawn item in the menu bar, and a chart below it with the mouse and scrolling |
 | [`scratch.blood`](examples/scratch.blood) | A view of AppKit in a popup of the menu bar: a text that can be edited |
+| [`awake.blood`](examples/awake.blood) | A popup of the menu bar with buttons, a program that runs until it is stopped, and reading `2h` and `until 18:00`. `popup.blood` draws |
+| [`timers.blood`](examples/timers.blood) | Things that are due later, kept in a file, with a sound. `phrases.blood` understands what people type |
+| [`processes.blood`](examples/processes.blood) | Output of shell commands as rows, and a job that checks before it ends something |
+| [`sound.blood`](examples/sound.blood) | A C API of macOS, behind a service that tests replace. `devices.blood` talks to CoreAudio |
+| [`recipes.blood`](examples/recipes.blood) | Lists inside lists, a program in Blood that may take long, and installing files from the web |
 | [`look.blood`](examples/look.blood) | The theme |
 | [`manage.blood`](examples/manage.blood) | Writing files, a progress bar with an icon that spins, and controlling the app. `store.blood` installs other plugins |
 
@@ -585,6 +594,13 @@ settings: [
 words can be typed in any order. `.None` is no match, and otherwise it is the item's `score`.
 
 **Files, times and sizes.** `cast.data_folder("<name>")` is where a plugin keeps its files. `cast.seconds()` is the time now,
+`kit/times.blood` reads and shows times: `cast.read_span("1h 30m tea")` has the seconds and the rest, `cast.read_clock("3pm tea")` the minutes after
+midnight, both in English and German and for small letters. `cast.next_clock(minutes, cast.seconds())` is when that comes next,
+`cast.show_clock(seconds)` gives "18:05", `cast.show_span(seconds)` "1 h 30 min" and `cast.show_countdown(seconds)` "4:59".
+
+`cast.changes_of(text)` (`kit/changes.blood`) has all other ways to write a text, each with a title: JSON, capitals, `snake_case`, sorted lines,
+Base64, and for a color Hex, RGB and HSL. `cast.read_color("#e5484d")` has red, green and blue.
+
 `cast.ago(seconds)` gives "2 min ago", and `cast.file_size(bytes)` "269 KB".
 
 **Numbers that the user types.** `cast.read_number("5,5")` is 5.5. It reads English and German: `1,200.50`, `1.200,50`, and `1,200` as 1200. It is

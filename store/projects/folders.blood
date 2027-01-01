@@ -1,0 +1,109 @@
+namespace projects
+
+@derive(Eq, bind.Pack)
+pub struct Project {
+    path: str
+    /// In seconds since 1970, when it was worked on last.
+    at: i64
+    /// The name of the app that had it open. Empty for one that is only known from Git.
+    app: str = ""
+}
+
+/// One that is in Git counts from when its index last changed. Not the folders of worktrees, and not in Documents or on the Desktop, which
+/// macOS would ask about.
+pub fn finding_job() -> cast.Job {
+    let command = r#"cd "$HOME" || exit
+for folder in dev Developer code Projects src repos git work workspace GitHub Sites; do
+    [ -d "$folder" ] && /usr/bin/find "$HOME/$folder" -maxdepth 4 \( -name node_modules -o -name target -o -name .build \) -prune \
+        -o -name .git -type d -prune -print
+done 2>/dev/null | /usr/bin/sed 's|$|/index|' | /usr/bin/tr '\n' '\0' | /usr/bin/xargs -0 /usr/bin/stat -f 'GIT %m %N' 2>/dev/null
+cd "Library/Application Support" || exit
+for app in Code "Code - Insiders" VSCodium Cursor Windsurf Antigravity; do
+    [ -d "$app/User/workspaceStorage" ] || continue
+    /usr/bin/stat -f 'TIME %m %N' "$app/User/workspaceStorage"/*/state.vscdb
+    /usr/bin/grep -Ho '"folder": *"file://[^"]*"' "$app/User/workspaceStorage"/*/workspace.json
+done 2>/dev/null
+/usr/bin/grep -HoE 'entry key="[^"]*"|name="projectOpenTimestamp" value="[0-9]*"' JetBrains/*/options/recentProjects.xml Google/AndroidStudio*/options/recentProjects.xml 2>/dev/null
+exit 0"#
+    cast.Job { id: "find", path: "/bin/sh", arguments: ["-c", command] }
+}
+
+/// Reads what `finding_job` wrote. The latest is first, and each folder is there once.
+pub fn found_in(output: str, home: str) -> Vec<Project> {
+    let all: Vec<Project> = []
+    let times: Map<str, i64> = Map.new()
+    let open_path = ""
+    for line in output.lines() {
+        if line.starts_with("GIT ") || line.starts_with("TIME ") {
+            let is_git = line.starts_with("GIT ")
+            let rest = line[if is_git { 4 } else { 5 }..].clone()
+            let space = rest.find(" ") ?? continue
+            let at = std.num.parse_i64(rest[..space]) ?? continue
+            let path = rest[space + 1..].clone()
+            if is_git && path.ends_with("/.git/index") { all.push(Project { path: path[..path.len() - 11].clone(), at }) }
+            if !is_git { times.insert(folder_of(path), at) }
+            continue
+        }
+        let colon = line.find(":") ?? continue
+        let (file, what) = (line[..colon].clone(), line[colon + 1..].clone())
+        if what.starts_with("\"folder\"") {
+            let start = what.find("file://") ?? continue
+            let path = plain(what[start + 7..what.len() - 1].clone())
+            all.push(Project { path, at: times.lookup(folder_of(file)) ?? 0, app: app_named(file) })
+        } else if what.starts_with("entry key=\"") {
+            open_path = what[11..what.len() - 1].clone().replace("$$USER_HOME$$", home).replace("&amp;", "&").replace("&apos;", "'")
+        } else if what.starts_with("name=\"projectOpen") && open_path.starts_with("/") {
+            let start = what.find("value=\"") ?? continue
+            let at = std.num.parse_i64(what[start + 7..what.len() - 1]) ?? continue
+            all.push(Project { path: open_path.clone(), at: at / 1000, app: app_named(file) })
+        }
+    }
+    // An app that had it open says how to open it, so that one wins, with the latest time of all.
+    let once: Vec<Project> = []
+    for p in all {
+        let is_new = true
+        for i in 0..once.len() {
+            if once[i].path.lower() != p.path.lower() { continue }
+            is_new = false
+            if !p.app.is_empty() && (once[i].app.is_empty() || p.at > once[i].at) { once[i].app = p.app.clone() }
+            once[i].at = std.num.max(once[i].at, p.at)
+        }
+        if is_new { once.push(p.clone()) }
+    }
+    once.sort_by { a, b => b.at.cmp(a.at) }
+    once
+}
+
+/// What the app is called in Applications, from the folder with its settings.
+priv fn app_named(file: str) -> str {
+    let all: Vec<(str, str)> = [
+        ("Code/", "Visual Studio Code")
+        ("Code - Insiders/", "Visual Studio Code - Insiders")
+        ("VSCodium/", "VSCodium")
+        ("Cursor/", "Cursor")
+        ("Windsurf/", "Windsurf")
+        ("Antigravity/", "Antigravity")
+        ("JetBrains/IntelliJIdea", "IntelliJ IDEA")
+        ("JetBrains/IdeaIC", "IntelliJ IDEA CE")
+        ("JetBrains/PyCharmCE", "PyCharm CE")
+        ("JetBrains/PyCharm", "PyCharm")
+        ("JetBrains/WebStorm", "WebStorm")
+        ("JetBrains/PhpStorm", "PhpStorm")
+        ("JetBrains/GoLand", "GoLand")
+        ("JetBrains/CLion", "CLion")
+        ("JetBrains/RustRover", "RustRover")
+        ("JetBrains/RubyMine", "RubyMine")
+        ("JetBrains/Rider", "Rider")
+        ("JetBrains/DataGrip", "DataGrip")
+        ("Google/AndroidStudio", "Android Studio")
+    ]
+    for (start, name) in all { if file.starts_with(start) { return name.clone() } }
+    ""
+}
+
+/// Of the address of a file, where a space is `%20`.
+priv fn plain(path: str) -> str { cast.without_percent(path) ?? path.clone() }
+
+priv fn folder_of(path: str) -> str { path[..path.rfind("/") ?? return ""].clone() }
+
+pub fn name_of(path: str) -> str { path[(path.rfind("/") ?? return path.clone()) + 1..].clone() }

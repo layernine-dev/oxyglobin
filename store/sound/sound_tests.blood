@@ -1,0 +1,45 @@
+namespace sound
+
+layer Two: Devices {
+    fn all() -> Vec<Device> {
+        [
+            Device { id: "a", name: "MacBook Speakers", is_input: false, is_on: true, way: "bltn" }
+            Device { id: "b", name: "AirPods", is_input: false, is_on: false, way: "blue" }
+            Device { id: "b", name: "AirPods", is_input: true, is_on: true, way: "blue" }
+        ]
+    }
+    fn choose(id: str, is_input: bool) -> bool { id == "b" && !is_input }
+}
+
+priv fn found(query: str) -> Vec<cast.Item> needs { cast.Plugin } {
+    let out = cast.Reply {}
+    let me = cast.Memory {}
+    cast.Plugin.search(mut me, query, mut out)
+    out.items.clone()
+}
+
+priv fn said(id: str) -> str needs { cast.Plugin } {
+    let out = cast.Reply {}
+    let me = cast.Memory {}
+    cast.Plugin.run(mut me, id, mut out)
+    out.toast.clone()
+}
+
+test "what is connected is listed, found and chosen" {
+    provide { Two, Sound } {
+        assert found("").is_empty() && found("user").is_empty() && found("sound ").len() == 3
+        assert found("sound ")[0].accessory.is_some() && found("sound ")[1].accessory.is_none()
+        assert found("use airp")[0].id == "output b" && found("use airp")[0].subtitle == "Speaker, Bluetooth"
+        assert said("output b") == "Sound plays on AirPods"
+        assert said("input b").starts_with("Could not") && said("output gone") == "It is not connected"
+    }
+}
+
+test "four letters are a number" { assert code("dOut") == 0x644F7574 && letters(code("dOut")) == "dOut" }
+
+@tag("mac")
+test "the devices of this Mac have a name and an id" {
+    provide { cast.Mac, Audio, LiveDevices } {
+        for d in Devices.all() { assert !d.id.is_empty() && !d.name.is_empty() && d.way.len() == 4 }
+    }
+}

@@ -1,0 +1,42 @@
+namespace cast
+
+priv fn turned(text: str, title: str) -> str {
+    for c in changes_of(text) { if c.title == title { return c.text.clone() } }
+    "nothing"
+}
+
+test "names and sentences are written in another way" {
+    assert turned("read the HTTP header", "camelCase") == "readTheHttpHeader"
+    assert turned("readHTTPHeader", "snake_case") == "read_http_header"
+    assert turned("max_size", "kebab-case") == "max-size"
+    assert turned("the iPhone of über-cool NASA", "Title Case") == "The iPhone Of Über-Cool NASA"
+    assert turned("STOP. GO ON", "Sentence case") == "Stop. Go on"
+    assert turned("word", "snake_case") == "nothing" && turned("WORD", "UPPERCASE") == "nothing"
+}
+
+test "lines are sorted, joined and said once" {
+    assert turned("b\nA\n\nb\n", "Without Repeated Lines") == "b\nA\n\n"
+    assert turned("b\nA\nc", "Sorted Lines") == "A\nb\nc"
+    assert turned(" a \n\n b", "On One Line") == "a b"
+}
+
+test "JSON keeps its numbers and texts" {
+    let json = "{\"a\": [1.50, {}], \"b\": \"x, \\\" {y}\"}"
+    assert turned(json, "Compact JSON") == "{\"a\":[1.50,{}],\"b\":\"x, \\\" {y}\"}"
+    assert turned(json, "Readable JSON") == "{\n  \"a\": [\n    1.50,\n    {}\n  ],\n  \"b\": \"x, \\\" {y}\"\n}"
+    assert turned("{not json}", "Compact JSON") == "nothing"
+}
+
+test "codes go there and back" {
+    for text in ["Grüße & more", "a/b?c=1"] {
+        assert turned(turned(text, "Base64"), "From Base64") == text
+        assert turned(turned(text, "URL-Encoded"), "URL-Decoded") == text
+    }
+    assert turned("password", "From Base64") == "nothing" && turned("100%", "URL-Decoded") == "nothing"
+}
+
+test "a color is only written as another color" {
+    assert turned("#E5484D", "RGB") == "rgb(229, 72, 77)" && turned("rgb(255, 136, 0)", "HSL") == "hsl(32, 100%, 50%)"
+    assert turned("hsl(32, 100%, 50%)", "Hex") == "#ff8800" && changes_of("#f00").len() == 3
+    assert read_color("#12345").is_none() && read_color("rgb(1, 2)").is_none() && read_color("#äöü").is_none()
+}

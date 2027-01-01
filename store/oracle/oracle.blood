@@ -1,0 +1,64 @@
+namespace oracle
+
+/// Answers questions that nobody else can answer.
+layer Oracle: cast.Plugin needs { std.sys.Clock, cast.Mac } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Ask the Goblin",
+            about: "Answers yes or no to everything",
+            commands: [cast.Item { id: OPEN.clone(), title: "Ask the Goblin", subtitle: "goblin shall I deploy on Friday?", icon: BALL.clone(), inside: LIST.clone() }],
+            keyword: "goblin",
+        }
+    }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        if !query.starts_with(LIST) { return }
+        let question = query[LIST.len()..].trim()
+        out.items.push(cast.Item { id: "$ASK$question", title: if question.is_empty() { "Ask something" } else { question.clone() }, subtitle: "Enter, and the goblin looks into the blood", icon: BALL.clone() })
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id == OPEN {
+            out.query = .Some(LIST.clone())
+        } else if id.starts_with(ASK) {
+            let at = std.sys.Clock.now() / 1000 % ANSWERS.len()
+            out.items.push(cast.Item { id: ANSWERS[at].clone(), title: ANSWERS[at].clone(), subtitle: if id.len() > ASK.len() { id[ASK.len()..].clone() } else { "The goblin did not wait for the question" }, icon: BALL.clone() })
+        } else {
+            cast.copy(id)
+            out.toast = "Copied. You cannot say that nobody told you"
+        }
+    }
+}
+
+priv const LIST: str = "goblin "
+priv const OPEN: str = "open"
+pub const ASK: str = "ask "
+priv const BALL: str = "🔮"
+
+pub const ANSWERS: [str; 20] = [
+    "Yes. The blood says so"
+    "Yes, and bring snacks"
+    "Yes, but deny everything"
+    "Certainly. I saw it in a puddle"
+    "Yes. What could bleed?"
+    "All seven of my toes say yes"
+    "Do it before anyone wakes up"
+    "Yes, if you do it on a Friday"
+    "It is written. Badly, but it is written"
+    "My fang itches. That is a yes"
+    "Ask again after I have eaten"
+    "The puddle is cloudy. Stir, and ask again"
+    "I know, but I will not tell"
+    "Ask a vampire, they have time"
+    "Hm. Who wants to know?"
+    "No. And do not ask the bats either"
+    "No. I would sooner take a bath"
+    "My grandmother tried that. We miss her"
+    "Only if you like the smell of smoke"
+    "Absolutely not. Well, can I watch?"
+]
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Oracle } { cast.serve(state, op, input, mut out) }
+}

@@ -1,0 +1,178 @@
+namespace recipes
+
+/// What the user speaks, as `"de"`.
+pub service Language { fn of_user() -> str; }
+
+pub extern service Locale {
+    @objc_class("NSLocale") fn ns_locale() -> cast.Id;
+    @objc("preferredLanguages") fn preferred(cls: cast.Id) -> cast.Id;
+}
+
+pub layer LiveLanguage: Language needs { Locale, cast.Mac } {
+    fn of_user() -> str {
+        let all = Locale.preferred(Locale.ns_locale())
+        if cast.Mac.count(all) == 0 { return "en" }
+        let first = cast.text_of(cast.Mac.at(all, 0))
+        first[..first.find("-") ?? first.len()].clone()
+    }
+}
+
+/// What recipes do outside of Oxyglobin.
+pub service Outside {
+    fn copy(text: str);
+    fn open(address: str) -> bool;
+    /// The text on the clipboard, if it is no password.
+    fn clipboard() -> Option<str>;
+}
+
+pub layer LiveOutside: Outside needs { cast.Mac } {
+    fn copy(text: str) { cast.copy(text) }
+    fn open(address: str) -> bool { cast.open(address) }
+    fn clipboard() -> Option<str> {
+        let copied = cast.clipboard_to_pass_on() ?? return .None
+        if copied.is_private { .None } else { .Some(copied.text.clone()) }
+    }
+}
+
+/// Runs recipes of Bloodcast: small text files that ask a site, or only reckon, and show rows. `helper/` has the interpreter as it is
+/// there. `shelf.blood` knows the recipes, `cooking.blood` has them answer, and `rows.blood` shows that and does what a row says.
+///
+/// A list is `rx crates: serde`, with the name of the recipe, of another command (`rx crates.new: `) or the number of a place that
+/// a row led to (`rx crates/2: `).
+layer Recipes: cast.Plugin needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Recipes",
+            about: "Small text files that ask a site and show rows",
+            commands: [cast.Item { id: OPEN.clone(), title: "Recipes", subtitle: "rx", icon: "book.pages", inside: LIST.clone() }],
+            keyword: "rx",
+        }
+    }
+
+    fn start(mut me: cast.Memory) { read_book(mut me) }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        if !query.starts_with(LIST) {
+            for item in me.items { out.offer(query, item.clone()) }
+            return
+        }
+        let typed = query[LIST.len()..].clone()
+        if place_in(me, typed) is .Some(found) {
+            show_place(mut me, found.0, found.1, mut out)
+            return
+        }
+        if typed.trim().is_empty() { read_book(mut me) } // The user may have changed it.
+        let words = typed.trim()
+        for item in me.items {
+            let row = item.clone()
+            row.score = 100_000 + (cast.score_words(words, row.title, row.subtitle.lower()) ?? continue)
+            out.items.push(move row)
+        }
+        let book = me.kept<Vec<Recipe>>(BOOK) ?? []
+        for o in offers(mut me) {
+            if book.any({ r => r.id == o.id && r.version == o.version }) { continue }
+            let points = cast.score_words(words, o.title, o.about.lower()) ?? continue
+            out.items.push(cast.Item { id: "$GET${o.id}", title: o.title.clone(), subtitle: o.about.clone(), icon: "plus.circle", preview: true, score: points })
+        }
+        if out.items.is_empty() { out.items.push(note_row("No recipe is called that")) }
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id == OPEN {
+            out.query = .Some(LIST.clone())
+        } else if id.starts_with(COMMAND) {
+            open_command(mut me, id[COMMAND.len()..].clone(), mut out)
+        } else if id.starts_with(GET) {
+            get(mut me, id[GET.len()..].clone(), mut out)
+        } else if id == MORE {
+            load_more(mut me, mut out)
+        } else if id == BACK {
+            out.query = .Some(LIST.clone())
+        } else if id.starts_with(SURE) {
+            do_act(mut me, id[SURE.len()..].clone(), 0, true, mut out)
+        } else if id.starts_with(ROW) {
+            do_act(mut me, id.clone(), 0, false, mut out)
+        } else {
+            out.then = .Stay
+        }
+    }
+
+    fn preview(mut me: cast.Memory, id: str, mut out: cast.Preview) {
+        if id.starts_with(GET) { preview_offer(mut me, id[GET.len()..], mut out) } else { out.text = page_of(me, id) }
+    }
+
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if id.starts_with(ROW) { row_actions(id, mut out) }
+        let recipe_id = if id.starts_with(COMMAND) { id[COMMAND.len()..id.find(".") ?? id.len()].clone() } else if id.starts_with(ROW) || id == MORE { now_open(me) } else { return }
+        let r = recipe_called(me, recipe_id) ?? return
+        if !id.starts_with(COMMAND) {
+            for c in r.command(command_open(me)).filters { out.push(cast.Action { id: "filter ${c.value}", title: "Show: ${c.title}", icon: "line.3.horizontal.decrease" }) }
+        }
+        if !r.settings.is_empty() { out.push(cast.Action { id: "settings ${r.id}", title: "Settings of ${r.name}", icon: "gearshape" }) }
+        if id.starts_with(COMMAND) {
+            out.push(cast.Action { id: "show ${r.id}", title: "Show in Finder", icon: "folder" })
+            out.push(cast.Action { id: "remove ${r.id}", title: "Remove Recipe", icon: "trash" })
+        }
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
+        let space = action.find(" ") ?? {
+            do_act(mut me, id.clone(), std.num.parse_u64(action) ?? return, false, mut out)
+            return
+        }
+        let what = action[space + 1..].clone()
+        match action[..space] {
+            "filter" => {
+                me.vars.insert("filter ${now_open(me)}.${command_open(me)}", what)
+                out.then = .Search
+            }
+            "settings" => ask_settings(me, what, mut out)
+            "show" => if !Outside.open("${folder()}/$what") { out.toast = "Could not show it" }
+            "remove" => if recipe_called(me, what) is .Some(r) {
+                out.toast = try { std.sys.Fs.remove_tree("${folder()}/${r.id}")?; "${r.name} is removed" } catch { std.sys.IoError { .. } => "Could not remove it" }
+                read_book(mut me)
+                out.then = .Search
+            }
+            _ => {}
+        }
+    }
+
+    fn answered(mut me: cast.Memory, id: str, answers: Vec<str>, mut out: cast.Reply) {
+        if id.starts_with("settings ") { save_settings(mut me, id["settings ".len()..].clone(), answers, mut out) } else { do_answered(mut me, id, answers, mut out) }
+    }
+
+    fn fetched(mut me: cast.Memory, id: str, got: cast.Fetched, mut out: cast.Reply) {
+        if id.starts_with(GET) { take_file(mut me, id[GET.len()..].clone(), got, mut out) } else { take_answer(mut me, id, got, mut out) }
+    }
+
+    fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) { taste(mut me, id, got, mut out) }
+
+    /// A recipe asked to be asked again after some seconds.
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) {
+        let _ = me.values.remove(SHOWN)
+        out.then = .Search
+    }
+}
+
+pub const LIST: str = "rx "
+// Ids
+priv const OPEN: str = "open"
+/// Before `crates.search`.
+pub const COMMAND: str = "command "
+/// Before the name of one to install.
+pub const GET: str = "get "
+/// Before the lines of a row, and of one that the user has to be sure about.
+pub const ROW: str = "row\n"
+pub const SURE: str = "sure "
+pub const MORE: str = "more"
+pub const BACK: str = "back"
+// In `me`
+pub const BOOK: str = "book"
+pub const SHOWN: str = "shown"
+
+pub fn note_row(text: str) -> cast.Item { cast.Item { id: "note", title: text.clone(), icon: "info.circle" } }
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Locale, LiveLanguage, LiveOutside, Recipes } { cast.serve(state, op, input, mut out) }
+}

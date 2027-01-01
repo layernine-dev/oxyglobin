@@ -1,0 +1,35 @@
+namespace projects
+
+priv const OUTPUT: str = r#"GIT 100 /Users/me/dev/shop/.git/index
+GIT 300 /Users/me/dev/my app/.git/index
+TIME 200 Code/User/workspaceStorage/a1/state.vscdb
+Code/User/workspaceStorage/a1/workspace.json:"folder": "file:///Users/me/dev/my%20app"
+Cursor/User/workspaceStorage/b2/workspace.json:"folder": "file:///Users/me/old"
+JetBrains/GoLand2026.3/options/recentProjects.xml:entry key="$USER_HOME$/dev/go"
+JetBrains/GoLand2026.3/options/recentProjects.xml:name="projectOpenTimestamp" value="400000"
+"#
+
+test "each folder is there once, the latest first, with the app that had it" {
+    assert found_in(OUTPUT, "/Users/me") == [
+        Project { path: "/Users/me/dev/go", at: 400, app: "GoLand" }
+        Project { path: "/Users/me/dev/my app", at: 300, app: "Visual Studio Code" }
+        Project { path: "/Users/me/dev/shop", at: 100 }
+        Project { path: "/Users/me/old", at: 0, app: "Cursor" }
+    ]
+    assert found_in("", "").is_empty()
+}
+
+test "it looks when asked, and finds by name before folder" {
+    provide { std.sys.Env.Empty, std.sys.Clock.Live, cast.Mac, Projects } {
+        let me = cast.Memory {}
+        let first = cast.Reply {}
+        cast.Plugin.search(mut me, "pro ", mut first)
+        assert first.jobs.len() == 1 && first.items.is_empty()
+        let answer = cast.Reply { then: .Stay }
+        cast.Plugin.finished(mut me, "find", cast.Finished { ending: .Exit(0), output: "GIT 9 /x/shop/api/.git/index\nGIT 5 /x/shop/.git/index\n" }, mut answer)
+        let out = cast.Reply {}
+        cast.Plugin.search(mut me, "pro shop", mut out)
+        assert out.jobs.is_empty() && out.items.len() == 2
+        assert out.items[1].id == "/x/shop" && out.items[1].score > out.items[0].score
+    }
+}

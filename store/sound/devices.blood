@@ -1,0 +1,110 @@
+namespace sound
+
+/// A speaker or a microphone. One thing that is both, such as a headset, is there twice.
+@derive(bind.Pack)
+pub struct Device {
+    /// Stays the same when it is connected again.
+    id: str
+    name: str
+    is_input: bool
+    /// Whether it is the one in use.
+    is_on: bool
+    /// How it is connected, as CoreAudio says it: `"bltn"`, `"blue"`, `"usb "`.
+    way: str = ""
+}
+
+pub service Devices {
+    /// Those that the user can choose.
+    fn all() -> Vec<Device>;
+    fn choose(id: str, is_input: bool) -> bool;
+}
+
+/// All of these take the address of a property: what it is, for which side, and 0. Each is four letters in a number.
+pub extern service Audio {
+    fn size(object: u32, @ptr property: [u32], none: u32, nothing: u64, mut size: u32) -> i32 = "AudioObjectGetPropertyDataSize";
+    fn get(object: u32, @ptr property: [u32], none: u32, nothing: u64, mut size: u32, @ptr mut out: [u8]) -> i32 = "AudioObjectGetPropertyData";
+    fn set(object: u32, @ptr property: [u32], none: u32, nothing: u64, size: u32, @ptr value: [u32]) -> i32 = "AudioObjectSetPropertyData";
+}
+
+pub layer LiveDevices: Devices needs { Audio, cast.Mac } {
+    fn all() -> Vec<Device> {
+        let out: Vec<Device> = []
+        for is_input in [false, true] {
+            let current = word(SYSTEM, default_of(is_input), "glob")
+            for device in handles() {
+                // Some parts of an app that records the screen say that they are devices, and nobody can choose those.
+                if word(device, "dflt", side(is_input)) != .Some(1) || word(device, "hidn", "glob") == .Some(1) { continue }
+                out.push(Device {
+                    id: text(device, "uid ") ?? continue,
+                    name: text(device, "lnam") ?? continue,
+                    is_input,
+                    is_on: current == .Some(device),
+                    way: letters(word(device, "tran", "glob") ?? 0),
+                })
+            }
+        }
+        out
+    }
+
+    fn choose(id: str, is_input: bool) -> bool {
+        for device in handles() {
+            if (text(device, "uid ") ?? "") != id { continue }
+            // Alerts go to the same place, as with the menu of macOS.
+            if !is_input { let _ = Audio.set(SYSTEM, address("sOut", "glob"), 0, 0, 4, [device]) }
+            return Audio.set(SYSTEM, address(default_of(is_input), "glob"), 0, 0, 4, [device]) == 0
+        }
+        false
+    }
+}
+
+/// The object that has all others.
+priv const SYSTEM: u32 = 1
+
+priv fn default_of(is_input: bool) -> str { if is_input { "dIn " } else { "dOut" } }
+priv fn side(is_input: bool) -> str { if is_input { "inpt" } else { "outp" } }
+
+pub fn code(letters: str) -> u32 {
+    let out: u32 = 0
+    for b in std.bytes.of_str(letters) { out = out * 256 + b.to_u32() }
+    out
+}
+
+pub fn letters(code: u32) -> str {
+    let bytes: [u8; 4] = [(code >> 24).to_u8(), (code >> 16 & 0xFF).to_u8(), (code >> 8 & 0xFF).to_u8(), (code & 0xFF).to_u8()]
+    std.bytes.to_str(bytes) ?? ""
+}
+
+priv fn address(what: str, side: str) -> Vec<u32> { [code(what), code(side), 0] }
+
+priv fn bytes_of(object: u32, what: str, side: str) -> Option<Vec<u8>> needs { Audio } {
+    let property = address(what, side)
+    let size: u32 = 0
+    if Audio.size(object, property, 0, 0, mut size) != 0 || size == 0 { return .None }
+    let out: Vec<u8> = Vec.zeroed_u8(size.to_u64())
+    if Audio.get(object, property, 0, 0, mut size, mut out) != 0 { return .None }
+    out.truncate(size.to_u64())
+    .Some(out)
+}
+
+/// Little end first, as on every Mac.
+priv fn number(bytes: [u8]) -> u64 {
+    let out: u64 = 0
+    for i in 0..bytes.len() { out = out * 256 + bytes[bytes.len() - 1 - i].to_u64() }
+    out
+}
+
+priv fn word(object: u32, what: str, side: str) -> Option<u32> needs { Audio } {
+    let bytes = bytes_of(object, what, side) ?? return .None
+    if bytes.len() == 4 { .Some(number(bytes).to_u32()) } else { .None }
+}
+
+priv fn text(object: u32, what: str) -> Option<str> needs { Audio, cast.Mac } {
+    let bytes = bytes_of(object, what, "glob") ?? return .None
+    if bytes.len() != 8 || number(bytes) == 0 { return .None }
+    .Some(cast.text_of(cast.Mac.autorelease(cast.Id.from_address(number(bytes)))))
+}
+
+priv fn handles() -> Vec<u32> needs { Audio } {
+    let bytes = bytes_of(SYSTEM, "dev#", "glob") ?? return []
+    [number(bytes[i * 4..i * 4 + 4]).to_u32() for i in 0..bytes.len() / 4]
+}

@@ -1,0 +1,72 @@
+/// What a recipe remembers from one time to the next: lists of lines in `kept/`, each with tabs between its columns. The first
+/// column is what a line is about, and no two lines of a list are about the same.
+namespace recipe
+
+/// So many lines a list can have. The oldest go first.
+priv const MOST_KEPT: u64 = 500
+
+/// A list with its name.
+pub struct Kept {
+    pub name: str
+    pub text: str = ""
+    /// Whether it has to be written.
+    pub changed: bool = false
+}
+
+priv fn is_list_name(name: str) -> bool {
+    for i in 0u64..name.len() {
+        let b = name.byte(i)
+        if !((b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 45u8) { return false }
+    }
+    name.len() > 0u64 && name.len() <= 40u64
+}
+
+/// The lists that `steps` name.
+pub fn kept_names(steps: Vec<Step>) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in steps {
+        let words = s.said.split(" ")
+        let name = match s.word {
+            "keep" | "forget" | "kept" => words[0u64].clone()
+            "when" => if words.len() == 3u64 && words[1u64] == "in" { words[2u64].clone() } else { "" }
+            _ => ""
+        }
+        if is_list_name(name) && !out.any(|n| n == name) { out.push(name) }
+    }
+    out
+}
+
+pub fn list_of(all: Vec<Kept>, name: str) -> str {
+    for k in all { if k.name == name { return k.text.clone() } }
+    ""
+}
+
+priv fn subject(line: str) -> str { line.split("\t")[0u64].clone() }
+
+/// Whether the list `name` has a line about `what`.
+pub fn is_kept(all: Vec<Kept>, name: str, what: str) -> bool {
+    let of = subject(what.trim())
+    of.len() > 0u64 && list_of(all, name).lines().any(|l| subject(l) == of)
+}
+
+/// Without the line about `what`, or without all of them, and with `line` on top when there is one.
+fn put(mut all: Vec<Kept>, name: str, what: str, line: str) {
+    let of = subject(what)
+    let lines: Vec<str> = if line.len() > 0u64 { [line.clone()] } else { [] }
+    if of.len() > 0u64 { for l in list_of(all, name).lines() { if l.len() > 0u64 && subject(l) != of && lines.len() < MOST_KEPT { lines.push(l.clone()) } } }
+    let text = std.text.join(lines, "\n")
+    for i in 0u64..all.len() { if all[i].name == name {
+        all[i].text = text
+        all[i].changed = true
+        return
+    } }
+}
+
+/// `keep LIST LINE` puts a line on top of a list, or moves it there.
+pub fn keep(mut all: Vec<Kept>, name: str, said: str) {
+    let line = said.trim().replace("\r", "").replace("\n", " ")
+    if line.len() > 0u64 { put(mut all, name, line, line) }
+}
+
+/// `forget LIST TEXT` takes out the line about `TEXT`, and `forget LIST` all of them.
+pub fn forget(mut all: Vec<Kept>, name: str, what: str) { put(mut all, name, what.trim(), "") }

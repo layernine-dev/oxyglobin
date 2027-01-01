@@ -44,8 +44,8 @@ pub fn clock_answer(query: str, now: i64) -> Option<Answer> needs { std.sys.Fs, 
     for start in ["time in ", "current time in ", "what time is it in ", "zeit in ", "uhrzeit in ", "wie spät ist es in "] {
         if text.starts_with(start) { return .Some(time_in(zone(text[start.len()..]) ?? return .None, now)) }
     }
-    let typed = clock(text) ?? return .None
-    for (left, right) in splits(typed.rest) {
+    let typed = cast.read_clock(text) ?? return .None
+    for (left, right) in splits(" ${typed.rest}") {
         let from: Zone = if left.is_empty() { .Here } else { zone(left) ?? continue }
         let to = zone(right) ?? continue
         let moment = from.today_at(typed.minutes, now)
@@ -75,35 +75,6 @@ priv fn show_clock(t: std.time.DateTime, is_half_day: bool) -> str {
 }
 
 priv fn show_day(d: std.time.Date) -> str { "${std.time.weekday_short(std.time.weekday(d))} ${std.time.format_date(d)}" }
-
-/// A time of day at the start of a text, with a space before the `rest`.
-priv struct Typed { minutes: i64, is_half_day: bool, rest: str }
-
-/// `3pm`, `3:30 pm`, `15:00` and `15 Uhr`. Not `15`, which can be anything.
-priv fn clock(text: str) -> Option<Typed> {
-    let end: u64 = 0
-    while end < text.len() && ((text.byte(end) >= '0' && text.byte(end) <= '9') || text.byte(end) == ':') { end += 1 }
-    let parts = text[..end].clone().split(":")
-    if parts.len() > 2 || parts[0].len() > 2 || (parts.len() == 2 && parts[1].len() != 2) { return .None }
-    let hours = std.num.parse_i64(parts[0]) ?? return .None
-    let minutes = if parts.len() == 2 { std.num.parse_i64(parts[1]) ?? return .None } else { 0 }
-    let rest = text[end..].trim()
-    let is_half_day = false
-    let is_time = parts.len() == 2
-    for word in ["am", "pm", "uhr"] {
-        if !rest.starts_with(word) || !(rest.len() == word.len() || rest[word.len()..].starts_with(" ")) { continue }
-        if word != "uhr" {
-            if hours < 1 || hours > 12 { return .None }
-            is_half_day = true
-            hours = hours % 12 + (if word == "pm" { 12 } else { 0 })
-        }
-        is_time = true
-        rest = rest[word.len()..].trim()
-        break
-    }
-    if !is_time || hours > 23 || minutes > 59 { return .None }
-    .Some(Typed { minutes: hours * 60 + minutes, is_half_day, rest: " $rest" })
-}
 
 /// The zone of a city, a country, `PST`, `UTC+2` or `Europe/Berlin`. The `name` is in small letters.
 pub fn zone(name: str) -> Option<Zone> needs { std.sys.Fs } {

@@ -28,7 +28,7 @@ In the blood from birth:
 |---|---|
 | **Apps** | Finds and opens your apps, and learns which ones you crave |
 | **Calculator** | Percent, units, currencies and time zones: `20% off 150`, `5 km to mi`, `100 usd to eur`, `15:00 Berlin in Tokyo` |
-| **Clipboard** | Never forgets what you copied, not even the text in pictures. Collect several items and paste them together. Keys and tokens it recognizes do not get in |
+| **Clipboard** | Never forgets what you copied, not even the text in pictures. Collect several items and paste them together, or paste one as JSON, in capitals or in `snake_case`. Keys and tokens it recognizes do not get in |
 | **Snippets** | Turns short words into long texts, files or the output of a script, in any app |
 | **System** | Dark mode for creatures of the night. Also lock, sleep, restart and an empty Trash |
 | **Web** | Opens links, and searches Google, GitHub, YouTube and more |
@@ -43,6 +43,13 @@ By transfusion, from "Get Plugins":
 | **[Magnetic Windows](docs/GUIDE.md#magnetic-windows)** | Joins floating windows from different apps so you can move and resize them together |
 | **Menu Commands** | `mc zoom` finds a command in the menus of the app in front |
 | **Menu Bar Icons** | Hides icons in the menu bar, and opens their menus from the panel |
+| **[Keep Awake](docs/GUIDE.md#keep-awake)** | Keeps your Mac up all night, from the menu bar or with `awake 2h` and `awake until 18:00` |
+| **[Timers and Alarms](docs/GUIDE.md#timers-and-alarms)** | `timer 10 min tea`, `alarm 7:30 weekdays`, `remind me to call Mum at 5pm` |
+| **Processes** | `kill node` and `port 3000` find what runs, and end it |
+| **Sound Switcher** | `use airpods` changes the speaker or the microphone |
+| **Projects** | `pro shop` opens what you worked on last, from Git, VS Code and JetBrains |
+| **[Recipes](docs/GUIDE.md#recipes)** | Weather, packages, games and about 500 more from [Bloodcast-extensions](https://github.com/ChloeVPin/Bloodcast-extensions). Each is a few lines of text, and you can write your own |
+| **Ask the Goblin** | `goblin shall I deploy on Friday?` |
 
 [![Three windows snap together, resize along a shared edge and move as a group](docs/pictures/magnetic-windows.webp)](docs/pictures/magnetic-windows.mp4)
 
@@ -61,4 +68,5 @@ It stays fast and small. These limits are met or beaten after every change, on a
 | Size of the app | 15 MB |
 
 Oxyglobin is built on [Bloodline](https://github.com/saeedvaziry/bloodline) by Saeed Vaziry, which made the panel, the plugin loader and
-most of the kit. Both have the [MIT](LICENSE) license.
+most of the kit. What runs the recipes is from [Bloodcast](https://github.com/ChloeVPin/Bloodcast) by chloevpin. All have the
+[MIT](LICENSE) license.

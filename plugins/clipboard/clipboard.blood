@@ -12,6 +12,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
                 cast.Item { id: OPEN.clone(), title: "Clipboard History", subtitle: "cb", icon: "clipboard", inside: "cb " }
                 cast.Item { id: PLAIN.clone(), title: "Paste as Plain Text", subtitle: "Clipboard", icon: "textformat" }
                 cast.Item { id: NEXT.clone(), title: "Paste Next Clip", subtitle: "Clipboard", icon: "text.insert" }
+                cast.Item { id: CHANGE.clone(), title: "Change Copied Text", subtitle: "Clipboard", icon: "textformat.alt" }
                 cast.Item { id: CLEAR.clone(), title: "Clear Clipboard History", subtitle: "Clipboard", icon: "trash", link: .Never }
             ],
             keyword: "cb",
@@ -120,6 +121,11 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             out.place = .Some(cast.Placing { content: .Text(copied.text.clone()), way: .Paste, is_private: copied.is_private })
             return
         }
+        if id == CHANGE {
+            let copied = cast.clipboard_to_pass_on()
+            if copied is .Some(c) && !c.is_private { show_changes(c.text, mut out) } else { out.toast = "No text on the clipboard" }
+            return
+        }
         // There is no way back from this one, so it takes a second Enter.
         if id == CLEAR {
             out.items.push(cast.Item { id: CLEAR_ALL.clone(), title: "Delete everything that is not pinned", subtitle: "Esc to cancel", icon: "trash" })
@@ -139,15 +145,16 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
 
     /// A pinned item stays, because the core would still show it.
     fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
-        if [OPEN, PLAIN, NEXT, CLEAR, CLEAR_ALL].any({ own => own == id }) { return }
+        if [OPEN, PLAIN, NEXT, CHANGE, CLEAR, CLEAR_ALL].any({ own => own == id }) { return }
         out.push(cast.Action { id: LATER.clone(), title: "Paste Later, One per Press", icon: "text.insert", for_all: true })
+        if !is_picture(id) && files_of(id).is_none() { out.push(cast.Action { id: CHANGED.clone(), title: "Paste As…", icon: "textformat.alt" }) }
         if me.items.any({ item => item.id == id }) && !me.is_pinned(id) {
             out.push(cast.Action { id: FORGET.clone(), title: "Delete from History", icon: "trash", for_all: true })
         }
     }
 
     fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
-        do_to_all(mut me, [id.clone()], action, mut out)
+        if action == CHANGED { show_changes(id, mut out) } else { do_to_all(mut me, [id.clone()], action, mut out) }
     }
 
     fn preview(mut me: cast.Memory, id: str, mut out: cast.Preview) {
@@ -191,10 +198,12 @@ priv const PLAIN: str = "\0plain"
 pub const CLEAR: str = "\0clear"
 priv const CLEAR_ALL: str = "\0clear all"
 priv const NEXT: str = "\0next"
+priv const CHANGE: str = "\0change"
 
 /// Of actions.
 priv const FORGET: str = "forget"
 priv const LATER: str = "later"
+pub const CHANGED: str = "changed"
 priv const NOT_SAVED: str = "Could not delete it from the disk"
 
 priv fn do_to_all(mut me: cast.Memory, ids: Vec<str>, action: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env } {
@@ -206,6 +215,14 @@ priv fn do_to_all(mut me: cast.Memory, ids: Vec<str>, action: str, mut out: cast
     for id in ids { if !me.is_pinned(id) { forget(mut me, id) } }
     if !save(me) { out.toast = NOT_SAVED.clone() }
     out.then = .Search
+}
+
+/// A row for each way to write `text`. Its id is the new text, as for all texts, so that Enter pastes it and the preview shows it.
+priv fn show_changes(text: str, mut out: cast.Reply) {
+    for c in cast.changes_of(text) {
+        out.items.push(cast.Item { id: c.text.clone(), title: c.title.clone(), subtitle: first_line(c.text), icon: "textformat.alt", preview: true })
+    }
+    if out.items.is_empty() { out.toast = "There is no other way to write this" }
 }
 
 priv const BIGGEST: u64 = 40_000_000

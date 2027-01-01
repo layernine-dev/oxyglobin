@@ -1,0 +1,77 @@
+namespace timers
+
+test "what people type is understood, in English and German" {
+    let all: Vec<(str, Wish)> = [
+        ("10 min Tea", Wish { when: .In(600), label: "Tea" })
+        ("5 tea", Wish { when: .In(300), label: "tea" })
+        ("in 1h 30m", Wish { when: .In(5400) })
+        ("at 7:30 weekdays", Wish { when: .At(450), days: WEEKDAYS })
+        ("um halb acht", Wish { when: .At(450) })
+        ("half past 7 Gym", Wish { when: .At(450), label: "Gym" })
+        ("every day at 9", Wish { when: .At(540), days: EVERY_DAY })
+        ("jeden montag 8 uhr Müll", Wish { when: .At(480), days: 1, label: "Müll" })
+        ("tomorrow 9am call Mum", Wish { when: .At(540), is_tomorrow: true, label: "call Mum" })
+        ("morgen um 9 uhr", Wish { when: .At(540), is_tomorrow: true })
+        ("to call Mum at 5pm", Wish { when: .At(1020), label: "call Mum" })
+        ("an den Müll in 20 min", Wish { when: .In(1200), label: "den Müll" })
+    ]
+    for (text, wish) in all {
+        assert read_wish(text) == .Some(wish.clone())
+        assert wish_of(wish.id()) == .Some(wish.clone())
+    }
+    for text in ["", "tea", "tea at home", "at 25", "0", "halb", "ä in ä"] { assert read_wish(text).is_none() }
+}
+
+test "one that repeats is due on its days only" {
+    provide { std.sys.Clock.Live } {
+        let now = cast.seconds()
+        let at = next_on(450, 4, now)
+        assert at > now && weekday(at) == 2 && at - now <= 8 * 86_400
+        assert weekday(1_767_265_200) == 3 // 2026-01-01T11:00:00Z
+        assert show_days(4) == "Wed" && show_days(3) == "Mon, Tue"
+    }
+}
+
+priv fn ticked(mut me: cast.Memory) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply { then: .Stay }
+    cast.Plugin.tick(mut me, mut out)
+    out
+}
+
+test "a timer rings once, stays until it is seen, and is not lost" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, Timers } {
+        let me = cast.Memory {}
+        cast.Plugin.start(mut me)
+        assert ticked(mut me).then == .Stay
+        let out = cast.Reply {}
+        cast.Plugin.run(mut me, "set in 600 0 0 Green Tea", mut out)
+        assert out.start.len() == 1 && timers(me).len() == 1 && timers(me)[0].label == "Green Tea"
+        // As after a restart.
+        me = cast.Memory {}
+        cast.Plugin.start(mut me)
+        assert timers(me).len() == 1 && ticked(mut me).start.len() == 1 && ticked(mut me).start.is_empty()
+        let due: Vec<Timer> = [Timer { at: cast.seconds(), ..timers(me)[0].clone() }]
+        me.keep("all", due)
+        let rung = ticked(mut me)
+        assert rung.toast == "Green Tea" && rung.start.len() == 1 && rung.stop.contains("awake") && timers(me)[0].is_ringing
+        assert ticked(mut me).start.is_empty()
+        let bar: Vec<cast.BarItem> = []
+        cast.Plugin.bar(mut me, mut bar)
+        assert bar[0].title == "Green Tea"
+        let seen = cast.Reply {}
+        cast.Plugin.run(mut me, "$DROP${timers(me)[0].id}", mut seen)
+        assert timers(me).is_empty() && seen.stop.contains("sound")
+    }
+}
+
+test "an alarm that was missed makes no noise, and comes again the next day" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, Timers } {
+        let me = cast.Memory {}
+        let missed: Vec<Timer> = [Timer { id: "1", at: cast.seconds() - 7200, span: 0, days: EVERY_DAY, minutes: 450 }]
+        me.keep("all", missed)
+        let out = ticked(mut me)
+        assert out.toast.starts_with("Alarm was at ") && out.start.is_empty()
+        let all = timers(me)
+        assert all.len() == 2 && all[0].is_ringing && all[0].days == 0 && all[1].at > cast.seconds() && all[1].days == EVERY_DAY
+    }
+}

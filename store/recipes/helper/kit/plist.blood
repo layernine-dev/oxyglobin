@@ -1,0 +1,160 @@
+/// Reading property lists, as apps on a Mac keep their settings: `kit.plist(bytes)` is what `kit.json` would be of the same. Both ways
+/// of writing them are known. Data comes as Base64, and a date as seconds since 1970.
+namespace kit
+
+priv const MOST_PARTS: u64 = 200000
+
+pub fn plist(all: [u8]) -> Json {
+    if all.len() > 40u64 && std.text.from_utf8_lossy(all[0u64..6u64]) == "bplist" { return json(binary(all) ?? "") }
+    let text = std.text.from_utf8_lossy(all)
+    let at = std.text.find(text, "<plist") ?? return json("")
+    at = (std.text.find_from(text, ">", at) ?? return json("")) + 1u64
+    json(element(text, mut at, 0u64) ?? "")
+}
+
+/// Where `what` stands next.
+priv fn next_place(text: str, what: str, at: u64) -> Option<u64> { .Some(std.text.find_from(text, what, at) ?? return .None) }
+
+/// The next `<name …>`, and what is left of it: whether it closes something, and whether it is empty.
+priv fn plist_tag(text: str, mut at: u64) -> Option<(str, bool, bool)> {
+    loop {
+        let from = next_place(text, "<", at)?
+        if text[from..].starts_with("<!--") {
+            at = next_place(text, "-->", from)? + 3u64
+            continue
+        }
+        let end = next_place(text, ">", from)?
+        at = end + 1u64
+        let inner = text[from + 1u64..end].clone()
+        let closes = inner.starts_with("/")
+        let empty = inner.ends_with("/")
+        let name = inner.replace("/", "").trim().split(" ")[0u64].clone()
+        return .Some((name, closes, empty))
+    }
+}
+
+/// What the element at `at` says, as JSON. `None` when a list ends there, or the text.
+priv fn element(text: str, mut at: u64, deep: u64) -> Option<str> {
+    if deep > 200u64 { return .None }
+    let (name, closes, empty) = plist_tag(text, mut at)?
+    if closes { return .None }
+    match name {
+        "true" | "false" => return .Some(name)
+        "dict" | "array" => {
+            let out: Vec<str> = []
+            let is_dict = name == "dict"
+            while !empty {
+                if !is_dict {
+                    out.push(element(text, mut at, deep + 1u64) ?? break)
+                    continue
+                }
+                let (word, ends, _) = plist_tag(text, mut at) ?? break
+                if ends || word != "key" { break }
+                let key = said_to(text, mut at, "key")?
+                out.push("${in_json(key)}:${element(text, mut at, deep + 1u64)?}")
+            }
+            return .Some(if is_dict { "{${std.text.join(out, ",")}}" } else { "[${std.text.join(out, ",")}]" })
+        }
+        _ => {}
+    }
+    let said = if empty { "" } else { said_to(text, mut at, name)? }
+    match name {
+        "string" => .Some(in_json(said))
+        "integer" | "real" => .Some(if (try std.num.parse_f64(said.trim())) is .Ok(_) { said.trim().clone() } else { "0" })
+        "date" => .Some("${time_of(said.trim()) ?? 0}")
+        "data" => .Some(in_json(std.text.join(said.replace("\t", " ").replace("\n", " ").split(" "), "")))
+        _ => .None
+    }
+}
+
+priv fn said_to(text: str, mut at: u64, name: str) -> Option<str> {
+    let end = next_place(text, "</$name", at)?
+    let said = unescaped(text[at..end].clone())
+    at = std.num.min((std.text.find_from(text, ">", end) ?? text.len()) + 1u64, text.len())
+    .Some(said)
+}
+
+priv struct Binary { size: u64, of: u64, count: u64, table: u64, wrote: u64 }
+
+/// So many bytes at `at` as one number, the largest first.
+priv fn number_at(all: [u8], at: u64, long: u64) -> Option<u64> {
+    if long > 8u64 || at > all.len() || long > all.len() - at { return .None }
+    let n: u64 = 0
+    for i in 0u64..long { n = (n << 8u64) | all[at + i].to_u64() }
+    .Some(n)
+}
+
+priv fn binary(all: [u8]) -> Option<str> {
+    let end = all.len() - 32u64
+    let b = Binary { size: all[end + 6u64].to_u64(), of: all[end + 7u64].to_u64(), count: number_at(all, end + 8u64, 8)?, table: number_at(all, end + 24u64, 8)?, wrote: 0 }
+    if b.size == 0u64 || b.size > 8u64 || b.of == 0u64 || b.of > 8u64 || b.count > MOST_PARTS || b.table > all.len() { return .None }
+    object(all, mut b, number_at(all, end + 16u64, 8)?, 0u64)
+}
+
+/// The part with the number `n`. The same can stand in many places, so what is written is counted, not what there is.
+priv fn object(all: [u8], mut b: Binary, n: u64, deep: u64) -> Option<str> {
+    b.wrote += 1u64
+    if n >= b.count || deep > 200u64 || b.wrote > MOST_PARTS { return .None }
+    let at = number_at(all, b.table + n * b.size, b.size)?
+    let mark = number_at(all, at, 1)?
+    let (kind, low) = (mark >> 4u64, mark & 15u64)
+    at += 1u64
+    if kind == 0u64 { return .Some(match low { 8u64 => "false", 9u64 => "true", _ => "null" }) }
+    if kind == 1u64 {
+        // One of 16 bytes has its number in the second half.
+        if low == 4u64 { return .Some("${number_at(all, at + 8u64, 8)?}") }
+        let v = number_at(all, at, 1u64 << std.num.min(low, 5u64))?
+        return .Some(if low == 3u64 { "${v.to_i64()}" } else { "$v" })
+    }
+    if kind == 2u64 || kind == 3u64 {
+        let v = number_at(all, at, 1u64 << std.num.min(low, 5u64))?
+        let f = if low == 2u64 { std.f32.from_bits(v.to_u32()).to_f64() } else { std.f64.from_bits(v) }
+        if !(f > -1.0e15 && f < 1.0e15) { return .Some("0") }
+        // Dates are counted from the first day of 2001.
+        return .Some(if kind == 3u64 { "${f.to_i64() + 978307200}" } else { "$f" })
+    }
+    if kind == 8u64 { return .Some("${number_at(all, at, low + 1u64)?}") }
+    let count = low
+    if low == 15u64 {
+        let size = 1u64 << std.num.min(number_at(all, at, 1)? & 15u64, 5u64)
+        count = number_at(all, at + 1u64, size)?
+        at += 1u64 + size
+    }
+    if count > all.len() { return .None }
+    match kind {
+        4u64 => if at + count <= all.len() { .Some(in_json(std.enc.base64_str(all[at..at + count], .Standard))) } else { .None }
+        5u64 => if at + count <= all.len() { .Some(in_json(std.text.from_utf8_lossy(all[at..at + count]))) } else { .None }
+        6u64 => {
+            let out = ""
+            let i: u64 = 0
+            while i < count {
+                let c = number_at(all, at + i * 2u64, 2)?
+                i += 1u64
+                if c >= 55296u64 && c < 56320u64 && i < count {
+                    let low_half = number_at(all, at + i * 2u64, 2)?
+                    if low_half >= 56320u64 && low_half < 57344u64 {
+                        i += 1u64
+                        c = 65536u64 + ((c - 55296u64) << 10u64) + (low_half - 56320u64)
+                    }
+                }
+                std.text.push_scalar(mut out, c.to_u32())
+            }
+            .Some(in_json(out))
+        }
+        10u64 | 12u64 => {
+            let out: Vec<str> = []
+            for i in 0u64..count { out.push(object(all, mut b, number_at(all, at + i * b.of, b.of)?, deep + 1u64)?) }
+            .Some("[${std.text.join(out, ",")}]")
+        }
+        13u64 => {
+            let out: Vec<str> = []
+            for i in 0u64..count {
+                let key = object(all, mut b, number_at(all, at + i * b.of, b.of)?, deep + 1u64)?
+                if !key.starts_with("\"") { return .None }
+                out.push("$key:${object(all, mut b, number_at(all, at + (count + i) * b.of, b.of)?, deep + 1u64)?}")
+            }
+            .Some("{${std.text.join(out, ",")}}")
+        }
+        _ => .None
+    }
+}

@@ -1,0 +1,303 @@
+namespace timers
+
+/// Timers, alarms and reminders. They are kept in a file, so they survive a restart, and one that came while the Mac slept is told later.
+/// `reading.blood` understands what the user types.
+layer Timers: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Timers and Alarms",
+            about: "Rings in some time, or at a time of day",
+            commands: [cast.Item { id: OPEN.clone(), title: "Timers and Alarms", subtitle: "timer 10 min tea", icon: "alarm", inside: LIST.clone() }],
+            keyword: "timer",
+            settings: [
+                cast.Setting {
+                    id: "sound",
+                    title: "Sound",
+                    icon: "speaker.wave.2",
+                    choices: [cast.DropdownItem { id: s.clone(), title: s.clone() } for s in ["Glass", "Ping", "Hero", "Sosumi", "Submarine", "None"]],
+                },
+            ],
+            every: 1.0,
+        }
+    }
+
+    fn start(mut me: cast.Memory) { me.keep(ALL, load()) }
+
+    fn stop(mut me: cast.Memory) {}
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        let now = cast.seconds()
+        if !query.starts_with(LIST) {
+            let typed = query.lower()
+            for start in ["remind me ", "erinnere mich ", "erinner mich ", "alarm ", "wecker ", "wake me ", "weck mich "] {
+                if !typed.starts_with(start) { continue }
+                if read_wish(query[start.len()..]) is .Some(wish) { out.items.push(wish_row(wish, now, 5000)) }
+            }
+            return
+        }
+        if query.trim().len() > LIST.len() {
+            if read_wish(query[LIST.len()..]) is .Some(wish) {
+                out.items.push(wish_row(wish, now, 1000))
+            } else {
+                out.items.push(cast.Item { id: HELP.clone(), title: "Type how long, or when", subtitle: "10 min tea, 7:30 weekdays, tomorrow 9am call mum", icon: "questionmark.circle" })
+            }
+            return
+        }
+        for t in timers(me) { out.items.push(timer_row(t, now)) }
+        if out.items.is_empty() { out.items.push(cast.Item { id: HELP.clone(), title: "Nothing is set", subtitle: "Type 10 min tea, or 7:30 weekdays", icon: "alarm" }) }
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) { pick(mut me, id, mut out) }
+
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if id == BAR {
+            for t in timers(me) {
+                let what: str = if t.is_ringing { "Done" } else { "Delete" }
+                out.push(cast.Action { id: "$DROP${t.id}", title: "$what: ${t.name()}", icon: if t.is_ringing { "checkmark" } else { "trash" } })
+                if t.is_ringing { out.push(cast.Action { id: "$LATER${t.id}", title: "5 More Minutes: ${t.name()}", icon: "zzz" }) }
+            }
+            out.push(cast.Action { id: OPEN.clone(), title: "New Timer or Alarm…", icon: "plus" })
+        } else if id.starts_with(DROP) {
+            out.push(cast.Action { id: "$LATER${id[DROP.len()..]}", title: "5 More Minutes", icon: "zzz" })
+        }
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) { pick(mut me, action, mut out) }
+
+    fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) {
+        let next: Option<Timer> = .None
+        for t in timers(me) {
+            if t.is_ringing {
+                out.push(cast.BarItem { id: BAR.clone(), icon: "bell.fill", title: t.name() })
+                return
+            }
+            if t.span > 0 && next.is_none() { next = .Some(t.clone()) }
+        }
+        if next is .Some(t) { out.push(cast.BarItem { id: BAR.clone(), icon: "timer", title: cast.show_countdown(std.num.max(t.at - cast.seconds(), 0)) }) }
+    }
+
+    fn tick(mut me: cast.Memory, mut out: cast.Reply) {
+        let all = timers(me)
+        if all.is_empty() { return }
+        let now = cast.seconds()
+        if all.any({ t => !t.is_ringing && t.at <= now }) {
+            ring(mut me, all, now, mut out)
+        } else {
+            keep_awake(mut me, all, mut out)
+        }
+        out.then = .Search // The time that is left has changed.
+    }
+}
+
+priv const LIST: str = "timer "
+// Ids
+priv const OPEN: str = "open"
+priv const HELP: str = "help"
+pub const BAR: str = "bar"
+/// Before the number of a timer: it is over, or comes again.
+pub const DROP: str = "drop "
+pub const LATER: str = "later "
+/// Before what `Wish.id` says.
+priv const SET: str = "set "
+// In `me`
+priv const ALL: str = "all"
+priv const IS_HELD: str = "held"
+// Programs
+priv const SOUND: str = "sound"
+priv const AWAKE: str = "awake"
+
+/// Later than this, the Mac slept or was off. Then it says so, and makes no noise.
+priv const LATE: i64 = 60
+
+@derive(Eq, bind.Pack)
+pub struct Timer {
+    id: str
+    /// When it is due, in seconds since 1970.
+    at: i64
+    /// How long it was set for, or 0 for one at a time of day.
+    span: i64
+    /// As in `Wish`.
+    days: i64 = 0
+    /// Minutes after midnight, for one that repeats.
+    minutes: i64 = 0
+    is_ringing: bool = false
+    label: str = ""
+}
+
+pub fn Timer.name(t: Timer) -> str { if !t.label.is_empty() { t.label.clone() } else if t.span > 0 { "Timer" } else { "Alarm" } }
+
+/// Those that ring are first, then the next one.
+pub fn timers(me: cast.Memory) -> Vec<Timer> { me.kept<Vec<Timer>>(ALL) ?? [] }
+
+priv fn put(mut me: cast.Memory, all: Vec<Timer>) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let sorted = all.clone()
+    sorted.sort_by { a, b => (if a.is_ringing { 0 } else { a.at }).cmp(if b.is_ringing { 0 } else { b.at }) }
+    me.keep(ALL, sorted)
+    try {
+        std.sys.Fs.make_dir_all(cast.data_folder("timers"))?
+        cast.write_private("${cast.data_folder("timers")}/timers", std.bytes.of_str(std.text.join([line_of(t) for t in sorted], "\n")))?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+priv fn line_of(t: Timer) -> str { "${t.id}\t${t.at}\t${t.span}\t${t.days}\t${t.minutes}\t${if t.is_ringing { "1" } else { "0" }}\t${t.label}" }
+
+priv fn load() -> Vec<Timer> needs { std.sys.Fs, std.sys.Env } {
+    let out: Vec<Timer> = []
+    for line in (std.sys.Fs.read_text("${cast.data_folder("timers")}/timers") ?? "").lines() {
+        let parts = line.split("\t")
+        if parts.len() != 7 { continue }
+        let numbers: Vec<i64> = [std.num.parse_i64(p) ?? 0 for p in parts[1..6]]
+        out.push(Timer { id: parts[0].clone(), at: numbers[0], span: numbers[1], days: numbers[2], minutes: numbers[3], is_ringing: numbers[4] == 1, label: parts[6].clone() })
+    }
+    out
+}
+
+/// What a row, the icon in the menu bar and its menu do.
+priv fn pick(mut me: cast.Memory, id: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let now = cast.seconds()
+    let all = timers(me)
+    if id == OPEN {
+        out.query = .Some(LIST.clone())
+        return
+    }
+    if id == BAR {
+        out.popup = .Menu(BAR.clone())
+        out.stop.push(SOUND.clone()) // The user has noticed.
+        return
+    }
+    if id.starts_with(SET) {
+        let wish = wish_of(id[SET.len()..].clone()) ?? return
+        let made = wish.timer("${std.sys.Clock.now()}", now)
+        out.toast = "${made.name()}: ${when_text(made, now)}"
+        all.push(move made)
+    } else if id.starts_with(DROP) {
+        all.retain { t => t.id != id[DROP.len()..] }
+        out.then = .Search
+    } else if id.starts_with(LATER) {
+        for i in 0..all.len() {
+            if all[i].id != id[LATER.len()..] { continue }
+            all[i].at = std.num.max(all[i].at, now) + 300
+            if all[i].span > 0 { all[i].span += 300 }
+            all[i].is_ringing = false
+        }
+        out.then = .Search
+    } else {
+        out.then = .Stay
+        return
+    }
+    if !all.any({ t => t.is_ringing }) { out.stop.push(SOUND.clone()) }
+    if !put(mut me, all) { out.toast = "Could not save it. It is gone when Oxyglobin quits" }
+    keep_awake(mut me, all, mut out)
+}
+
+/// Tells about those that are due. They stay in the menu bar until the user has seen them, and one that repeats is set again.
+priv fn ring(mut me: cast.Memory, all: Vec<Timer>, now: i64, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let left: Vec<Timer> = []
+    let said: Vec<str> = []
+    let times: i64 = 0
+    for t in all {
+        if t.is_ringing || t.at > now {
+            left.push(t.clone())
+            continue
+        }
+        let is_late = now - t.at > LATE
+        said.push(if is_late { "${t.name()} was at ${cast.show_clock(t.at)}" } else { t.name() })
+        // An alarm wakes someone, and a timer only says that the tea is ready.
+        if !is_late { times = std.num.max(times, if t.span > 0 { 5 } else { 60 }) }
+        let rings = t.clone()
+        rings.is_ringing = true
+        if t.days != 0 {
+            left.push(Timer { at: next_on(t.minutes, t.days, now), ..t.clone() })
+            rings.days = 0
+            rings.id = "${t.id}!"
+            left.retain { old => old.id != rings.id } // That of the day before, if nobody has seen it.
+        }
+        left.push(move rings)
+    }
+    out.toast = std.text.join(said, ", ")
+    let sound = me.setting("sound")
+    if times > 0 && sound != "None" {
+        out.stop.push(SOUND.clone())
+        let command = "for _ in $(/usr/bin/jot $times); do /usr/bin/afplay /System/Library/Sounds/${if sound.is_empty() { "Glass" } else { sound }}.aiff; sleep 1; done"
+        out.start.push(cast.Program { id: SOUND.clone(), path: "/bin/sh", arguments: ["-c", command] })
+    }
+    let _ = put(mut me, left)
+    keep_awake(mut me, left, mut out)
+}
+
+/// A timer that runs keeps the Mac from falling asleep by itself, because it would not ring then. An alarm does not: it can be days away.
+priv fn keep_awake(mut me: cast.Memory, all: Vec<Timer>, mut out: cast.Reply) {
+    let is_wanted = all.any({ t => t.span > 0 && !t.is_ringing })
+    if is_wanted == me.vars.contains(IS_HELD) { return }
+    if is_wanted {
+        me.vars.insert(IS_HELD.clone(), "")
+        out.start.push(cast.Program { id: AWAKE.clone(), path: "/bin/sh", arguments: ["-c", r#"exec /usr/bin/caffeinate -i -w "$PPID""#] })
+    } else {
+        let _ = me.vars.remove(IS_HELD)
+        out.stop.push(AWAKE.clone())
+    }
+}
+
+priv fn when_text(t: Timer, now: i64) -> str needs { std.sys.Clock } {
+    if t.days != 0 { return "${cast.show_clock(t.at)} ${show_days(t.days)}" }
+    if t.span > 0 { return "${cast.show_span(t.span)}, at ${cast.show_clock(t.at)}" }
+    let days = std.time.days_from_civil(cast.local_time(t.at).date) - std.time.days_from_civil(cast.local_time(now).date)
+    if days == 1 { "${cast.show_clock(t.at)} tomorrow" } else { cast.show_clock(t.at) }
+}
+
+priv fn timer_row(t: Timer, now: i64) -> cast.Item needs { std.sys.Clock } {
+    let left = std.num.max(t.at - now, 0)
+    let subtitle = if t.is_ringing { "It was ${cast.show_clock(t.at)}. Enter when you have seen it" } else if t.span > 0 { "${cast.show_countdown(left)} left. Enter deletes it" } else { "${when_text(t, now)}, in ${cast.show_span(std.num.max(left, 60) / 60 * 60)}. Enter deletes it" }
+    cast.Item {
+        id: "$DROP${t.id}",
+        title: t.name(),
+        subtitle,
+        icon: if t.is_ringing { "bell.fill" } else if t.span > 0 { "timer" } else { "alarm" },
+        progress: if t.span > 0 && !t.is_ringing { .Some(1.0 - left.to_f64() / t.span.to_f64()) } else { .None },
+        score: if t.is_ringing { 1 } else { -left },
+    }
+}
+
+/// It says what was meant, so that a pin or a shortcut for it works every time.
+pub fn Wish.id(w: Wish) -> str {
+    let (kind, value) = match w.when {
+        .In(seconds) => ("in", seconds)
+        .At(minutes) => ("at", minutes)
+    }
+    "$kind $value ${w.days} ${if w.is_tomorrow { "1" } else { "0" }} ${w.label}"
+}
+
+pub fn wish_of(id: str) -> Option<Wish> {
+    let parts = id.split(" ")
+    if parts.len() < 5 { return .None }
+    let value = std.num.parse_i64(parts[1]) ?? return .None
+    .Some(Wish {
+        when: if parts[0] == "in" { .In(value) } else { .At(value) },
+        days: std.num.parse_i64(parts[2]) ?? 0,
+        is_tomorrow: parts[3] == "1",
+        label: std.text.join([p.clone() for p in parts[4..]], " ").replace("\t", " "),
+    })
+}
+
+priv fn Wish.timer(w: Wish, id: str, now: i64) -> Timer needs { std.sys.Clock } {
+    let t = Timer { id: id.clone(), at: w.due(now), span: 0, days: w.days, label: w.label.clone() }
+    match w.when {
+        .In(seconds) => t.span = seconds
+        .At(minutes) => t.minutes = minutes
+    }
+    t
+}
+
+priv fn wish_row(w: Wish, now: i64, score: i64) -> cast.Item needs { std.sys.Clock } {
+    let t = w.timer("", now)
+    let left = cast.show_span(std.num.max(t.at - now, 60) / 60 * 60)
+    cast.Item { id: "$SET${w.id()}", title: "${t.name()}: ${when_text(t, now)}", subtitle: if t.span > 0 { "Start the timer" } else { "In $left" }, icon: if t.span > 0 { "timer" } else { "alarm" }, score }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, Timers } { cast.serve(state, op, input, mut out) }
+}

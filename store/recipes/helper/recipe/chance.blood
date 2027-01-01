@@ -1,0 +1,36 @@
+/// Chance: Bloodcast's helper gets a few random bytes at the start, and everything drawn comes out of them. So the same draw says the
+/// same thing in every line of an answer, and `draw:4,2` is another one than `draw:4,1`.
+namespace recipe
+
+/// A number out of nowhere, for the draw called `name`.
+pub fn luck(k: Known, name: str) -> u64 {
+    let from = std.bytes.of_str("${kit.fact(k.ask, "luck")} ${k.nr} $name")
+    let all = std.crypto.sha256(from.view_of())
+    let n: u64 = 0
+    for i in 0u64..8u64 { n = (n << 8u64) | all[i].to_u64() }
+    n
+}
+
+/// So many letters out of `from`, each of which can come again.
+pub fn drawn(k: Known, from: str, with: str) -> str {
+    let letters = letters_in(from)
+    let two = with.split(",")
+    let many = std.num.min(std.num.parse_u64(two[0u64].trim()) ?? 1u64, 1000u64)
+    let which = if two.len() > 1u64 { two[1u64].clone() } else { "" }
+    if letters.len() == 0u64 { return "" }
+    std.text.join([letters[luck(k, "$which $i") % letters.len()].clone() for i in 0u64..many], "")
+}
+
+/// Whether a recipe leaves something to chance. Only then the bytes are asked for.
+pub fn by_chance(recipe: str) -> bool { recipe.contains("draw:") || recipe.contains("random(") || recipe.contains("\nshuffle") || recipe.contains(" shuffle") || recipe.contains("{new.uuid") }
+
+pub fn uuid(k: Known, which: str) -> str {
+    let hex = drawn(k, "0123456789abcdef", "32,$which")
+    "${hex[0u64..8u64]}-${hex[8u64..12u64]}-4${hex[13u64..16u64]}-${"89ab"[luck(k, "v$which") % 4u64..luck(k, "v$which") % 4u64 + 1u64]}${hex[17u64..20u64]}-${hex[20u64..32u64]}"
+}
+
+pub fn shuffled(k: Known, all: Vec<kit.Json>) -> Vec<kit.Json> {
+    let keys: Vec<(u64, u64)> = [(luck(k, "s$i"), i) for i in 0u64..all.len()]
+    keys.sort_by { a, b => if a.0 < b.0 { std.Ordering.Less } else if a.0 > b.0 { std.Ordering.Greater } else { std.Ordering.Equal } }
+    [all[x.1].clone() for x in keys]
+}

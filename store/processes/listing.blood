@@ -1,0 +1,171 @@
+namespace processes
+
+/// Something that runs: one process, or an app with all of its helpers.
+@derive(bind.Pack)
+pub struct Process {
+    /// Of an app, that of its main program.
+    pid: i64
+    name: str
+    /// As `ps` says it: a whole path, or only the word that started it.
+    path: str
+    /// The path of the app that it is in, or empty.
+    app: str = ""
+    /// As `ps` says it. With the number, it tells this process from a later one.
+    started: str
+    /// In percent of one core.
+    processor: f64
+    /// In bytes.
+    memory: i64
+    count: u64 = 1
+    ports: Vec<str> = []
+    /// Where it was started, if it holds a port: that tells one server from another.
+    folder: str = ""
+    /// A part of macOS, which is shown for its port but never ended.
+    is_system: bool = false
+}
+
+pub const LISTING: str = "listing"
+
+/// Only what belongs to the user. First a line with the numbers of Oxyglobin and of this shell, which are left out.
+pub fn listing_job() -> cast.Job {
+    let command = r#"export LC_ALL=C
+echo "$PPID $$"
+/bin/ps -x -o pid=,ppid=,%cpu=,rss=,lstart=,comm=
+echo PORTS
+/usr/sbin/lsof -nP -a -u "$(/usr/bin/id -u)" -iTCP -sTCP:LISTEN -Fn
+echo FOLDERS
+holders="$(/usr/sbin/lsof -nP -a -u "$(/usr/bin/id -u)" -iTCP -sTCP:LISTEN -t | /usr/bin/paste -sd, -)"
+[ -z "$holders" ] || /usr/sbin/lsof -a -p "$holders" -d cwd -Fn
+exit 0"#
+    cast.Job { id: LISTING.clone(), path: "/bin/sh", arguments: ["-c", command] }
+}
+
+/// Ends it if it is still the same one, and waits up to 3 seconds to see whether that worked. Its `id` is the name, for the message.
+pub fn ending_job(p: Process, is_forced: bool) -> cast.Job {
+    let command = r#"export LC_ALL=C
+same() { [ "$(/bin/ps -p "$pid" -o lstart= | /usr/bin/xargs)" = "$started" ]; }
+same || { echo other; exit; }
+kill "-$signal" "$pid" || { echo failed; exit; }
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do same || { echo ended; exit; }; sleep 0.2; done
+echo busy"#
+    cast.Job {
+        id: p.name.clone(),
+        path: "/bin/sh",
+        arguments: ["-c", command],
+        variables: [
+            cast.Variable { name: "pid", value: "${p.pid}" }
+            cast.Variable { name: "started", value: p.started.clone() }
+            cast.Variable { name: "signal", value: if is_forced { "KILL" } else { "TERM" } }
+        ],
+    }
+}
+
+/// Reads what `listing_job` wrote.
+pub fn listed(output: str) -> Vec<Process> {
+    let ports_at = output.find("\nPORTS\n") ?? return []
+    let folders_at = output.find("\nFOLDERS\n") ?? return []
+    let lines = output[..ports_at].clone().lines()
+    let (own, shell) = two(lines[0])
+    let ports = by_process(output[ports_at + 7..folders_at + 1].clone())
+    let folders = by_process(output[folders_at + 9..].clone())
+    let out: Vec<Process> = []
+    for line in lines[1..] {
+        let (words, path) = split_off(line, 9)
+        if words.len() < 9 || path.is_empty() { continue }
+        let pid = number(words[0])
+        let parent = number(words[1])
+        if [own, shell].any({ n => n == pid || n == parent }) { continue }
+        let p = Process {
+            pid,
+            name: name_of(path),
+            path: path.clone(),
+            app: app_of(path),
+            started: std.text.join([w.clone() for w in words[4..9]], " "),
+            processor: std.num.parse_f64(words[2]) ?? 0.0,
+            memory: number(words[3]) * 1024,
+            is_system: ["/System/Library/", "/usr/libexec/", "/usr/sbin/", "/System/Volumes/", "/System/Cryptexes/", "/System/iOSSupport/"].any({ s => path.starts_with(s) }),
+        }
+        if ports.lookup(pid) is .Some(all) { for address in all { add_port(mut p.ports, address) } }
+        if folders.lookup(pid) is .Some(all) && p.app.is_empty() { p.folder = all[0].clone() }
+        add(mut out, move p)
+    }
+    out
+}
+
+/// A helper counts for the app that it is in.
+priv fn add(mut all: Vec<Process>, move p: Process) {
+    if !p.app.is_empty() {
+        for i in 0..all.len() {
+            if all[i].app != p.app { continue }
+            // The main program is the one right in the app.
+            if is_main(p) && !is_main(all[i]) {
+                all[i].pid = p.pid
+                all[i].path = p.path.clone()
+                all[i].started = p.started.clone()
+            }
+            all[i].processor += p.processor
+            all[i].memory += p.memory
+            all[i].count += 1
+            for port in p.ports { if !all[i].ports.contains(port) { all[i].ports.push(port.clone()) } }
+            return
+        }
+    }
+    all.push(move p)
+}
+
+priv fn is_main(p: Process) -> bool {
+    let start = "${p.app}/Contents/MacOS/"
+    p.path.starts_with(start) && !p.path[start.len()..].contains("/")
+}
+
+/// `/Applications/Mail.app` for anything in it, also in another app in it.
+priv fn app_of(path: str) -> str {
+    let end = path.find(".app/") ?? return ""
+    path[..end + 4].clone()
+}
+
+priv fn name_of(path: str) -> str {
+    let app = app_of(path)
+    let whole = if app.is_empty() { path.clone() } else { app[..app.len() - 4].clone() }
+    if whole.starts_with("-") { return whole[1..].clone() } // A shell of a login is `-zsh`.
+    whole[(whole.rfind("/") ?? return whole.clone()) + 1..].clone()
+}
+
+/// The lines of `lsof -F`: `p123` starts a process, and `n` is before each name.
+priv fn by_process(text: str) -> Map<i64, Vec<str>> {
+    let out: Map<i64, Vec<str>> = Map.new()
+    let pid: i64 = 0
+    for line in text.lines() {
+        if line.starts_with("p") { pid = number(line[1..]) }
+        if !line.starts_with("n") { continue }
+        let names = out.lookup(pid) ?? []
+        names.push(line[1..].clone())
+        out.insert(pid, names)
+    }
+    out
+}
+
+/// `*:3000` and `[::1]:3000`.
+priv fn add_port(mut ports: Vec<str>, address: str) {
+    let port = address[(address.rfind(":") ?? return) + 1..].clone()
+    if !ports.contains(port) { ports.push(port) }
+}
+
+priv fn two(line: str) -> (i64, i64) {
+    let (words, rest) = split_off(line, 1)
+    if words.is_empty() { (0, 0) } else { (number(words[0]), number(rest)) }
+}
+
+/// The first `count` words, and what is after them, which can have spaces.
+priv fn split_off(line: str, count: u64) -> (Vec<str>, str) {
+    let words: Vec<str> = []
+    let rest = line.trim().clone()
+    while words.len() < count {
+        let end = rest.find(" ") ?? break
+        words.push(rest[..end].clone())
+        rest = rest[end..].trim().clone()
+    }
+    (words, rest)
+}
+
+priv fn number(text: str) -> i64 { std.num.parse_i64(text.trim()) ?? 0 }

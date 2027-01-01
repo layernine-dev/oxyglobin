@@ -158,6 +158,9 @@ Of files it keeps only where they are, so one that you delete or move cannot be 
 To type and paste into other apps, Oxyglobin needs a permission. The first emoji, snippet or clipboard item you pick asks for it: turn on
 Oxyglobin in System Settings > Privacy & Security > Accessibility. Without it, what you pick is only copied.
 
+"Paste As…" in the `⌘K` menu of a text lists other ways to write it: readable JSON, capitals, `snake_case`, sorted lines, Base64 and more.
+For a color that is Hex, RGB and HSL. "Change Copied Text" does the same with what you copied last.
+
 ### Snippets
 
 "Open Snippets Folder" opens `~/.config/oxyglobin/snippets`. Each `.toml` file in it can have any number of snippets, and saved changes
@@ -305,6 +308,66 @@ window was. They have no shortcuts until you give them some with `⌘K`. This ne
 
 "Back to Where It Was" is for the last place that you gave the window yourself, until Oxyglobin quits. On a display that stands upright, the
 thirds are on top of each other. A window in full screen cannot be moved, and some apps have windows that do not get as small as a third.
+
+### Keep Awake
+
+Get it with "Get Plugins". Its cup in the menu bar opens a small window: a switch, buttons from 15 minutes to 8 hours, ∞ and "Until…", and
+whether the display stays on too. Or type `awake 2h`, `awake 45` (minutes), `awake until 18:00` or `keep awake for 3 hours`. "Toggle Keep Awake"
+can have a shortcut. It ends with Oxyglobin, and closing the lid still puts a Mac to sleep. A setting hides the cup while it is off.
+
+### Timers and alarms
+
+`timer` and a space lists them. Type `10 min tea`, `7:30 weekdays`, `tomorrow 9am call Mum`, `every monday 8:00 bins` or, in German, `halb acht`
+and `in 20 min Tee`. Without the keyword, `alarm 7:30` and `remind me to call Mum at 5pm` work too.
+
+One that is due rings, and its name stays in the menu bar until you click it. The menu there has "5 More Minutes". All are kept when Oxyglobin
+restarts. A timer that runs keeps the Mac from falling asleep by itself. An alarm does not, because it can be days away: one that came while
+the Mac slept is told when it wakes up, without a sound.
+
+### Processes
+
+`kill` and a space lists what you run, with what it uses. An app counts with all of its helpers. Enter asks an app to quit, as `⌘Q` does. Anything
+else needs a second Enter. "Force Quit" is in the `⌘K` menu. `port 3000` finds what holds that port, and in which folder it was started. Only
+your own processes are there, and parts of macOS are shown but never ended.
+
+### Projects
+
+`pro` and a space lists the folders you worked on, the latest first: Git repositories in `~/dev`, `~/Developer`, `~/Code`, `~/Projects`, `~/src`,
+`~/repos`, `~/git`, `~/work`, `~/workspace`, `~/GitHub` and `~/Sites`, and what VS Code, its relatives and the apps of JetBrains had open. Those open in the app that had
+them. A setting says which app opens the rest.
+
+### Recipes
+
+A recipe is a text file that asks a site and says which rows to show, or that only reckons. Type `rx` and a space to find one. The pane next to
+the list says which sites it may ask, and Enter installs it. Then find it by name, or type `rx crates: serde`. More to do is in the `⌘K` menu, also
+its settings and "Remove Recipe".
+
+They come from [Bloodcast-extensions](https://github.com/ChloeVPin/Bloodcast-extensions), the collection of
+[Bloodcast](https://github.com/ChloeVPin/Bloodcast), and are made for it. Oxyglobin offers the ones that it can run: about 500 that only
+read public pages or work offline. It does not run those that need a key or an account, send something, use other apps or start programs.
+
+To write your own, make a folder in `~/.config/oxyglobin/recipes` with two files. `quakes/about.txt`:
+
+```
+name Earthquakes
+needs internet earthquake.usgs.gov
+command quakes Earthquakes Today
+```
+
+And `quakes/recipe.txt`:
+
+```
+[quakes]
+fetch https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson
+each features
+  row {properties.place}
+  note {properties.mag|decimal:1}
+  open {properties.url}
+end
+```
+
+Type `rx` and a space to have it read. [How recipes work](https://github.com/ChloeVPin/Bloodcast/blob/main/docs/recipes.md) has all the words.
+A recipe asks only the sites that `needs internet` names, over https.
 
 ### Menu commands
 

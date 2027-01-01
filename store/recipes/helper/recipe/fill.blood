@@ -1,0 +1,554 @@
+/// Filling in what stands in braces: `{name}`, `{stars|short}`, `{state|map:open=Open,*=Closed}`.
+namespace recipe
+
+/// What Bloodcast works out of a text, once the secrets are in. See docs/extensions.md.
+priv const WORKED_OUT: [str; 10] = ["base64", "bytes64", "encode", "md5", "sha1", "sha256", "sha512", "hmac-sha1", "hmac-sha256", "hmac-sha512"]
+
+/// How what is filled in has to be written where it goes.
+@derive(Copy, Eq)
+pub enum Into {
+    Text
+    Address
+    Json
+    Script
+}
+
+/// An element that is being shown, and those around it.
+pub struct Here {
+    pub one: kit.Json
+    /// The names in it with tabs around them, once something in it is gone through. Then a name that it lacks is not looked for again and
+    /// again in what can be a whole answer.
+    pub names: str = ""
+}
+
+/// What a recipe can name: the parts of the answers, from the innermost list outwards, and what it called something.
+pub struct Known {
+    pub ask: kit.Ask
+    /// What the row before handed over, without the word that chose the block.
+    pub value: str = ""
+    pub here: Vec<Here> = []
+    pub named: Vec<(str, kit.Json)> = []
+    pub kept: Vec<Kept> = []
+    /// The whole recipe, for the lists that it brings along.
+    pub recipe: str = ""
+    /// What the last site said that refused, and the headers of the last answer that was asked for some.
+    pub refusal: str = ""
+    pub heads: Vec<(str, str)> = []
+    /// The number of the element in its list, from 1.
+    pub nr: u64 = 0
+}
+
+/// A text with its braces filled in, and whether there was one, all of them had something, and any had.
+pub struct Filled {
+    pub text: str = ""
+    pub asked: u64 = 0
+    pub had: u64 = 0
+}
+
+/// Whether a line is worth showing: it has nothing to fill in, or something was there for it.
+pub fn Filled.says(f: Filled) -> bool { f.asked == 0u64 || f.had > 0u64 }
+pub fn Filled.whole(f: Filled) -> bool { f.asked == f.had }
+
+/// Where the brace that opens at `from` is closed, or the end.
+pub fn closed(text: str, from: u64) -> u64 {
+    let open: u64 = 0
+    for i in from..text.len() {
+        if text.byte(i) == 123u8 { open += 1u64 }
+        if text.byte(i) == 125u8 {
+            open -= 1u64
+            if open == 0u64 { return i }
+        }
+    }
+    text.len()
+}
+
+/// Whether what stands in braces is a name, and not a piece of JSON or CSS.
+pub fn is_name(b: u8) -> bool { (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) || b == 46u8 || b == 95u8 || b == 64u8 }
+
+pub fn fill(k: Known, text: str, into: Into) -> Filled {
+    let out = Filled {}
+    let at: u64 = 0
+    let from: u64 = 0
+    while at < text.len() {
+        let b = text.byte(at)
+        if b == 92u8 && at + 1u64 < text.len() && (text.byte(at + 1u64) == 110u8 || text.byte(at + 1u64) == 116u8) && !(into is .Json) {
+            out.text.push(text[from..at])
+            out.text.push(if text.byte(at + 1u64) == 110u8 { "\n" } else { "\t" })
+            at += 2u64
+            from = at
+            continue
+        }
+        if b != 123u8 || at + 1u64 >= text.len() || !(is_name(text.byte(at + 1u64)) || text.byte(at + 1u64) == 61u8) {
+            at += 1u64
+            continue
+        }
+        let end = closed(text, at)
+        if end == text.len() { break }
+        out.text.push(text[from..at])
+        let inner = text[at + 1u64..end].clone()
+        at = end + 1u64
+        from = at
+        if inner.starts_with("secret:") {
+            // Bloodcast fills that in. Nobody here learns it.
+            out.text.push("{$inner}")
+            continue
+        }
+        if WORKED_OUT.find_index(|n| inner.starts_with("$n:")) is .Some(i) {
+            let how = WORKED_OUT[i]
+            out.text.push("{$how:${fill(k, inner[how.len() + 1u64..], .Text).text}}")
+            continue
+        }
+        let (said, raw) = joined(k, inner, into) ?? value_of(k, inner)
+        // What `json` wrote is JSON already, and goes into a body as it is.
+        let raw = raw || into is .Json && inner.ends_with("|json")
+        out.asked += 1u64
+        if said.len() > 0u64 { out.had += 1u64 }
+        out.text = harmless("${out.text}${if raw || (into is .Address && out.text.len() == 0u64) { said } else { written_for(said, into, out.text.contains("?")) }}", out.text.len(), into)
+    }
+    out.text.push(text[from..])
+    out
+}
+
+/// `{team|then:&team={team}}` in an address: what the recipe writes there joins the address as it stands, and only what braces
+/// bring into it is encoded.
+priv fn joined(k: Known, inner: str, into: Into) -> Option<(str, bool)> {
+    if !(into is .Address) { return .None }
+    let steps = steps_of(inner)
+    let last = steps[steps.len() - 1u64].clone()
+    if steps.len() < 2u64 || !(last.starts_with("then:&") || last.starts_with("then:?")) { return .None }
+    let (said, _) = value_of(k, inner[0u64..inner.len() - last.len() - 1u64].clone())
+    .Some((if holds(said) { fill(k, last[5u64..].clone(), .Address).text } else { "" }, true))
+}
+
+/// How what stands for a secret begins that was typed for a question. It has a mark in it that no site can guess.
+priv const TYPED_SECRET: str = "{secret:answer:"
+
+/// What Bloodcast fills in or works out, in `talk.blood`.
+priv const FILLED_IN: [str; 11] = ["secret", "base64", "bytes64", "encode", "md5", "sha1", "sha256", "sha512", "hmac-sha1", "hmac-sha256", "hmac-sha512"]
+
+/// `text` with what came from a site or was typed, from `from` on. Bloodcast fills in a secret where its name stands in braces, and
+/// only the recipe may put it there.
+priv fn harmless(text: str, from: u64, into: Into) -> str {
+    // A sign that the recipe began may be completed by what came. One that was whole before is the recipe's own.
+    let near = from
+    for i in (if from > 13u64 { from - 13u64 } else { 0u64 })..from {
+        if text.byte(i) == 123u8 { near = i }
+        if text.byte(i) == 58u8 { near = from }
+    }
+    let new = text[near..].clone()
+    if !new.contains("{") { return text.clone() }
+    let brace = match into { .Json => "\\u007b", .Address => "%7B", _ => "{ " }
+    for name in FILLED_IN { new = new.replace("{$name:", "$brace$name:") }
+    new = new.replace("${brace}secret:answer:", TYPED_SECRET).replace("${brace}encode:$TYPED_SECRET", "{encode:$TYPED_SECRET")
+    "${text[0u64..near]}$new"
+}
+
+priv fn written_for(said: str, into: Into, behind: bool) -> str {
+    // On its own in an address Bloodcast has to encode it: only there it is known what it says.
+    if into is .Address && said.starts_with(TYPED_SECRET) && closed(said, 0u64) + 1u64 == said.len() { return "{encode:$said}" }
+    match into {
+        .Text => said.clone()
+        // A path keeps its slashes. Behind the question mark they are letters like others.
+        .Address => if behind { kit.encoded(said) } else { std.text.join([kit.encoded(p) for p in said.split("/")], "/") }
+        .Json => {
+            let whole = kit.in_json(said)
+            whole[1u64..whole.len() - 1u64].clone()
+        }
+        .Script => said.replace("\\", "\\\\").replace("\"", "\\\"")
+    }
+}
+
+/// The pieces of `text` between lines `|` that stand in no braces with a name. `replace:{{=` has none.
+priv fn steps_of(text: str) -> Vec<str> {
+    if !text.contains("{") && !text.contains("||") { return [p.clone() for p in text.split("|")] }
+    let out: Vec<str> = []
+    let open: u64 = 0
+    let from: u64 = 0
+    for i in 0u64..text.len() {
+        let b = text.byte(i)
+        if b == 123u8 && i + 1u64 < text.len() && (is_name(text.byte(i + 1u64)) || (text.byte(i + 1u64) == 61u8 && i == 0u64)) { open += 1u64 }
+        if b == 125u8 && open > 0u64 { open -= 1u64 }
+        // `||` between two conditions is no filter.
+        let twice = text.starts_with("=") && ((i + 1u64 < text.len() && text.byte(i + 1u64) == 124u8) || (i > 0u64 && text.byte(i - 1u64) == 124u8))
+        if b == 124u8 && open == 0u64 && !twice {
+            out.push(text[from..i].clone())
+            from = i + 1u64
+        }
+    }
+    out.push(text[from..].clone())
+    out
+}
+
+/// What `inner` stands for: a path, and what is done with it. The second says that it goes in as it is.
+pub fn value_of(k: Known, inner: str) -> (str, bool) {
+    let steps = steps_of(inner)
+    // Of several places the first that says something.
+    let part = kit.json("")
+    if steps[0u64].starts_with("=") { part = text_part(reckoned(k, steps[0u64][1u64..].clone())) } else {
+        // `{hourly.rain.{i}}` is the element with that number.
+        let places = if steps[0u64].contains("{") { fill(k, steps[0u64], .Text).text } else { steps[0u64].clone() }
+        for place in places.split(",") {
+            part = part_at(k, place.trim())
+            if part.there() && part.text().len() > 0u64 { break }
+        }
+    }
+    let said = part.text().replace("\u{200B}", "").trim_end().clone()
+    let raw = false
+    for i in 1u64..steps.len() {
+        let step = steps[i].clone()
+        let at = std.text.find(step, ":") ?? step.len()
+        let name = step[0u64..at].trim().clone()
+        let with = if at < step.len() { step[at + 1u64..].clone() } else { "" }
+        // What to say instead, or to reckon with, can come from braces: `{typed|or:{clipboard}}`, `{typed|draw:{size}}`.
+        if with.contains("{") && (name == "or" || name == "then" || name == "replace" || name == "without" || name == "times" || name == "over" || name == "plus" || name == "later" || name == "pad" || name == "repeat" || name == "base" || name == "from" || name == "draw") { with = fill(k, with, .Text).text }
+        match name {
+            "raw" => raw = true
+            "json" => said = if part.there() { kit.readable(part.written()) } else { "" }
+            "count" => said = "${count_of(part)}"
+            "sum" => {
+                let sum = 0.0
+                for one in names_in(part, with) { sum += number(one) }
+                said = exact(sum)
+            }
+            "letters" | "words" => {
+                let two = with.split("/")
+                said = respelled(said, list_in(k.recipe, two[0u64]), name == "words", if two.len() > 1u64 { with[two[0u64].len() + 1u64..].clone() } else if name == "words" { " " } else { "" })
+            }
+            "draw" => said = drawn(k, said, with)
+            "look" => said = looked_up(list_in(k.recipe, with), said) ?? ""
+            "list" => said = std.text.join(names_in(part, with), ", ")
+            // A text in pieces, some of them bold or a link: put together as they are, with the blanks at their ends.
+            "join" => said = std.text.join(names_in(part, with), "")
+            "or" => if said.len() == 0u64 { said = with }
+            "then" => said = if holds(said) { with } else { "" }
+            _ => if said.len() > 0u64 { said = changed(k.ask, said, name, with) }
+        }
+    }
+    (said, raw)
+}
+
+/// The texts in a list, or what stands at `path` in each of its parts.
+priv fn names_in(part: kit.Json, path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for one in part.list("") {
+        let said = if path.len() > 0u64 { one.say(path) } else { one.text() }
+        if said.len() > 0u64 { out.push(said) }
+    }
+    out
+}
+
+priv fn count_of(part: kit.Json) -> u64 {
+    let n = part.list("").len()
+    if n > 0u64 { n } else { part.pairs("").len() }
+}
+
+/// Whether a value means yes.
+pub fn holds(said: str) -> bool { said.len() > 0u64 && said != "false" && said != "0" && said != "null" }
+
+priv fn text_part(text: str) -> kit.Json { kit.json(kit.in_json(text)) }
+
+/// The part of the answers that `path` names.
+pub fn part_at(k: Known, path: str) -> kit.Json {
+    let first = (path.split(".")[0u64]).clone()
+    let rest = if first.len() < path.len() { path[first.len() + 1u64..].clone() } else { "" }
+    if path == "." { return if k.here.len() > 0u64 { k.here[k.here.len() - 1u64].one.clone() } else { kit.json("") } }
+    // `{.language}` is what the element itself says, where a name alone is one that is always there.
+    if path.starts_with(".") { return if k.here.len() > 0u64 { k.here[k.here.len() - 1u64].one.at(path[1u64..]) } else { kit.json("") } }
+    // What the recipe itself named comes before all that is always there.
+    for i in 0u64..k.named.len() {
+        // It can be a whole answer, so nothing of it is copied before it is the right one.
+        let nr = k.named.len() - 1u64 - i
+        if k.named[nr].0 == first { return if rest.len() > 0u64 { k.named[nr].1.at(rest) } else { k.named[nr].1.clone() } }
+    }
+    if path.starts_with("selection.files") {
+        let files = kit.json("[${std.text.join([kit.in_json(f) for f in kit.files(k.ask)], ",")}]")
+        return if path.len() > 16u64 { files.at(path[16u64..].clone()) } else { files }
+    }
+    let special: Option<str> = match first {
+        "typed" => Option.Some(k.ask.typed.trim().clone())
+        "value" => Option.Some(piece(k.value, rest, "\t"))
+        "nr" => Option.Some("${k.nr}")
+        // `{new.uuid}`, and `{new.uuid.2}` for another one.
+        "new" => if rest.starts_with("uuid") { Option.Some(uuid(k, rest)) } else { .None }
+        "set" => Option.Some(kit.setting(k.ask, rest))
+        "answer" => Option.Some(kit.answered(k.ask, rest))
+        "more" => if kit.further(k.ask).len() > 0u64 { Option.Some(piece(kit.further(k.ask), rest, "\t")) } else { .None }
+        "header" => if k.heads.len() > 0u64 { Option.Some(header_in(k.heads, rest)) } else { .None }
+        // With a path behind it, such as `home.runs`, it is a part of an answer.
+        "now" | "moment" | "language" | "home" | "every" | "filter" | "clipboard" | "selection" => if rest.len() == 0u64 { Option.Some(kit.fact(k.ask, first)) } else { .None }
+        _ => .None
+    }
+    if first == "refusal" && k.refusal.len() > 0u64 { return if rest.len() > 0u64 { kit.json(k.refusal).at(rest) } else { text_part(kit.reason(k.refusal)) } }
+    if special is .Some(said) && !(rest.len() == 0u64 && said.len() == 0u64 && (first == "value" || first == "filter" || first == "answer")) { return text_part(said) }
+    for i in 0u64..k.here.len() {
+        let nr = k.here.len() - 1u64 - i
+        if k.here[nr].names.len() > 0u64 && first.len() > 0u64 && !k.here[nr].names.contains("\t$first\t") { continue }
+        // A line of text has columns, by their number.
+        if i == 0u64 && (std.num.parse_u64(path) ?? 0u64) > 0u64 {
+            let line = k.here[nr].one.text()
+            if line.len() > 0u64 { return text_part(piece(line, path, "\t")) }
+        }
+        let found = k.here[nr].one.at(path)
+        if found.there() { return found }
+    }
+    kit.json("")
+}
+
+/// The header `name`. `link.next` is the address of the next page in one that is written as `<https://…>; rel="next"`.
+priv fn header_in(heads: Vec<(str, str)>, name: str) -> str {
+    let full = std.text.join([h.1.clone() for h in heads if h.0 == name.lower()], ", ")
+    if full.len() > 0u64 || !name.starts_with("link.") { return full }
+    let wanted = "rel=${name[5u64..]}"
+    for one in std.text.join([h.1.clone() for h in heads if h.0 == "link"], ", ").split("<") {
+        let two = one.split(">")
+        if two.len() < 2u64 { continue }
+        let marks = two[1u64].replace("\"", "").replace(" ", "").replace(",", ";")
+        if marks.split(";").any(|m| m == wanted) { return two[0u64].clone() }
+    }
+    ""
+}
+
+/// Piece number `nr` of `text`, from 1, or all of it. Without a `between` in it the pieces are its words.
+priv fn piece(text: str, nr: str, between: str) -> str {
+    if nr.len() == 0u64 { return text.clone() }
+    let n = std.num.parse_u64(nr) ?? 0u64
+    let all = if text.contains(between) { [p.clone() for p in text.split(between)] } else { [w.clone() for w in text.split(" ") if w.len() > 0u64] }
+    if n == 0u64 || n > all.len() { "" } else { all[n - 1u64].trim().clone() }
+}
+
+/// A time in words of a site, or as a number of seconds or thousandths.
+pub fn moment(said: str) -> Option<i64> {
+    let n = std.num.parse_i64(said) ?? 0
+    // Archives write 20261228041108.
+    if said.len() == 14u64 && n > 19000000000000 && n < 21000000000000 { return kit.time_of("${said[0u64..4u64]}-${said[4u64..6u64]}-${said[6u64..8u64]}T${said[8u64..10u64]}:${said[10u64..12u64]}:${said[12u64..14u64]}Z") }
+    if n > 100000000000 { return .Some(n / 1000) }
+    if n > 100000000 { return .Some(n) }
+    kit.time_of(said)
+}
+
+/// So many bytes from that place on: the second colour of `e3fdfdcbf1f5` is `cut:6,6`.
+priv fn cut(said: str, from: u64, many: u64) -> str {
+    let start = if from < said.len() { from } else { said.len() }
+    let end = if many < said.len() - start { start + many } else { said.len() }
+    said[start..end].clone()
+}
+
+/// When what the user typed was, in seconds: in their own zone unless it says one. A time of day alone is today's.
+priv fn typed_moment(a: kit.Ask, said: str) -> Option<i64> {
+    let t = said.trim()
+    let clock = (t.len() == 4u64 || t.len() == 5u64) && t.contains(":")
+    let today = iso(kit.now(a) + kit.zone(a))[0u64..10u64].clone()
+    let full = if clock { "$today ${if t.len() == 4u64 { "0" } else { "" }}$t" } else { t }
+    let .Some(at) = kit.time_of(full) else { return .None }
+    let behind = if full.len() > 10u64 { full[10u64..].clone() } else { "" }
+    let says = behind.ends_with("Z") || behind.contains("+") || behind.contains("-")
+    .Some(if says { at } else { at - kit.zone(a) })
+}
+
+/// An amount as services want it, with all its places and nothing between the thousands: `1234.50`.
+priv fn fixed(n: f64, places: u64) -> str {
+    let said = kit.decimal(n, places).replace(",", "")
+    let had = if said.split(".").len() > 1u64 { said.split(".")[1u64].len() } else { 0u64 }
+    if places > 0u64 && had == 0u64 { said = "$said." }
+    for _ in had..places { said = "${said}0" }
+    said
+}
+
+/// A time of day such as `23:00`, so many minutes later, or earlier with a number below nought.
+priv fn later(said: str, minutes: i64) -> str {
+    let two = said.split(":")
+    if two.len() != 2u64 { return "" }
+    let h = std.num.parse_i64(two[0u64].trim()) ?? -1
+    let m = std.num.parse_i64(two[1u64].trim()) ?? -1
+    if h < 0 || h > 23 || m < 0 || m > 59 { return "" }
+    let day = 1440
+    let at = ((h * 60 + m + minutes % day) % day + day) % day
+    "${if at / 60 < 10 { "0" } else { "" }}${at / 60}:${if at % 60 < 10 { "0" } else { "" }}${at % 60}"
+}
+
+priv fn capitalized(said: str) -> str {
+    let end = said.floor_char_boundary(4u64)
+    for (at, _) in said.char_indices() { if at > 0u64 { end = at; break } }
+    "${said[0u64..end].upper()}${said[end..]}"
+}
+
+priv fn number(said: str) -> f64 { std.num.parse_f64(said.replace(",", "")) ?? 0.0 }
+priv fn bare(n: f64) -> str { kit.decimal(n, 6u64).replace(",", "") }
+
+priv fn two_digits(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// A time as sites want it: `2026-12-29T18:05:00Z`.
+priv fn iso(at: i64) -> str {
+    let (year, month, day) = kit.civil(at)
+    "$year-${two_digits(month)}-${two_digits(day)}T${kit.clock(at, 0)}:00Z"
+}
+
+/// `said` after the step `name`.
+/// `\n` and `\t` stand for a new line and a tab, as everywhere.
+/// `\\p` is the line `|`, which between braces begins the next filter.
+priv fn marks(with: str) -> str { with.replace("\\n", "\n").replace("\\t", "\t").replace("\\p", "|") }
+
+priv fn changed(a: kit.Ask, said: str, name: str, with: str) -> str {
+    match name {
+        "short" => kit.short(number(said).to_i64())
+        "thousands" => kit.thousands(number(said).to_i64())
+        "decimal" => kit.decimal(number(said), std.num.parse_u64(with) ?? 2u64)
+        "cut" => {
+            let span = with.split(",")
+            cut(said, std.num.parse_u64(span[0u64]) ?? 0u64, if span.len() > 1u64 { std.num.parse_u64(span[1u64]) ?? said.len() } else { said.len() })
+        }
+        "fixed" => fixed(number(said), std.num.parse_u64(with) ?? 2u64)
+        "size" => kit.size(number(said).to_i64())
+        "times" => bare(number(said) * number(with))
+        "over" => if number(with) == 0.0 { "" } else { bare(number(said) / number(with)) }
+        "plus" => bare(number(said) + number(with))
+        "plural" => {
+            let two = with.split("/")
+            kit.plural(number(said).to_i64(), two[0u64], if two.len() > 1u64 { two[1u64].clone() } else { "" })
+        }
+        "date" => if moment(said) is .Some(t) { kit.date(t, if said.len() > 10u64 { kit.zone(a) } else { 0 }) } else { "" }
+        "unix" => if typed_moment(a, said) is .Some(t) { "$t" } else { "" }
+        "iso" => if moment(said) is .Some(t) { iso(t) } else { "" }
+        "ago" => if moment(said) is .Some(t) { kit.ago(a, t) } else { "" }
+        "later" => later(said, number(with).to_i64())
+        "clock" => if moment(said) is .Some(t) { kit.clock(t, kit.zone(a)) } else { "" }
+        "clip" => kit.clipped(said, std.num.parse_u64(with) ?? 80u64)
+        "plain" => kit.plain(said)
+        "markdown" => markdown(said)
+        "unescape" => kit.unescaped(said)
+        "inside" => kit.inside(said, with)
+        "attribute" => kit.attribute(said, with)
+        "reverse" => backwards(said)
+        "lines" => relined(said, with)
+        "base" => in_base(said, std.num.parse_u64(with) ?? 0u64)
+        "from" => from_base(said, std.num.parse_u64(with) ?? 0u64)
+        "pad" => padded(said, std.num.parse_u64(with) ?? 0u64, if is_number(said) { "0" } else { " " })
+        "repeat" => if said.len() * (std.num.parse_u64(with) ?? 0u64) < 100000u64 { said.repeat(std.num.parse_u64(with) ?? 0u64) } else { "" }
+        "lower" => said.lower()
+        "upper" => said.upper()
+        "length" => "${said.len()}"
+        "tally" => "${tallied(said, with)}"
+        "capital" => if with == "words" { std.text.join([capitalized(w) for w in said.split(" ")], " ") } else { capitalized(said) }
+        "trim" => said.trim().clone()
+        "line" => if said.lines().len() > 0u64 { (said.lines()[0u64]).clone() } else { "" }
+        "word" => piece(said, with, "\t")
+        "before" => said[0u64..std.text.find(said, marks(with)) ?? said.len()].clone()
+        "after" => {
+            let mark = marks(with)
+            if said.contains(mark) { said[(std.text.find(said, mark) ?? 0u64) + mark.len()..].clone() } else { "" }
+        }
+        "last" => {
+            let all = said.split(marks(with))
+            all[all.len() - 1u64].clone()
+        }
+        "replace" => {
+            // `\\=` is a `=` that belongs to what is looked for. With no other one behind it, a backslash is what is looked for.
+            let kept = marks(with).replace("\\=", "\u{1}")
+            let written = if kept.contains("=") { kept } else { marks(with) }
+            let cut = std.text.find(written, "=") ?? written.len()
+            let to = if cut < written.len() { (written[cut + 1u64..]).clone() } else { "" }
+            let what = (written[0u64..cut]).clone().replace("\u{1}", "=").clone()
+            let new = to.replace("\u{1}", "=").clone()
+            said.replace(what, new)
+        }
+        "without" => without(said, marks(with))
+        "map" => mapped(said, with)
+        "encode" => kit.encoded(said)
+        "base64" => std.enc.base64_str(said, if with == "url" { std.enc.Base64.UrlNoPad } else { std.enc.Base64.Standard })
+        "unbase64" => unbase64(said)
+        // One that the user set. Only what is in the same network comes with `http://`.
+        "site" => if said.starts_with("http://") || said.starts_with("https://") { said.clone() } else { "https://$said" }
+        "slug" => slug(said, if with.len() > 0u64 { with } else { "-" })
+        _ => said.clone()
+    }
+}
+
+/// The text that `said` is in Base64, of either kind, with line breaks or without. What is no UTF-8 is read as Latin.
+priv fn unbase64(said: str) -> str {
+    let written = said.replace("-", "+").replace("_", "/").replace("=", "").replace("\r", "").replace("\n", "").replace(" ", "").clone()
+    let bytes = std.enc.base64_decode_vec_with(written, std.enc.Base64.StandardNoPad, std.enc.Base64Mode.Lenient) ?? []
+    if (try std.text.from_utf8_slice(bytes.view_of())) is .Ok(text) { return text }
+    let out = ""
+    for b in bytes { out.push(std.text.from_scalar(b.to_u32())) }
+    out
+}
+
+/// `said` as it can stand in an address: letters and digits in small, and `between` for everything else.
+priv fn slug(said: str, between: str) -> str {
+    let plain = said.lower()
+    for pair in "ä=ae,ö=oe,ü=ue,ß=ss,æ=ae,ø=o,å=a,à=a,á=a,â=a,ã=a,ç=c,è=e,é=e,ê=e,ë=e,ì=i,í=i,î=i,ï=i,ñ=n,ò=o,ó=o,ô=o,õ=o,ù=u,ú=u,û=u,ý=y,ÿ=y,ł=l,ś=s,š=s,ć=c,č=c,ž=z,ź=z,ż=z,ę=e,ą=a,ń=n,ř=r,ě=e,ğ=g,ş=s,ı=i,œ=oe,’=,'=".split(",") {
+        let two = pair.split("=")
+        plain = plain.replace(two[0u64], two[1u64])
+    }
+    let words: Vec<str> = []
+    let word: Vec<u8> = []
+    let skip: u64 = 0
+    for i in 0u64..plain.len() {
+        if skip > 0u64 {
+            skip -= 1u64
+            continue
+        }
+        let b = plain.byte(i)
+        // Emoji begin with 240 and more, dashes, quotes and signs with 226 and 194. Other letters stay as they are.
+        if b >= 240u8 { skip = 3u64 } else if b == 226u8 { skip = 2u64 } else if b == 194u8 || b == 239u8 { skip = if b == 194u8 { 1u64 } else { 2u64 } }
+        if (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || (b >= 128u8 && b < 240u8 && b != 226u8 && b != 194u8 && b != 239u8) {
+            word.push(b)
+        } else if word.len() > 0u64 {
+            words.push(std.text.from_utf8_slice(word.view_of()) ?? "")
+            word = []
+        }
+    }
+    if word.len() > 0u64 { words.push(std.text.from_utf8_slice(word.view_of()) ?? "") }
+    std.text.join(words, between)
+}
+
+/// `a=A,b=B,*=C`: what stands for `said`, or what stands for everything else, or itself.
+priv fn mapped(said: str, with: str) -> str {
+    let other = said.clone()
+    for pair in with.split(",") {
+        let at = std.text.find(pair, "=") ?? pair.len()
+        let to = if at < pair.len() { pair[at + 1u64..].clone() } else { "" }
+        let from = pair[0u64..at].trim()
+        if from == said { return to }
+        if from == "*" { other = to }
+    }
+    other
+}
+
+/// Markdown from HTML, or from Markdown with tags in it: what stands between fences is code and stays as it is.
+priv fn markdown(said: str) -> str {
+    if !said.contains("```") { return kit.markdown_of(said) }
+    let out = ""
+    let code = false
+    for part in said.split("```") {
+        if code { out.push("\n\n```$part```\n\n") } else { out.push(kit.markdown_of(part)) }
+        code = !code
+    }
+    out.trim().clone()
+}
+
+/// `without:<…>` takes out what stands from the first to the second, both of them too. Of several first ones before a second it is
+/// the nearest: `<a> and <b|c>` without `<…|` keeps `<a>`.
+priv fn without(said: str, both: str) -> str {
+    let two = both.split("…")
+    if two.len() < 2u64 || two[0u64].len() == 0u64 || two[1u64].len() == 0u64 { return said.clone() }
+    let (a, b) = (two[0u64].clone(), two[1u64].clone())
+    let out = ""
+    let at: u64 = 0
+    while at < said.len() {
+        let first = std.text.find_from(said, a, at) ?? said.len()
+        if first >= said.len() { break }
+        let end = std.text.find_from(said, b, first + a.len()) ?? said.len()
+        if end >= said.len() { break }
+        let near = first
+        loop {
+            let next = std.text.find_from(said, a, near + 1u64) ?? end
+            if next >= end { break }
+            near = next
+        }
+        out.push(said[at..near])
+        at = end + b.len()
+    }
+    out.push(said[at..])
+    out
+}

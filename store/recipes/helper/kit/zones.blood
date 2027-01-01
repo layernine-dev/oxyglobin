@@ -1,0 +1,253 @@
+/// Time zones, as the system knows them, with all their changes in summer and by law: `kit.zone_called("Europe/Berlin")`, then
+/// `offset(at)`, `short_name(at)` and `seconds_of(year, …)`. A program that uses them has `.Fs` among its `caps`.
+namespace kit
+
+/// From when on it is how far from UTC, and what it is called.
+@derive(Copy)
+priv struct Kind { offset: i64, summer: bool, name: u64 }
+
+/// When the clocks change in every year to come: on a weekday of a week of a month, or on a day of the year.
+@derive(Copy)
+priv struct Turn { how: u8 = 0, month: i64 = 0, week: i64 = 0, day: i64 = 0, at: i64 = 7200 }
+
+pub struct Zone {
+    pub name: str = "UTC"
+    priv times: Vec<i64> = []
+    priv which: Vec<u64> = []
+    priv kinds: Vec<Kind> = []
+    priv names: Vec<str> = []
+    /// What holds after the last change that is written down.
+    priv later: Vec<(i64, str)> = []
+    priv turns: Vec<Turn> = []
+}
+
+priv const WHERE: str = "/usr/share/zoneinfo"
+
+/// A name such as `Asia/Tokyo` or `UTC`, large or small letters as the system has them. `None` when it knows none.
+pub fn zone_called(name: str) -> Option<Zone> needs { std.sys.Fs } {
+    if name == "UTC" || name == "Z" { return .Some(Zone {}) }
+    // Only names, and no way out of the folder.
+    if name.len() == 0u64 || name.len() > 60u64 || name.starts_with("/") || name.contains("..") || name.contains("\0") { return .None }
+    let all = std.sys.Fs.read("$WHERE/$name") catch { _ => return .None }
+    read_zone(name, all.view_of())
+}
+
+/// All places that the system has a zone for: the two letters of a country and the name. In a country with many the first is the one
+/// that most people mean.
+pub fn zone_names() -> Vec<(str, str)> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("$WHERE/zone.tab") catch { _ => "" }
+    let out: Vec<(str, str)> = []
+    for l in text.lines() {
+        if l.starts_with("#") { continue }
+        let parts = l.split("\t")
+        if parts.len() > 2u64 { out.push((parts[0u64].clone(), parts[2u64].clone())) }
+    }
+    out
+}
+
+priv fn signed(all: [u8], at: u64, long: u64) -> Option<i64> {
+    let n = number_at(all, at, long)?
+    .Some(if long == 4u64 && n >= 2147483648u64 { n.to_i64() - 4294967296 } else { n.to_i64() })
+}
+
+/// Read a file of the system, or nothing when it is none.
+pub fn read_zone(name: str, all: [u8]) -> Option<Zone> {
+    if all.len() < 44u64 || std.text.from_utf8_lossy(all[0u64..4u64]) != "TZif" { return .None }
+    let at: u64 = 0
+    let wide: u64 = 4
+    if all[4u64] >= 50u8 {
+        // The first half only has the years up to 2037, the second all of them.
+        at = 44u64 + length_of(all, 0u64, 4u64)?
+        wide = 8
+    }
+    let long = length_of(all, at, wide)?
+    if at + 44u64 + long > all.len() { return .None }
+    let times = number_at(all, at + 32u64, 4)?
+    let kinds = number_at(all, at + 36u64, 4)?
+    let letters = number_at(all, at + 40u64, 4)?
+    let from = at + 44u64
+    let z = Zone { name: name.clone() }
+    let kinds_at = from + times * (wide + 1u64)
+    for i in 0u64..times {
+        z.times.push(signed(all, from + i * wide, wide)?)
+        z.which.push(all[from + times * wide + i].to_u64())
+    }
+    let names_at = kinds_at + kinds * 6u64
+    for i in 0u64..kinds {
+        let start = all[kinds_at + i * 6u64 + 5u64].to_u64()
+        if start >= letters { return .None }
+        let end = start
+        while end < letters && all[names_at + end] != 0u8 { end += 1u64 }
+        z.names.push(std.text.from_utf8_lossy(all[names_at + start..names_at + end]))
+        z.kinds.push(Kind { offset: signed(all, kinds_at + i * 6u64, 4)?, summer: all[kinds_at + i * 6u64 + 4u64] == 1u8, name: i })
+    }
+    if z.kinds.len() == 0u64 || z.which.any(|w| w >= z.kinds.len()) { return .None }
+    if wide == 8u64 {
+        let rest = std.text.from_utf8_lossy(all[from + long..]).trim().clone()
+        let (later, turns) = rule_of(rest)
+        z.later = later
+        z.turns = turns
+    }
+    .Some(z)
+}
+
+/// How long the part behind a head is.
+priv fn length_of(all: [u8], at: u64, wide: u64) -> Option<u64> {
+    let n: Vec<u64> = []
+    for i in 0u64..6u64 {
+        let one = number_at(all, at + 20u64 + i * 4u64, 4)?
+        if one > 100000u64 { return .None }
+        n.push(one)
+    }
+    .Some(n[3] * (wide + 1u64) + n[4] * 6u64 + n[5] + n[2] * (wide + 4u64) + n[1] + n[0])
+}
+
+/// The rule at the end, such as `CET-1CEST,M3.5.0,M10.5.0/3`.
+priv fn rule_of(text: str) -> (Vec<(i64, str)>, Vec<Turn>) {
+    let later: Vec<(i64, str)> = []
+    let turns: Vec<Turn> = []
+    let parts = text.split(",")
+    let at: u64 = 0
+    let head = parts[0u64].clone()
+    while at < head.len() && later.len() < 2u64 {
+        let name = zone_word(head, mut at)
+        if name.len() == 0u64 { break }
+        // Behind UTC is written as more, and summer is an hour ahead unless it says how much.
+        let has = at < head.len() && (std.text.is_ascii_digit(head.byte(at)) || head.byte(at) == 43u8 || head.byte(at) == 45u8)
+        let off = if has { 0 - hours_in(head, mut at) } else if later.len() > 0u64 { later[0u64].0 + 3600 } else { 0 }
+        later.push((off, name))
+    }
+    for p in parts.slice(1u64, parts.len()) {
+        let halves = p.split("/")
+        let t = Turn {}
+        if halves.len() > 1u64 { let i: u64 = 0; t.at = hours_in(halves[1u64], mut i) }
+        let day = halves[0u64].clone()
+        if day.starts_with("M") {
+            let said: Vec<str> = day[1u64..].clone().split(".")
+            let n: Vec<i64> = [std.num.parse_i64(x) ?? 1 for x in said]
+            if n.len() == 3u64 && n[0] >= 1 && n[0] <= 12 && n[1] >= 1 && n[1] <= 5 && n[2] >= 0 && n[2] <= 6 { turns.push(Turn { how: 1, month: n[0], week: n[1], day: n[2], ..t }) }
+        } else if day.starts_with("J") { turns.push(Turn { how: 2, day: std.num.parse_i64(day[1u64..]) ?? 1, ..t }) } else { turns.push(Turn { how: 3, day: std.num.parse_i64(day) ?? 0, ..t }) }
+    }
+    if later.len() < 2u64 || turns.len() < 2u64 { turns = [] }
+    (later, turns)
+}
+
+priv fn zone_word(text: str, mut at: u64) -> str {
+    let from = at
+    if at < text.len() && text.byte(at) == 60u8 {
+        at = (std.text.find_from(text, ">", at) ?? text.len() - 1u64) + 1u64
+        return text[from + 1u64..at - 1u64].clone()
+    }
+    while at < text.len() && std.text.is_ascii_alpha(text.byte(at)) { at += 1u64 }
+    text[from..at].clone()
+}
+
+/// `-3`, `+5:30` or `2:00:00` in seconds.
+priv fn hours_in(text: str, mut at: u64) -> i64 {
+    let less = at < text.len() && text.byte(at) == 45u8
+    if at < text.len() && (less || text.byte(at) == 43u8) { at += 1u64 }
+    let total: i64 = 0
+    let unit: i64 = 3600
+    loop {
+        let n: i64 = 0
+        while at < text.len() && std.text.is_ascii_digit(text.byte(at)) && n < 1000 {
+            n = n * 10 + (text.byte(at) - 48u8).to_i64()
+            at += 1u64
+        }
+        total += n * unit
+        if at >= text.len() || text.byte(at) != 58u8 || unit == 1 { break }
+        at += 1u64
+        unit /= 60
+    }
+    if less { 0 - total } else { total }
+}
+
+/// The second of the year in which `t` falls, counted in the time that holds before.
+priv fn turn_in(t: Turn, year: i64) -> i64 {
+    let first = day_start(year, if t.how == 1u8 { t.month } else { 1 }, 1)
+    if t.how == 1u8 {
+        let weekday = weekday_of(first)
+        let day = (t.day - weekday + 7) % 7 + (t.week - 1) * 7
+        let next = if t.month == 12 { day_start(year + 1, 1, 1) } else { day_start(year, t.month + 1, 1) }
+        while first + day * 86400 >= next { day -= 7 }
+        return first + day * 86400 + t.at
+    }
+    let leaps = day_start(year, 3, 1) - day_start(year, 2, 1) == 29 * 86400
+    let day = if t.how == 2u8 { t.day - 1 + if leaps && t.day >= 60 { 1 } else { 0 } } else { t.day }
+    first + day * 86400 + t.at
+}
+
+/// 0 for Sunday, of a second in UTC.
+pub fn weekday_of(at: i64) -> i64 { let days = floor_div(at, 86400); ((days + 4) % 7 + 7) % 7 }
+
+/// How far it is from UTC, in seconds, and what that is called there, such as `CEST`.
+priv fn state_at(z: Zone, at: i64) -> (i64, str) {
+    if z.kinds.len() == 0u64 { return (0, "UTC") }
+    if z.times.len() == 0u64 || at < z.times[0u64] {
+        // Before the first change it is the first that is no summer.
+        if z.times.len() == 0u64 && z.later.len() > 0u64 { return by_rule(z, at) }
+        let i = z.kinds.find_index(|k| !k.summer) ?? 0u64
+        return (z.kinds[i].offset, z.names[i].clone())
+    }
+    if at >= z.times[z.times.len() - 1u64] && z.later.len() > 0u64 { return by_rule(z, at) }
+    let (low, high): (u64, u64) = (0, z.times.len())
+    while high - low > 1u64 {
+        let mid = (low + high) / 2u64
+        if z.times[mid] <= at { low = mid } else { high = mid }
+    }
+    let k = z.which[low]
+    (z.kinds[k].offset, z.names[k].clone())
+}
+
+priv fn by_rule(z: Zone, at: i64) -> (i64, str) {
+    let (plain, name) = z.later[0u64].clone()
+    if z.turns.len() < 2u64 { return (plain, name) }
+    let (summer, its) = z.later[1u64].clone()
+    let year = civil(at + plain).0
+    let begins = turn_in(z.turns[0u64], year) - plain
+    let ends = turn_in(z.turns[1u64], year) - summer
+    // In the south summer goes over the end of the year.
+    let is = if begins < ends { at >= begins && at < ends } else { at >= begins || at < ends }
+    if is { (summer, its) } else { (plain, name) }
+}
+
+pub fn Zone.offset(z: Zone, at: i64) -> i64 { state_at(z, at).0 }
+
+/// What the time there is called then: `CEST`, or `GMT+3` where people have no name for it.
+pub fn Zone.short_name(z: Zone, at: i64) -> str {
+    let (off, name) = state_at(z, at)
+    if name.len() > 0u64 && !name.starts_with("+") && !name.starts_with("-") { name } else { "GMT${offset_words(off)}" }
+}
+
+/// `+5:30`, or `""` for nothing.
+pub fn offset_words(off: i64) -> str {
+    if off == 0 { return "" }
+    let all = std.num.max(off, 0 - off) / 60
+    "${if off < 0 { "-" } else { "+" }}${all / 60}${if all % 60 == 0 { "" } else if all % 60 < 10 { ":0${all % 60}" } else { ":${all % 60}" }}"
+}
+
+/// The second at which clocks there show this time. One that they jump over is as much later, and of one that comes twice it is the first.
+pub fn Zone.seconds_of(z: Zone, year: i64, month: i64, day: i64, seconds: i64) -> i64 {
+    let shown = day_start(year, month, day) + seconds
+    let before = z.offset(shown - 86400)
+    let after = z.offset(shown + 86400)
+    if z.offset(shown - before) == before { return shown - before }
+    if z.offset(shown - after) == after { return shown - after }
+    shown - before
+}
+
+/// When the clocks change next after `at`, or `None` within the next two years.
+pub fn Zone.next_change(z: Zone, at: i64) -> Option<i64> {
+    let was = z.offset(at)
+    let day = at
+    for _ in 0u64..750u64 {
+        if z.offset(day + 86400) == was { day += 86400; continue }
+        let (low, high) = (day, day + 86400)
+        while high - low > 1 {
+            let mid = (low + high) / 2
+            if z.offset(mid) == was { low = mid } else { high = mid }
+        }
+        return .Some(high)
+    }
+    .None
+}

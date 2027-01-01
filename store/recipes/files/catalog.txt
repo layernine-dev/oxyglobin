@@ -1,0 +1,519 @@
+e9eb6d306357b3fb9468d8f126fad31df956f9a2
+1loc	0.1.0	1 LOC	One-line JavaScript snippets from 1loc.dev, ready to copy	data.jsdelivr.com cdn.jsdelivr.net
+8-divide	0.1.0	Round to 8	Round a size to the eight-point grid and paste it	
+8ball	0.1.0	8 Ball	Ask the Magic 8 Ball a question and get a yes, a no or a maybe	
+aave-search	0.1.0	Aave Contract Search	Search the official addresses of Aave's contracts on every chain, and copy one	raw.githubusercontent.com
+acqua	0.1.0	Acqua	A water reminder: log each glass and be told when the next one is due	
+adhan-time	0.1.0	Prayer Times	The five daily Islamic prayer times of any city	api.aladhan.com
+advice-slip	0.1.0	Advice Slip	A piece of advice from adviceslip.com	api.adviceslip.com
+airsy	0.1.0	Airsy	Air quality at the measuring stations across Poland, from the GIOŚ	api.gios.gov.pl
+amazon-search	0.1.0	Amazon Search	Search Amazon with its own suggestions, in your country's shop	completion.amazon.com completion.amazon.co.uk completion.amazon.de completion.amazon.fr completion.amazon.it completion.amazon.es completion.amazon.ca completion.amazon.co.jp completion.amazon.com.au completion.amazon.com.br completion.amazon.com.mx completion.amazon.nl completion.amazon.se completion.amazon.pl completion.amazon.com.be completion.amazon.com.tr completion.amazon.ae completion.amazon.sa completion.amazon.eg completion.amazon.sg
+anime-search	0.1.0	Anime and Manga	Search anime and manga with score and summary	kitsu.io media.kitsu.app
+any-website-search	0.1.0	Search Any Site	Search many sites from one place, with a short word for each	duckduckgo.com suggestqueries.google.com
+apple-books	0.1.0	Apple Books	Search books and audiobooks in the Apple Books store	itunes.apple.com *.mzstatic.com
+apple-maps	0.1.0	Apple Maps	Search places and get directions, also straight home	
+ars-technica	0.1.0	Ars Technica	The latest stories from Ars Technica	feeds.arstechnica.com
+arxiv	0.1.0	arXiv	Search papers, read their abstract, cite them and follow what is new	export.arxiv.org arxiv.org
+aspect-ratio	0.1.0	Aspect Ratio	Give one side, get the other in the usual ratios	
+at-profile	0.1.0	Profiles by Name	Open the profile of a username on many sites	api.github.com gitlab.com hub.docker.com huggingface.co hacker-news.firebaseio.com codeberg.org
+average-saham-indonesia	0.1.0	Average Saham Indonesia	The new average price of an Indonesian stock after buying more of it	
+awesome-mac	0.1.0	Awesome Mac	Find Mac apps in the Awesome Mac list	raw.githubusercontent.com www.google.com
+axios-docs	0.1.0	Axios Docs	Open a page of the Axios documentation	
+badges	0.1.0	Badges	Make a README badge with shields.io	
+bahn-info	0.1.0	German Train Info	Speed, next stops and delays while you ride an ICE	iceportal.de
+bart-departures	0.1.0	BART Departures	When the next trains leave a station around San Francisco	api.bart.gov
+base-ui-docs	0.1.0	Base UI Docs	Look up Base UI components, their examples and props	base-ui-api.vercel.app
+bash-commands	0.1.0	Bash Commands	A cheat sheet of everyday commands, ready to copy	
+bazinga-tools	0.1.0	Bazinga Tools	Open the developer tools on Bazinga.tools	bazinga.tools
+bbc-news-headlines	0.1.0	BBC News	The latest headlines of BBC News	feeds.bbci.co.uk
+bcassessment	0.1.0	BC Assessment	Find a property in British Columbia by its address	www.bcassessment.ca
+beat-per-minute	0.1.0	BPM Calculator	How fast a song is, by pressing Return to its beat	
+bech32-converter	0.1.0	Bech32 Converter	Write a Cosmos address with the prefix of another chain	
+bedtime	0.1.0	Bed Time	When to go to sleep or wake up, in whole sleep cycles	
+berlin-transit	0.1.0	Berlin Transport	Live departures of Berlin trains, trams and buses	v6.bvg.transport.rest
+better-deal	0.1.0	Better Deal	Compare the unit prices of two products	
+betterdiscord-search	0.1.0	BetterDiscord	Search plugins and themes in the BetterDiscord store	api.betterdiscord.app betterdiscord.app
+bettershot	0.1.0	BetterShot	Screenshots, text scanning, color picking and recording with BetterShot	
+bhagavad-gita	0.1.0	Bhagavad Gita	Read verses of the Gita in Sanskrit and English	vedicscriptures.github.io
+biaodian	0.1.0	Chinese Punctuation	Find a Chinese punctuation mark by its English name	
+bible	0.1.0	Bible	Look up a passage by its reference	bible-api.com
+big-o	0.1.0	Big-O Cheat Sheet	The common time complexities, from constant to factorial	
+bilibili-search	0.1.0	Bilibili Search	Search videos on Bilibili with its suggestions	s.search.bilibili.com
+bintools	0.1.0	Number Bases	See a number in decimal, hex, binary and octal	
+biome	0.1.0	Biome	Look up the lint rules and releases of Biome	api.github.com
+bit-parser	0.1.0	Bit Inspector	The bits of a number, one by one	
+bitcoin-price	0.1.0	Bitcoin Price	What one bitcoin costs now, in the big currencies	api.coinbase.com
+blockchain-explorer	0.1.0	Blockchain Explorers	Look up an address or a transaction on the explorer of its chain	
+blockchain-explorer-search	0.1.0	Open in Block Explorer	Open an address, transaction, block or name in the right explorer	
+bolt-pattern-finder	0.1.0	Bolt Patterns	Bolt pattern, center bore and lug nut size of 12,000 vehicles	boltpatternhq.com
+bonk-price	0.1.0	BONK Price	What your BONK are worth, at the price of CoinGecko	api.coingecko.com
+bootstrap-icons	0.1.0	Bootstrap Icons	Find an icon and copy its name or code	cdn.jsdelivr.net
+braid	0.1.0	Braid Design System	Search the Braid Design System docs, components and icons	api.github.com raw.githubusercontent.com
+brreg	0.1.0	Brreg	Look up Norwegian companies, their people and their accounts	data.brreg.no
+bundesliga	0.1.0	Bundesliga	Tables, matches and clubs of German football	api.openligadb.de
+bundlephobia-search	0.1.0	Package Size	How big an npm package is, before you add it	registry.npmjs.org
+bundles	0.1.0	Bundles	Groups of apps, websites and other bundles, opened one by one or all at once	
+cache-control-builder	0.1.0	Cache-Control Builder	Ready Cache-Control headers for the common cases	
+calendar	0.1.0	Month Calendar	The calendar of any month	
+can-i-php	0.1.0	Can I PHP	Which PHP versions have a feature, and how long each version is looked after	caniphp.com endoflife.date
+cangjie	0.1.0	Cangjie	Look up the Cangjie code of a Chinese character	
+catenary	0.1.0	Transit Departures	Live bus and train departures near a stop or where you are, from Catenary	birch.catenarymaps.org ipwho.is
+catppuccin	0.1.0	Catppuccin	Colors, ports and userstyles of the Catppuccin theme	raw.githubusercontent.com catppuccin.dvh.sh
+ccf-what	0.1.0	CCF Rankings	The rank that the China Computer Federation gives a conference or journal	cdn.jsdelivr.net
+cdnjs	0.1.0	cdnjs	Find a front end library and copy its address on the CDN	api.cdnjs.com
+chainscout	0.1.0	Chainscout	Search blockchains and open their explorers and websites	chains.blockscout.com blockscout-icons.s3.us-east-1.amazonaws.com
+chakra-ui-docs	0.1.0	Chakra UI Docs	Find a page of the Chakra UI documentation	chakra-ui.com v2.chakra-ui.com
+champions-league	0.1.0	Champions League	Standings, matches, clubs, players and leaders of the UEFA Champions League	standings.uefa.com match.uefa.com matchstats.uefa.com comp.uefa.com compstats.uefa.com img.uefa.com
+chess-com	0.1.0	Chess Games	Start a game on Chess.com with the time control of your choice	
+chess-openings	0.1.0	Chess Openings	Search chess openings by name, ECO code or moves	raw.githubusercontent.com
+chinese-converter	0.1.0	Chinese Amount	Write a number as a Chinese uppercase amount, for invoices and checks	
+chinese-traditional-colors	0.1.0	Chinese Colors	Search traditional Chinese colors and copy their codes	raw.githubusercontent.com
+chmod-lookup	0.1.0	Chmod Lookup	Turn 755 into rwxr-xr-x and back	
+choose-a-license	0.1.0	Choose a License	Read the common open source licenses and copy one	api.github.com
+chords-and-tabs	0.1.0	Chords and Tabs	Find the chords and tabs of a song	www.guitaretab.com
+cidr	0.1.0	CIDR Converter	The range of a block, or the block that holds a range	
+citation-generator	0.1.0	Citation Generator	Make an MLA or APA citation for a web page	en.wikipedia.org
+clear-clipboard	0.1.0	Clear Clipboard	Empty the clipboard in one step	
+climbing-grades	0.1.0	Climbing Grades	Convert between bouldering and rope climbing grades	
+clipboard-editor	0.1.0	Clipboard Editor	Change the text on the clipboard and copy it back	
+clipboard-formatter	0.1.0	Clipboard Formatter	Paste what you copied without its formatting, on one line or in other letters	
+clipboard-sequential-paste	0.1.0	Paste Line by Line	Paste the lines of the clipboard one after another	
+clojuredocs	0.1.0	ClojureDocs	Look up a Clojure function with its description	clojuredocs.org
+cnpj-lookup	0.1.0	CNPJ Lookup	Look up a Brazilian company by its CNPJ number	brasilapi.com.br
+cocktail-db	0.1.0	Cocktails	Find a cocktail by its name or an ingredient	www.thecocktaildb.com
+cocoa-timestamp	0.1.0	Core Data Time	Turn a Core Data timestamp into a date, and a Unix time back	
+codeforces-extension	0.1.0	Codeforces	Look up handles, contests and problems of Codeforces	codeforces.com userpic.codeforces.org
+coin-caster	0.1.0	Coin Caster	Search coin prices and keep a watchlist	api.coingecko.com coin-images.coingecko.com
+coingecko	0.1.0	Crypto Prices	Prices of the 250 largest coins, and what an amount is worth	api.coingecko.com coin-images.coingecko.com
+comma-separator	0.1.0	Comma Separator	Turn the lines you copied into a list with commas, and back	
+commit-issue-parser	0.1.0	Issue to Commit	Make a commit message from the link of an issue	api.github.com
+commitlint	0.1.0	Commit Form	Fill in a Conventional Commits message, type by type	
+common-regex	0.1.0	Common Regular Expressions	Copy a tested pattern for mail addresses, dates, numbers and more	
+composerize	0.1.0	Docker Run to Compose	Turn a docker run command into a Compose file	
+conventional-comments	0.1.0	Review Comments	Start a code review comment with a clear label	
+conventional-commits	0.1.0	Commit Prefixes	Paste a commit prefix such as feat or fix, with or without its sign	
+convert	0.1.0	CSS Units and Colors	Turn rem, px and pt into each other, and colors into CSS notations	
+cookie-string-parser	0.1.0	Cookie Parser	The pairs inside a cookie string	
+cpf-cnpj-generator	0.1.0	CPF and CNPJ	Made-up Brazilian tax numbers that pass the check, for testing	
+craft-cms-docs	0.1.0	Craft CMS Docs	Search the documentation and plugins of Craft CMS	craftcms.com api.craftcms.com
+crates	0.1.0	Rust Crates	Search crates.io and copy the line for Cargo.toml	crates.io docs.rs
+cricketcast	0.1.0	Cricket Scores	Matches being played and finished, and the news	site.api.espn.com a.espncdn.com
+crt-name	0.1.0	Subdomains	Find the subdomains of a domain in certificate logs	crt.name
+crunchbase	0.1.0	Crunchbase	Look a company up on Crunchbase	
+crypto-search	0.1.0	Crypto Explorer	Open an address or transaction in its explorer	
+css-calculations	0.1.0	CSS Clamp	A fluid size between two window widths, in clamp()	
+css-gg	0.1.0	CSS.gg Icons	Search the CSS.gg icons and copy them as SVG	api.iconify.design cdn.jsdelivr.net
+cuid2-generator	0.1.0	Cuid2 Generator	New cuid2 IDs, ready to copy	
+cyber-security-pulse	0.1.0	Security News	The newest security stories from four good sources	feeds.feedburner.com www.bleepingcomputer.com krebsonsecurity.com isc.sans.edu
+cypress-docs	0.1.0	Cypress Docs	Find a page of the Cypress testing documentation	
+daisyui	0.1.0	daisyUI	Find daisyUI components and colors and copy them	
+danish-tax-calculator	0.1.0	Danish Pay After Tax	What is left of a Danish salary after AM contribution and tax	
+dashboard-icons	0.1.0	Dashboard Icons	Find an app or service icon and copy its link or SVG code	cdn.jsdelivr.net dashboardicons.com
+date-inserter	0.1.0	Insert Date	Pick a day and paste it in your own format	
+datetime-format-converter	0.1.0	Date Formats	A date or timestamp in ISO, Unix and everyday formats	
+deepwiki	0.1.0	DeepWiki	Open the AI written documentation of a GitHub repository	api.devin.ai
+defi-metrics	0.1.0	DeFi Metrics	What DeFi protocols and chains hold and earn, and live coin prices	api.llama.fi defillama.com api.coingecko.com coingecko.com
+definitelytyped	0.1.0	DefinitelyTyped	Find the TypeScript types of a package and copy the install line	registry.npmjs.org
+defuddle	0.1.0	Clean Web Page	Read a web page as clean Markdown, and copy it	defuddle.md
+devcontainer-features	0.1.0	Dev Container Features	Find a feature for your dev container and copy its reference	containers.dev
+devdocs	0.1.0	DevDocs	Search the documentation of 800 languages and frameworks on DevDocs	devdocs.io documents.devdocs.io
+devutils	0.1.0	DevUtils	Open the DevUtils tool you need with what you copied	
+diki	0.1.0	Diki Dictionary	Look up an English or Polish word on diki.pl	
+direct-link	0.1.0	Direct Link	Turn a Dropbox, Drive or Imgur share link into the file itself	
+discord-timestamps	0.1.0	Discord Timestamps	Make the code that shows a time to each reader in their own zone	
+discordjs-documentation	0.1.0	discord.js Documentation	Search the classes, members and types of discord.js	raw.githubusercontent.com
+django-docs	0.1.0	Django Docs	Search and read the Django documentation	docs.djangoproject.com
+djangopackages	0.1.0	Django Packages	Find a Django package and open its docs, code or PyPI page	djangopackages.org
+dockerhub	0.1.0	Docker Hub	Search images, their tags, extensions and plugins	hub.docker.com
+dolar-hoy	0.1.0	Dólar Hoy	Today's dollar and euro in Argentine pesos, any day before, and both ways of converting	api.bluelytics.com.ar
+dota-2	0.1.0	Dota 2	Heroes and items with their numbers	api.opendota.com cdn.cloudflare.steamstatic.com
+dotnet-api-browser	0.1.0	.NET API Browser	Search the types and members of .NET on Microsoft Learn	learn.microsoft.com
+douban	0.1.0	Douban	Search Douban for films, books, music and more	
+downdetector	0.1.0	Downdetector	Open regional outage charts and reports for a service in your browser	
+dpm-lol	0.1.0	DPM League Lookup	Open a League of Legends player or champion on DPM	
+dr-news	0.1.0	DR News	The latest Danish news from DR	www.dr.dk
+drug-search	0.1.0	Drug Search	Search the drugs approved by the FDA	api.fda.gov
+drupal-org	0.1.0	Drupal.org	Change records, modules and the API of Drupal	www.drupal.org
+dungeons-and-dragons	0.1.0	Dungeons & Dragons	Monsters, spells, rules and dice for fifth edition	www.dnd5eapi.co
+dutch-article	0.1.0	De of Het	Which article a Dutch noun takes	www.welklidwoord.nl
+dynamic-font-size	0.1.0	Fluid Font Size	A CSS size that grows with the window	
+easyvariable	0.1.0	Easy Variable	Turn words in any language into English names for code	translate.googleapis.com
+ebay-search	0.1.0	eBay	Search eBay listings, on sale or sold	autosug.ebay.com
+effect-docs	0.1.0	Effect Docs	Find a guide of Effect, the TypeScript library	
+element	0.1.0	Periodic Table	The elements with weight, state and melting point	pubchem.ncbi.nlm.nih.gov
+elixir	0.1.0	Elixir Docs	Find a module or function of the Elixir standard library	
+elm-search	0.1.0	Elm Packages	Search the packages of Elm	package.elm-lang.org
+email-verifier	0.1.0	Email Check	Whether the domain of an address takes mail	dns.google
+emissions-calculator	0.1.0	Trip Emissions	Roughly how much CO₂ a trip makes, by way of travel	
+ens-name-lookup	0.1.0	ENS Lookup	The address behind an ENS name, and the name of an address	api.ensideas.com
+espn-news	0.1.0	ESPN News	The newest sports headlines from ESPN	www.espn.com
+ethereum-price	0.1.0	Ether Price	What one ether costs, and how it moved in a day	api.coingecko.com
+eurovision-song-contest	0.1.0	Eurovision Song Contest	Every contest, entry, result and vote since 1956	eurovisionapi.runasp.net raw.githubusercontent.com
+evm-toolkit	0.1.0	EVM Toolkit	Addresses, transactions and contracts opened in explorers and tools	
+excel-formula-beautifier	0.1.0	Excel Formula Beautifier	Long Excel formulas laid out so they can be read	
+explainshell	0.1.0	explainshell	See what each part of a command means, from its manual	
+f1-standings	0.1.0	Formula 1	Driver and team standings and the race calendar	api.jolpi.ca
+fake-people	0.1.0	Fake People	Made up names, addresses and mail for test data	randomuser.me
+fake-swedish-personal-number	0.1.0	Swedish Test Personal Numbers	Made-up personal identity numbers that pass the check, for testing	
+fantasy-premier-league	0.1.0	Fantasy Premier League	Players with price, points and form, and your own team	fantasy.premierleague.com
+favicon	0.1.0	Favicon	The icon of any website, to copy or open	www.google.com
+fbi	0.1.0	FBI Wanted	The people the FBI is looking for	api.fbi.gov
+feishu-document-creator	0.1.0	Feishu Document Creator	Start a new Feishu or Lark doc, sheet, base or mind note	
+figma-learn-companion	0.1.0	Figma Help	Search the help articles of Figma	help.figma.com www.figma.com
+figma-shortcuts	0.1.0	Figma Shortcuts	Look up a Figma keyboard shortcut and copy it	
+findnearby	0.1.0	Places Nearby	Find cafés, shops and more around you on a map	
+finnish-business-lookup	0.1.0	Finnish Business Lookup	Find a Finnish company by name or Business ID	avoindata.prh.fi
+finnish-dictionary	0.1.0	Finnish Dictionary	From Finnish to English and back	api.mymemory.translated.net en.wiktionary.org
+fix-link-embeds	0.1.0	Fix Link Embeds	Rewrite a social media link so chats show its preview	
+fluctuation	0.1.0	Percentage Change	How much a number went up or down, in percent	
+flutter-pub-dev-search	0.1.0	pub.dev	Search Dart and Flutter packages	pub.dev
+foodle-recipes	0.1.0	Recipes	Find something to cook by name	www.themealdb.com
+framer-motion	0.1.0	Framer Motion	Open the Motion documentation and copy props and values	
+frankerfacez	0.1.0	FrankerFaceZ	Search Twitch emotes and copy them	api.frankerfacez.com
+freetogame	0.1.0	Free to Play Games	Find a free game by name or genre	www.freetogame.com
+fuel-spain	0.1.0	Fuel Spain	The cheapest fuel stations of a Spanish province, from the official prices	energia.serviciosmin.gob.es
+game-scout	0.1.0	Game Deals	What games cost in the stores, and what is free now	www.cheapshark.com store-site-backend-static.ak.epicgames.com shared.fastly.steamstatic.com www.gamerpower.com
+genius-lyrics	0.1.0	Song Lyrics	Read the words of a song and copy them	lrclib.net
+git-commands	0.1.0	Git Commands	Everyday Git commands with their short aliases	
+github-cli-manual	0.1.0	GitHub CLI Manual	Open the manual page of any gh command	
+github-search	0.1.0	GitHub Search	Search GitHub for code, issues or people, with its filters	
+github-stars	0.1.0	GitHub Stars	The repositories you starred	api.github.com raw.githubusercontent.com
+github-status	0.1.0	GitHub Status	Whether GitHub is up, part by part	www.githubstatus.com
+github-trending	0.1.0	GitHub Trending	The repositories that rise today, this week or this month	github.com raw.githubusercontent.com
+gitmoji	0.1.0	Gitmoji	Find the emoji that fits a commit	gitmoji.dev
+go-packages	0.1.0	Go Packages	Find a Go package and copy its import path	pkg.go.dev
+google-advanced-search	0.1.0	Advanced Google Search	An exact phrase, one site or one kind of file, without the operators	
+google-finance	0.1.0	Google Finance	Look up stocks by company or ticker and open them	stockanalysis.com
+google-fonts	0.1.0	Google Fonts	Find a font family and copy what a page needs to load it	
+google-maps-search	0.1.0	Google Maps	Search places and get directions, home or anywhere	photon.komoot.io
+google-scholar	0.1.0	Google Scholar	Search papers, and newer ones only if you like	
+google-trends	0.1.0	Google Trends	What people search for right now	trends.google.com
+gradle-plugins	0.1.0	Gradle Plugins	Search the Gradle Plugin Portal	plugins.gradle.org
+grokipedia	0.1.0	Grokipedia	Search the articles of Grokipedia	grokipedia.com
+guerrilla-mail	0.1.0	Temporary Mail	A throwaway address and what arrives in it	api.guerrillamail.com
+guitar-chords	0.1.0	Guitar Chords	How to finger the common chords	
+habr-media	0.1.0	Habr	The newest articles on Habr	habr.com
+headlines	0.1.0	Headlines	The top news in a line each	feeds.bbci.co.uk news.google.com
+helm-chart	0.1.0	Helm Charts	Search charts on Artifact Hub	artifacthub.io
+heroicons	0.1.0	Heroicons	Search Heroicons and copy them as SVG	api.iconify.design
+hex-packages	0.1.0	Hex Packages	Search packages for Elixir and Erlang and copy the line for mix.exs	hex.pm
+horoscope	0.1.0	Horoscope	Your sign's day, week or month	freehoroscopeapi.com
+host-switch	0.1.0	Switch Host	Open a copied address on another of your hosts	
+html-colors	0.1.0	HTML Colors	Every named color of HTML, with its HEX and RGB code	
+http-mime	0.1.0	MIME Types	The type of a file ending, and the ending of a type	
+http-observatory	0.1.0	HTTP Observatory	The grade of a site's security headers	observatory-api.mdn.mozilla.net
+http-status-codes	0.1.0	HTTP Status Codes	What an answer of a web server means	http.cat http.dog
+hugging-face	0.1.0	Hugging Face	Search Hugging Face models and datasets, read their pages and keep favorites	huggingface.co
+icd10-lookup	0.1.0	ICD-10 Codes	Find the diagnosis code for a condition	clinicaltables.nlm.nih.gov
+iconify	0.1.0	Iconify	Search open source icons and copy them as SVG	api.iconify.design
+icy-veins-quicklinks	0.1.0	Icy Veins	World of Warcraft guides for every class and spec, with gear, stats and talents	
+image-search	0.1.0	Image Search	Find pictures that are free to use	api.openverse.org live.staticflickr.com
+india-toolkit	0.1.0	India Toolkit	Split GST, and look up bank codes and postal codes	ifsc.razorpay.com api.postalpincode.in
+inspire-search	0.1.0	Inspire HEP Search	Papers in high-energy physics, with BibTeX, citations and references	inspirehep.net
+instant-domain-search	0.1.0	Instant Domain Search	See at once which domain names are still free	dns.google
+ip-tools	0.1.0	IP Address Tools	Convert and check IP addresses and ranges, and see where one is	api.ipapi.is
+ipapi-is	0.1.0	ipapi.is	See where an IP address is, whose it is and whether it is a VPN	api.ipapi.is
+iptv	0.1.0	IPTV	Free television channels from the iptv-org list, by category	iptv-org.github.io
+irish-rail	0.1.0	Irish Rail	The next trains from a station in Ireland	api.irishrail.ie
+is-it-alive	0.1.0	Is It Down	See whether the services you lean on are working	www.githubstatus.com status.openai.com status.claude.com www.cloudflarestatus.com status.npmjs.org www.vercel-status.com www.netlifystatus.com status.supabase.com discordstatus.com www.redditstatus.com status.atlassian.com status.figma.com status.digitalocean.com status.render.com status.twilio.com
+is-it-toxic-to	0.1.0	Is It Toxic To	Check whether a plant is toxic to cats, dogs or horses	foldaway.github.io
+jalali-date-convertor	0.1.0	Jalali Date Converter	Dates between the Persian and the Gregorian calendar	
+jisho	0.1.0	Japanese Words	Look up Japanese words, readings and meanings on Jisho	jisho.org
+jitsi	0.1.0	Jitsi Meet Links	A new Jitsi meeting link to copy or open	
+jsr	0.1.0	JSR	Search the packages of the JavaScript Registry	api.jsr.io jsr.io
+just-delete-me	0.1.0	Just Delete Me	Find the page where an account can be deleted, and how hard it is	raw.githubusercontent.com
+kagi-news	0.1.0	Kagi News	Kagi News by category, with summaries, sources and the archive	news.kagi.com
+kaomoji-search	0.1.0	Kaomoji	Find a Japanese text face by what it shows, and copy or paste it	
+keyboard-layout-search	0.1.0	Wrong Keyboard Layout	Turn what was typed in the wrong layout into what was meant	
+kubernetes-docs	0.1.0	Kubernetes Documentation	Search the pages of the Kubernetes documentation	
+laby-net	0.1.0	LabyNet	Minecraft names, skins, capes and server player counts, with data from laby.net	laby.net api.mojang.com
+laravel-artisan	0.1.0	Laravel Artisan	Look up the commands of Artisan and their options	raw.githubusercontent.com
+latest-news	0.1.0	Latest News	The news of your country now, or about anything you type	news.google.com
+latex-math-symbols	0.1.0	LaTeX Math Symbols	Find a LaTeX math command by name or meaning and copy it	
+leave-time-calculator	0.1.0	Leave Time	When the work day ends, from when you came and your break	
+life-progress	0.1.0	Life Progress	How much of the day, week, month, year and life has passed	
+lift-calculator	0.1.0	Lift Calculator	One rep max, warmup sets and training volume for lifting	
+ligue-1	0.1.0	Ligue 1	Table, fixtures, results and clubs of French football	ma-api.ligue1.fr
+linguee	0.1.0	Linguee	Translations from English into five languages, and back	www.linguee.com
+linux-commands	0.1.0	Linux Commands	Read about Linux commands in Chinese	unpkg.com
+llm-stats	0.1.0	LLM Stats	Arena rankings, benchmark leaders and model prices for AI models	api.zeroeval.com
+llms-txt	0.1.0	llms.txt Sites	Find sites that publish llms.txt for AI models, then view or copy the address	raw.githubusercontent.com www.google.com
+loan-calculator	0.1.0	Loan Payment	The monthly payment of a loan, its interest and what is left each year	
+lobehub-icons	0.1.0	LobeHub Icons	Search AI and model brand icons and copy them as SVG or PNG	cdn.jsdelivr.net
+lobsters	0.1.0	Lobsters	Read the stories on Lobsters	lobste.rs
+lodash-docs	0.1.0	Lodash	Every Lodash function with its arguments, one Return from its documentation	
+lorem-ipsum	0.1.0	Lorem Ipsum	Placeholder words, sentences and paragraphs, in Latin or Japanese	
+lucide-animated	0.1.0	Lucide Animated	Find an animated Lucide icon and copy its React component	lucide-animated.com
+lucide-extended	0.1.0	Lucide Extended	Search filled and duotone icons and copy their name, SVG or component	cdn.jsdelivr.net
+lucide-icons	0.1.0	Lucide Icons	Find a Lucide icon and copy its name, SVG address or import line	unpkg.com
+lucky-surf	0.1.0	Lucky Surf	Go straight to the page you mean, without a list of results	lucky.surf
+lunar-calendar	0.1.0	Chinese Lunar Calendar	The Chinese lunar date, solar terms, festivals and holidays, a month at a time	www.hko.gov.hk cdn.jsdelivr.net
+lunaris	0.1.0	Lunaris	Genshin Impact characters, weapons, artifact sets and banners from Lunaris	api.lunaris.moe lunaris.moe
+mac-app-store-search	0.1.0	App Store Search	Search the App Store of the Mac and the iPhone	itunes.apple.com *.mzstatic.com
+mac-browse	0.1.0	Mac Browse	Mac apps from the Mac Browse directory: search, alternatives, deals and guides	macbrowse.com
+mac-vendor	0.1.0	MAC Vendor	Which maker a MAC address or OUI belongs to	www.macvendorlookup.com
+macrumors	0.1.0	MacRumors	The newest Apple news from MacRumors	feeds.macrumors.com
+macstories	0.1.0	MacStories	The newest articles from MacStories	www.macstories.net
+mailto-link-generator	0.1.0	Mail Link	Build a mailto link with a subject and text	
+mandarin-chinese-dictionary	0.1.0	Mandarin Dictionary	A Chinese word with its sound and meaning, from the Taiwan dictionary	www.moedict.tw
+manglish-keyboard	0.1.0	Manglish Keyboard	Write Malayalam by typing it in English letters	inputtools.google.com
+markdown-codeblock	0.1.0	Code Block	Wrap the copied code in a fenced block	
+markdown-image-to-html	0.1.0	Image to HTML	Turn a Markdown image into HTML with a width	
+markdown-reference	0.1.0	Markdown Reference	How each thing is written in Markdown, ready to copy	
+markdown-table-generator	0.1.0	Markdown Table	An empty Markdown table of the size you want	
+masked-link-generator	0.1.0	Masked Link Generator	Turn an address and a title into a Markdown link	
+material-design-icons	0.1.0	Material Icons	Find one of Google's Material Symbols and copy its name, HTML or SVG address	raw.githubusercontent.com fonts.gstatic.com
+maven	0.1.0	Maven Central	Find Java libraries and copy how to depend on them	central.sonatype.com
+mbta-tracker	0.1.0	Boston Transit	Next departures and service alerts of the MBTA	api-v3.mbta.com
+meduza	0.1.0	Meduza	The latest news from Meduza, in English or Russian	meduza.io
+mempool	0.1.0	Bitcoin Fees	The fees that get a Bitcoin payment through now	mempool.space
+metacritic	0.1.0	Metacritic	Critic scores for films, series, games and music	backend.metacritic.com www.metacritic.com
+minecraft-color-codes	0.1.0	Minecraft Color Codes	Copy the codes that color and style Minecraft chat	
+minecraft-crafting-recipes	0.1.0	Minecraft Crafting Recipes	How to craft, smelt and brew every item of Minecraft	raw.githubusercontent.com
+mlb-scores	0.1.0	MLB Scores	Today's baseball games and the standings	statsapi.mlb.com
+mobius-materials	0.1.0	Electronic Parts Prices	Search Mobius Materials for a part and see its price and stock	api.mobiusmaterials.com
+modrinth	0.1.0	Modrinth	Search mods, plugins, shaders and resource packs for Minecraft	api.modrinth.com cdn.modrinth.com
+moex-bonds	0.1.0	MOEX Bonds	Search bonds on the Moscow Exchange and see price, yield and dates	iss.moex.com
+mongodb-objectid	0.1.0	MongoDB ObjectId	Read the time in an ObjectId, or make one for a time	
+monkeytype	0.1.0	Monkeytype	Start a typing test, or open your stats and the leaderboards	
+monocle	0.1.0	Monocle	Turn the focus overlay of Monocle on and off, and set its blur, grain and tint	
+mouseless	0.1.0	Mouseless	Show the overlay of Mouseless, enter free mode or open its settings	
+multilinks	0.1.0	Multilinks	Open several links at once, and keep groups of them	
+music-news	0.1.0	Music News	The newest music news from four magazines	pitchfork.com www.nme.com consequence.net stereogum.com
+mynaui-icons	0.1.0	MynaUI Icons	Search MynaUI icons and copy them as SVG	api.iconify.design
+namuwiki	0.1.0	Namuwiki	Open a subject on Namuwiki	
+nanoid	0.1.0	Nano ID Generator	New Nano IDs of the length you type	
+nasa	0.1.0	NASA	The astronomy picture of the day, NASA news, who is in space and the next launches	api.nasa.gov apod.nasa.gov ll.thespacedevs.com www.nasa.gov
+nato-phonetic-alphabet	0.1.0	NATO Alphabet	Spell a word so it is understood over a bad line	
+nba	0.1.0	NBA Scores	Games, standings and news of the NBA and WNBA	site.api.espn.com a.espncdn.com
+nepali-typing	0.1.0	Nepali Typing	Type Nepali as it sounds and get it in Devanagari	inputtools.google.com translate.googleapis.com
+nextjs-docs	0.1.0	Next.js Documentation	Search the documentation of Next.js	
+nfl	0.1.0	NFL Scores	Games, news and teams of the NFL	site.api.espn.com a.espncdn.com
+nhl	0.1.0	NHL Scores	Games, standings and news of the NHL	site.api.espn.com a.espncdn.com
+nif-fresquinho	0.1.0	Portuguese Tax Number	A made-up NIF that passes the check, for testing	
+nl-news-headlines	0.1.0	NL News Headlines	Headlines about the Netherlands from English and Dutch news sites	www.dutchnews.nl www.iamexpat.nl nltimes.nl www.theguardian.com speld.nl www.telegraaf.nl www.volkskrant.nl www.parool.nl feeds.nos.nl www.nrc.nl www.nu.nl
+nmbs-planner	0.1.0	Belgian Trains	The next trains between two Belgian stations	api.irail.be
+no-as-a-service	0.1.0	No as a Service	A random reason to say no	naas.isalman.dev
+node-release-notes	0.1.0	Node Release Notes	Node.js versions with their release dates, release notes and documentation	nodejs.org api.github.com
+nodes	0.1.0	Solana Nodes	A Solana validator's stake, returns and health from Stakewiz	api.stakewiz.com
+nterm-calculator	0.1.0	N-Term Grades	Grades for Dutch exams from points and the N-term	
+nuget	0.1.0	NuGet	Search packages for .NET and copy the line that adds them	azuresearch-usnc.nuget.org www.nuget.org
+number-formatter	0.1.0	Number Formats	One number, written in the ways people write it	
+number-to-stacks	0.1.0	Minecraft Stacks	How many stacks and boxes a count of items is	
+numpad	0.1.0	NumPad	Type numbers, then paste them; keep the ones you need often	
+numpy-docs	0.1.0	NumPy Documentation	Look up a function or class in the NumPy reference	numpy.org
+octopus-energy	0.1.0	Agile Prices	What electricity costs each half hour on Octopus Agile	api.octopus.energy
+ohmyzsh-plugins	0.1.0	Oh My Zsh Plugins	Find a plugin and read what it does	api.github.com raw.githubusercontent.com
+oklch-color-converter	0.1.0	OKLCH Color Converter	Convert colors between Hex, RGB, HSL, OKLCH, OKLab, Display P3 and Figma	
+omni-news	0.1.0	Omni News	The latest Swedish news from Omni, to read here	omni-content.omni.news gfx.omni.se
+open-gem-documentation	0.1.0	Gem Documentation	Find a Ruby gem and open its documentation	rubygems.org
+open-in-shopify-admin	0.1.0	Shopify Admin	Open the admin of the store whose link is copied	
+openrouter-models	0.1.0	OpenRouter Models	Search the AI models on OpenRouter with price and context	openrouter.ai
+orbita	0.1.0	Órbita	The newest posts on Órbita, the Brazilian technology forum	orbita.social.br
+ordbokene	0.1.0	Ordbøkene	Look up Norwegian words in bokmål and nynorsk	oda.uib.no
+osquery	0.1.0	Osquery	Search osquery tables and columns, build queries and check them against the schema	raw.githubusercontent.com
+osrs-wiki	0.1.0	OSRS Wiki	Search the Old School RuneScape Wiki	oldschool.runescape.wiki
+ozbargain-deals	0.1.0	OzBargain Deals	The newest deals on OzBargain with their votes	www.ozbargain.com.au files.ozbargain.com.au
+packagist	0.1.0	Packagist	Search packages for PHP and copy the line for Composer	packagist.org repo.packagist.org
+pagespeed	0.1.0	PageSpeed	The Lighthouse scores of any website	page-speed.dev
+pandas-documentation-search	0.1.0	pandas Documentation	Find a function, method or class of pandas	
+pantheon-world	0.1.0	Pantheon World	Famous people, places and occupations on Pantheon	api.pantheon.world
+papersize	0.1.0	Paper Sizes	The measures of A, B, C and American paper	
+parabol	0.1.0	Parabol	Jump to your meetings, tasks and timeline	
+paste-from-apple-books	0.1.0	Paste from Books	Paste a passage from Apple Books without what it adds behind	
+paste-from-kindle	0.1.0	Paste from Kindle	Paste a highlight from Kindle without the citation	
+perplexity	0.1.0	Perplexity	Ask Perplexity and read the answer in the browser	
+persian-calendar	0.1.0	Persian Calendar	The Jalali calendar a month at a time, and today’s date in Iran	
+phonenumber-in-im	0.1.0	Chat by Number	Open a WhatsApp or Telegram chat with a number you have not saved	
+phonetic-typing	0.1.0	Phonetic Typing	Type with Latin letters and get Hindi, Tamil, Bengali and more	inputtools.google.com
+phosphor-icons	0.1.0	Phosphor Icons	Find an icon and copy its name, SVG address or code	unpkg.com api.iconify.design
+php-docs	0.1.0	PHP Documentation	Find a function, class or method of PHP and open its page in the manual	
+php-toolbox	0.1.0	PHP Date Formats	The letters of date() in PHP, and what a timestamp means	
+pianoman	0.1.0	Pianoman	Piano chords: the notes, inversions and keys of any chord	
+pinch-svg	0.1.0	SVG Spacer	Make an SVG rectangle or spacing guide of a given size	
+pitchcast	0.1.0	Pitchcast	Search Pitchfork reviews, with score and Best New Music	pitchfork.com media.pitchfork.com
+pkg-swap	0.1.0	Package Manager Swap	Turn the npm command that is copied into one for pnpm, Yarn or Bun	
+placeholder	0.1.0	Placeholder Images	Pictures of any size for mock ups, from Lorem Picsum	picsum.photos
+planning-center-api-docs	0.1.0	Planning Center API Docs	Search the Planning Center API documentation and copy a page as Markdown	api.planningcenteronline.com
+playback-duration-calculator	0.1.0	Playback Speed	How long something takes when played faster	
+playtester	0.1.0	Playtester	Find games that look for playtesters, on playtester.io	playtester.io cdn.playtester.io
+polars-documentation-search	0.1.0	Polars Documentation	Find a function, method or class of Polars	
+polished	0.1.0	Color Check	A color in the common notations, and the contrast of two	
+pollen-count	0.1.0	Pollen Count	Pollen in your part of Germany, today and the next two days	opendata.dwd.de
+polymarket	0.1.0	Polymarket	Prediction markets and their prices, and traders with their profits and positions	gamma-api.polymarket.com data-api.polymarket.com clob.polymarket.com
+port-from-project-name	0.1.0	Port from Project Name	A development port that stays the same for a project name	
+position-size-calculator	0.1.0	Position Size Calculator	How much to buy so that a stop loss costs only what you want to risk	
+potter-db	0.1.0	Potter DB	Look up the books, people, films, potions and spells of Harry Potter	api.potterdb.com static.wikia.nocookie.net www.wizardingworld.com
+prayer-timetable	0.1.0	Prayer Timetable	The next prayer, today’s times, the month and the Qibla	api.aladhan.com
+premier-league	0.1.0	Premier League	Matches, fixtures, table, scorers and news of the Premier League	site.api.espn.com a.espncdn.com
+pretty-pr-link	0.1.0	Pretty PR Link	Turn a copied public pull request address into a titled link	api.github.com
+primer	0.1.0	Primer	Search the components of GitHub's Primer design system and their React props	primer-5dd8f1e892-26441320.drafts.github.io primer.style
+prisma-cli-commands	0.1.0	Prisma Commands	The commands of the Prisma CLI, ready to copy	
+prisma-docs	0.1.0	Prisma Documentation	Search the documentation of Prisma, the newest version first	www.prisma.io
+private-subnet-generator	0.1.0	Private Subnets	Draw a random private network that stays clear of the usual ones	
+project-companion	0.1.0	Project Companion	Keep your projects with their status and every link to them	
+project-hub	0.1.0	Project Hub	Group your links by project and open all of them at once	
+protondb	0.1.0	ProtonDB	How well a Steam game runs with Proton	store.steampowered.com www.protondb.com shared.akamai.steamstatic.com
+public-bug-bounty-and-vulnerability-disclosure-programs	0.1.0	Bug Bounty Programs	Find where a company takes security reports, and whether it pays	raw.githubusercontent.com
+pulse	0.1.0	Market Prices	Price of a stock, index, metal, currency or coin, from Yahoo Finance	query1.finance.yahoo.com
+query-chatgpt	0.1.0	Ask ChatGPT	Keep your own prompts and send them to ChatGPT with what you type	chatgpt.com
+quick-references	0.1.0	Quick References	Cheat sheets for developers, from Fechin/reference, with favorites and recent ones	raw.githubusercontent.com
+r-pkg-search	0.1.0	R Package Search	Search R packages on CRAN, read about them and copy the install line	search.r-pkg.org crandb.r-pkg.org
+radix	0.1.0	Radix	Components, themes and colors of Radix	
+rae-dictionary	0.1.0	RAE Dictionary	Spanish words in the Real Academia dictionary: meanings, verb forms and expressions	rae-api.com
+ramda-docs	0.1.0	Ramda Documentation	Find a function of Ramda	ramdajs.com
+random-color	0.1.0	Random Color	Ten soft colors to choose from	
+ratecast-crypto-currency-rates	0.1.0	Ratecast	A watchlist of crypto prices and currency rates with charts, search and your own order	api.coingecko.com api.frankfurter.dev cdn.jsdelivr.net
+react-native-directory	0.1.0	React Native Directory	Find React Native libraries, compare them and copy the install command	reactnative.directory registry.npmjs.org
+reading-time	0.1.0	Reading Time	How long it takes to read the text you copied	
+remember-the-date	0.1.0	Remember The Date	Keep important dates and see how many days are left	
+repology	0.1.0	Repology	Which systems package a program, and in which version	repology.org
+retool-docs	0.1.0	Retool Documentation	Search the pages of the Retool documentation	docs.retool.com
+rice-score	0.1.0	RICE Score	Reach, impact, confidence and effort, as one score	
+roblox	0.1.0	Roblox	Find Roblox players and games, see player counts and keep favorite games	users.roblox.com games.roblox.com apis.roblox.com friends.roblox.com thumbnails.roblox.com develop.roblox.com *.rbxcdn.com
+roblox-creator-docs	0.1.0	Roblox Creator Docs	Search the Engine API and the guides of Roblox, and read a page	create.roblox.com
+round-number	0.1.0	Round to the Nearest	Round a number to a step of your choice	
+rubygems	0.1.0	RubyGems	Search gems and copy the line for the Gemfile	rubygems.org
+rule-of-three	0.1.0	Rule of Three	A is to B as C is to what	
+rust-docs	0.1.0	Rust Standard Library	Search the types, traits, functions and macros of std	doc.rust-lang.org
+schemastore	0.1.0	JSON Schema Store	Find a JSON schema and copy its address	www.schemastore.org
+screen-studio	0.1.0	Screen Studio	Start, finish and restart recordings	
+screendrop	0.1.0	Screendrop	Take screenshots, read text and record with Screendrop 0.40.1 or later on Mac	
+screenlex	0.1.0	ScreenLex	Capture a screenshot or translate its text with ScreenLex for Mac	
+search-gule-sider	0.1.0	Norwegian Directory	Look up a number or a person in Norway	
+search-mdn	0.1.0	MDN	The web's reference to search and to read, with what browsers can do	developer.mozilla.org bcd.developer.mozilla.org
+search-oeis	0.1.0	Integer Sequences	Look up a row of numbers in the encyclopedia of sequences	oeis.org
+security-search	0.1.0	Securities by Name or ISIN	Find the ISIN of a share or fund, or the name behind one	www.tradegatebsx.com
+session	0.1.0	Session Timer	Start, pause and finish focus sessions in Session	
+shadcn-svelte	0.1.0	shadcn-svelte	Find a component of shadcn-svelte and copy the line that adds it	www.shadcn-svelte.com
+shadcn-ui	0.1.0	shadcn/ui	Find a component and copy the line that adds it	ui.shadcn.com
+shadcn-vue	0.1.0	shadcn-vue	Find a component of shadcn-vue and copy the line that adds it	www.shadcn-vue.com
+sharply-camera-gear	0.1.0	Camera Gear Prices	Find cameras and lenses and what they cost used	www.sharplyphoto.com *.ufs.sh utfs.io
+shopify-developer-changelog	0.1.0	Shopify Developer Changelog	What changed lately on Shopify's platform	shopify.dev
+shopify-docs	0.1.0	Shopify Documentation	Search the developer documentation of Shopify and its APIs	shopify.dev
+shopify-liquid	0.1.0	Shopify Liquid	Look up the tags, filters and objects of Liquid	
+shopify-polaris-docs	0.1.0	Shopify Polaris	Find web components for Shopify admin apps and read the current reference	shopify.dev
+shottr	0.1.0	Shottr	Capture, recognize text and edit screenshots with Shottr 1.8 or later on Mac	
+si-resets	0.1.0	AI Limit Resets	When AI tools last reset their usage limits, from SI Resets	si-resets.com
+signal	0.1.0	Signal Chats	Open a Signal chat by number or a saved name	
+signal-500	0.1.0	Signal 500 Sources	Find good news sources and copy their feeds	feedsbar-edge-api.netlify.app
+silent-mention	0.1.0	Silent Mention	Name someone or a link without pinging them	
+simple-icons	0.1.0	Brand Icons	Logos of brands as SVG, from Simple Icons	api.iconify.design cdn.simpleicons.org cdn.jsdelivr.net
+skyscanner-flights	0.1.0	Flight Search	Open Skyscanner or Google Flights with your route and date	autocomplete.travelpayouts.com
+smallpdf	0.1.0	Smallpdf Tools	Open a PDF tool from one list	
+smhi	0.1.0	Swedish Weather	The forecast and the warnings of SMHI for a place	opendata-download-metfcst.smhi.se opendata-download-warnings.smhi.se geocoding-api.open-meteo.com
+snapzy	0.1.0	Snapzy	Capture, record and annotate with Snapzy	
+soaring-symbols	0.1.0	Soaring Symbols	Airline logos, icons and tails, their codes, hubs and alliances	cdn.jsdelivr.net
+social-network-trends	0.1.0	Social Network Trends	What is trending on ZhiHu, DouYin, BaiDu, TouTiao and BiliBili	api.zhihu.com www.iesdouyin.com top.baidu.com www.toutiao.com api.bilibili.com
+south-african-id	0.1.0	South African ID	Made-up South African ID numbers for testing	
+spanish-tv-guide	0.1.0	Spanish TV Guide	See what is on Spanish television now and later	spanish-tv-guide-api.vercel.app www.movistarplus.es
+speedcubing	0.1.0	Speedcubing	Look up the last-layer algorithms of the 3x3 cube, with a drawing of each case	
+spell	0.1.0	Spell	Find the right spelling of a word	api.datamuse.com
+splatoon	0.1.0	Splatoon Schedules	See the Splatoon 3 and Splatoon 2 battle and Salmon Run rotations	splatoon3.ink assets.splatoon3.ink splatoon2.ink
+splix	0.1.0	Splix Notes	Search your Splix notes and start new ones	
+sportssync	0.1.0	SportsSync	Scores of all sports at once, standings, news, injuries and your own teams	site.api.espn.com site.web.api.espn.com content.core.api.espn.com a.espncdn.com
+spryker-docs	0.1.0	Spryker Docs	Find a page of the Spryker documentation	docs.spryker.com
+sql-reference	0.1.0	SQL Reference	The statements and clauses of SQL with an example, offline	
+squeeze	0.1.0	Tidy Clipboard	Clean up the spaces and line breaks of copied text	
+squelch	0.1.0	Squelch Mute	Mute or unmute your microphone with Squelch	
+st-andrews-main-library-occupancy	0.1.0	St Andrews Library	See how full the main library is and where a computer is free	www.st-andrews.ac.uk
+start-message	0.1.0	Start a Message	Write to a number or an address on WhatsApp, Telegram, SMS or mail	
+stocks	0.1.0	Stock Prices	Prices of shares, funds, indices, currencies and coins, with their curve, news and alerts	query1.finance.yahoo.com
+string-formatter	0.1.0	List Formats	Turn copied lines into a quoted list, an SQL list and more	
+subnets	0.1.0	Subnet Calculator	Network, mask, range and neighbours of an IPv4 block	
+supabase-docs	0.1.0	Supabase Docs	Find a page of the Supabase documentation	supabase.com
+super-lig	0.1.0	Süper Lig	The table, the fixtures with their match pages and the squads of Turkey's Süper Lig	site.api.espn.com a.espncdn.com
+surf-check	0.1.0	Surf Check	See the Surfline rating, waves, wind and water for the spots around yours	services.surfline.com
+svelte-docs	0.1.0	Svelte Documentation	Search the documentation of Svelte and SvelteKit	
+swift-evolution	0.1.0	Swift Evolution	Search Swift Evolution proposals and see where each one stands	download.swift.org
+swift-package-index	0.1.0	Swift Package Index	Search Swift packages	swiftpackageindex.com
+swiss-ov	0.1.0	Swiss Connections	Find the next trains and buses from one Swiss stop to another	transport.opendata.ch
+swiss-test-numbers	0.1.0	Swiss Test Numbers	Made-up AHV numbers with a right check digit, for testing	
+swiss-train-times	0.1.0	Swiss Departures	See the next departures from a Swiss stop, with platform and delay	transport.opendata.ch
+table-converter	0.1.0	Table Converter	Convert the table on the clipboard between Markdown, CSV, JSON, HTML and Excel	
+tagesschau	0.1.0	Tagesschau	Read the latest German news from tagesschau.de by section	www.tagesschau.de
+tailwind-colors	0.1.0	Tailwind Colors	Find a color of Tailwind CSS and copy its class or value	
+tallinn-transport	0.1.0	Tallinn Transport	Next buses and trams from any stop in Tallinn, lines with their stops, and notices	transport.tallinn.ee
+tana-paste	0.1.0	Tana Paste	Turn the Markdown on the clipboard into Tana Paste and paste it	
+techcrunch	0.1.0	TechCrunch	The newest articles of TechCrunch	techcrunch.com
+techmeme	0.1.0	Techmeme	The front page and the River of Techmeme, with related coverage	www.techmeme.com
+tennis-standings	0.1.0	Tennis Standings	Live and race rankings of the ATP and WTA, with each player's points and tournament	tennisranks.bieda.it upload.wikimedia.org
+tfl	0.1.0	London Transport	Live arrivals at London stations and how the lines run	api.tfl.gov.uk
+thaw	0.1.0	Thaw	Show and hide menu bar sections and settings of the Thaw app	
+the-noble-quran	0.1.0	The Noble Quran	Read the Quran by surah and ayah, copy ayahs and links, and keep favorites	api.alquran.cloud
+the-verge	0.1.0	The Verge	The newest articles of The Verge	www.theverge.com
+thesaurus	0.1.0	Thesaurus	Find another word, one for a description, or one that rhymes	api.datamuse.com
+thesaurus-rex	0.1.0	Synonyms and Opposites	Synonyms, opposites and meanings of English words	api.datamuse.com
+thoughts-left	0.1.0	Thoughts Left	Put down a thought, then let it go, make it a task or keep it as a note	
+tibia-helper	0.1.0	Tibia Helper	Which NPC pays most for an item, where Rashid is today, and what imbuements take	
+time-calculator	0.1.0	Time Calculator	Add up hours, written as 1:30 or 1.5	
+time-logger	0.1.0	Time Logger	Time your work on epics and add it to Google Calendar	
+tints-and-shades	0.1.0	Tints and Shades	Lighter and darker steps of a color	
+tldr	0.1.0	tldr Pages	Short examples for command line tools, ready to copy	raw.githubusercontent.com
+tldraw	0.1.0	tldraw	Start tldraw whiteboards and keep the ones you return to	
+translate-ge	0.1.0	Georgian Dictionary	Translate words between English and Georgian, with translate.ge	beta2.translate.ge
+trenit	0.1.0	Trenit	See what leaves and arrives at Italian railway stations	iechub.rfi.it
+turkish-test-numbers	0.1.0	Turkish Test Numbers	Made-up identification numbers with right check digits, for testing	
+tv2	0.1.0	TV 2 News	The news of TV 2 in Denmark	feeds.services.tv2.dk
+twitch-chat	0.1.0	Twitch Chat	Open the chat of a Twitch channel in its own window	
+twitter-video-downloader	0.1.0	Tweet Media	Get the pictures and videos of a post on X	api.vxtwitter.com pbs.twimg.com
+two-factor-directory	0.1.0	Two-Factor Directory	Which sites offer two-factor login, and how, from 2fa.directory	api.2fa.directory
+typst-symbols	0.1.0	Typst Symbols	Find the name of a math symbol in Typst and copy it	
+typst-universe	0.1.0	Typst Universe	Find packages and templates for Typst	packages.typst.org
+udemy-coupons	0.1.0	Udemy Coupons	Free Udemy courses with a coupon code, fresh every hour	couponcode.dev
+ui-component-search	0.1.0	UI Component Search	Find a component across seven libraries and open its page	
+ulid	0.1.0	ULID	Make a sortable unique ID, or read the time out of one	
+unify-path-separator	0.1.0	Path Slashes	Turn the backslashes of a copied path into slashes and back	
+unitex	0.1.0	LaTeX to Unicode	Turn LaTeX math into plain text that goes anywhere	
+universities	0.1.0	Universities	Find a university and its website	universities.hipolabs.com
+unix-timestamp	0.1.0	Unix Timestamp	Get the time now as a timestamp, and turn dates and timestamps into each other	
+upcoming-holidays	0.1.0	Public Holidays	The next public holidays of your country and of all others	date.nager.at
+urban-dictionary	0.1.0	Urban Dictionary	What a slang word means	api.urbandictionary.com
+useful-apps	0.1.0	Useful Apps	Find apps, alternatives to them, app deals and the best pick for a job	theusefulmedia.com
+utm-campaign-builder	0.1.0	Campaign Link Builder	Add campaign tags to an address	
+valheim-wiki	0.1.0	Valheim Wiki	Look things up in the Valheim wiki	valheim.fandom.com
+valkey-commands-search	0.1.0	Valkey Commands	Find a Valkey command and what it does	valkey.io
+vant-documentation	0.1.0	Vant Documentation	Search the documentation of the Vant components for Vue, in English or Chinese	raw.githubusercontent.com
+vc-ru-news	0.1.0	VC.ru News	The popular stories of VC.ru	vc.ru
+veganify-application	0.1.0	Vegan Check	Check whether ingredients are vegan	api.veganify.app
+venue-rank	0.1.0	Venue Rankings	Look up the CORE rank of a computer science conference	portal.core.edu.au
+viacep	0.1.0	Brazilian Postcodes	Find an address by CEP, or a CEP by address	viacep.com.br
+vietqr	0.1.0	VietQR	Make the QR code for a bank transfer in Vietnam	api.vietqr.io img.vietqr.io cdn.vietqr.io
+vocab-search	0.1.0	Vocabulary.com	Look up what an English word means	www.vocabulary.com api.datamuse.com
+vocabula-lat	0.1.0	Vocabula.lat	Latin words with their forms and meanings, and medieval abbreviations	www.vocabula.lat
+vuetify-docs	0.1.0	Vuetify Documentation	Find a component or a page of the Vuetify documentation	
+vueuse-functions	0.1.0	VueUse Functions	Find a VueUse function and its documentation	cdn.jsdelivr.net
+waktu-solat	0.1.0	Waktu Solat	Today's prayer times for your zone in Malaysia	api.waktusolat.app
+wayback-machine	0.1.0	Wayback Machine	See how a page looked before, and save it as it is now	web.archive.org
+weather	0.1.0	Weather	The weather now, hour by hour and for ten days, for any place	api.open-meteo.com geocoding-api.open-meteo.com
+webglossary-search	0.1.0	Web Glossary	Look up a word of web development	webglossary.info
+webkit-developer-docs	0.1.0	WebKit Documentation	Search and read the documentation on docs.webkit.org	docs.webkit.org
+webpage-to-markdown	0.1.0	Webpage to Markdown	Get the text of a web page as clean Markdown	r.jina.ai
+week-number	0.1.0	Week Number	The number of this week, or of any date, with its days	
+what-happened-today	0.1.0	On This Day	What happened on this date in history, from Wikipedia	api.wikimedia.org
+windows-to-linux-path	0.1.0	Windows Path to Linux	A Windows path as Git Bash and WSL write it	
+wordpress-docs	0.1.0	WordPress Code Reference	Find a hook, function or class of WordPress	developer.wordpress.org
+wordpress-icon-finder	0.1.0	WordPress Icons	Find Gutenberg icons and copy the original SVG	raw.githubusercontent.com
+wordpress-plugins	0.1.0	WordPress Plugins	Search plugins for WordPress with their rating and age	api.wordpress.org ps.w.org
+wordreference	0.1.0	WordReference	Translate a word, see how it is used in a sentence and keep the ones you need	www.wordreference.com
+work-time-countdown	0.1.0	Work Day Countdown	How long until the work day is over	
+world-cup	0.1.0	World Cup	Results, groups and fixtures of the FIFA World Cup	site.api.espn.com a.espncdn.com
+wp-cli-command-explorer	0.1.0	WP-CLI	Browse WordPress commands offline and copy syntax or examples	
+x-search	0.1.0	X Search	Search posts on X by word, account, hashtag, date or likes	
+xecutor	0.1.0	Xecutor	Presets that open several apps, files and pages at once	
+xid	0.1.0	xid Generator	New short IDs that sort by time, ready to copy	
+xkcd	0.1.0	xkcd Comics	Browse xkcd comics, keep track of what you have read and read their explanations	xkcd.com imgs.xkcd.com
+xkcd-password-generator	0.1.0	Word Password	A password of random words that can be remembered	www.eff.org
+y-combinator	0.1.0	Y Combinator Companies	Search the startups of Y Combinator, and count down to Demo Day	api.ycombinator.com www.ycombinator.com
+yamli	0.1.0	Yamli	Type Arabic in Latin letters and get it in Arabic script	api.yamli.com
+year-in-dots	0.1.0	Year in Dots	Your year as a calendar of dots, with the day, week, month and quarter	
+year-in-progress	0.1.0	Year Progress	See how much of the year, month, week, day or your own span has passed	
+yield-calculator	0.1.0	Savings Growth	What savings grow to with a monthly payment and interest	
+you-com-search	0.1.0	You.com Search	Ask You.com a question in the browser, in the mode you choose	
+youtube-companion	0.1.0	YouTube Companion	Play a video without its playlist, search what you copied, open subscriptions	
+youversion-suggest	0.1.0	YouVersion Bible Suggest	Look up Bible verses and chapters or search them by phrase, on YouVersion	www.bible.com
+yr-weather	0.1.0	Yr Forecast	Nine days of weather from MET Norway, hour by hour, for any place	geocoding-api.open-meteo.com api.open-meteo.com api.met.no
+yu-gi-oh-card-lookup	0.1.0	Yu-Gi-Oh! Card Lookup	Search Yu-Gi-Oh! cards and see their text, numbers and prices	db.ygoprodeck.com
+zacks-stock-ranking	0.1.0	Zacks Stock Ranking	Look up the Zacks Rank and figures of a stock, and return to those you looked at	query1.finance.yahoo.com quote-feed.zacks.com www.zacks.com assets.parqet.com
+zenblog	0.1.0	Zenblog	Read the posts of your Zenblog blog	www.zenblog.com
+zod-docs	0.1.0	Zod Documentation	Search the documentation of Zod 4 and Zod 3	

@@ -1,0 +1,193 @@
+/// What is done with a text letter by letter, word by word or line by line.
+namespace recipe
+
+/// The second column of the line of `list` whose first is `what`.
+pub fn looked_up(list: str, what: str) -> Option<str> {
+    for line in list.lines() {
+        let two: Vec<str> = [part.clone() for part in line.split("\t")]
+        if two.len() > 1u64 && two[0u64] == what { return .Some(two[1u64].clone()) }
+    }
+    .None
+}
+
+fn as_there(found: Map<str, str>, one: str) -> str { found.get_cloned(one.clone()) ?? found.get_cloned(one.lower()) ?? one.clone() }
+
+/// `text` with every letter, or every word, as `list` writes it. One that is not in it is looked for in lower case, and then stays.
+pub fn respelled(text: str, list: str, words: bool, between: str) -> str {
+    let found = Map.new<str, str>()
+    for line in list.lines() {
+        let two = line.split("\t")
+        if two.len() > 1u64 && !found.contains(two[0u64].clone()) { found.insert(two[0u64].clone(), two[1u64].clone()) }
+    }
+    let lines: Vec<str> = []
+    for line in text.lines() { lines.push(std.text.join([as_there(found, one) for one in if words { words_in(line) } else { letters_in(line) }], between)) }
+    std.text.join(lines, "\n")
+}
+
+pub fn letters_in(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    for (at, _) in text.char_indices() {
+        if at > from { out.push(text[from..at].clone()) }
+        from = at
+    }
+    if from < text.len() { out.push(text[from..].clone()) }
+    out
+}
+
+pub fn words_in(text: str) -> Vec<str> { [w.clone() for w in text.replace("\n", " ").replace("\t", " ").split(" ") if w.len() > 0u64] }
+
+pub fn backwards(text: str) -> str {
+    let all = letters_in(text)
+    std.text.join([all[all.len() - 1u64 - i].clone() for i in 0u64..all.len()], "")
+}
+
+/// The lines of `text` in another way: `sorted`, `reversed`, `unique`, `full` (without empty ones), `trimmed`, `numbered` or `shortest`.
+pub fn relined(text: str, how: str) -> str {
+    let all: Vec<str> = [l.clone() for l in text.lines()]
+    match how {
+        "sorted" => all.sort_by { a, b => if a.lower() < b.lower() { std.Ordering.Less } else if a.lower() > b.lower() { std.Ordering.Greater } else { std.Ordering.Equal } }
+        "shortest" => all.sort_by { a, b => if a.len() < b.len() { std.Ordering.Less } else if a.len() > b.len() { std.Ordering.Greater } else { std.Ordering.Equal } }
+        "reversed" => all = [all[all.len() - 1u64 - i].clone() for i in 0u64..all.len()]
+        "unique" => {
+            let seen = Map.new<str, bool>()
+            let once: Vec<str> = []
+            for l in all { if !seen.contains(l.clone()) {
+                seen.insert(l.clone(), true)
+                once.push(l.clone())
+            } }
+            all = once
+        }
+        "full" => all = [l.clone() for l in all if l.trim().len() > 0u64]
+        "trimmed" => all = [l.trim().clone() for l in all]
+        "left-trimmed" => all = [l.trim_start().clone() for l in all]
+        "right-trimmed" => all = [l.trim_end().clone() for l in all]
+        "numbered" => all = ["${i + 1u64}. ${all[i]}" for i in 0u64..all.len()]
+        _ => {}
+    }
+    std.text.join(all, "\n")
+}
+
+/// A whole number in another base, up to 36.
+pub fn in_base(said: str, base: u64) -> str {
+    let n = std.num.parse_u64(said) ?? return ""
+    if base < 2u64 || base > 36u64 { return "" }
+    if n == 0u64 { return "0" }
+    let out = ""
+    while n > 0u64 {
+        let d = n % base
+        out = "${"0123456789abcdefghijklmnopqrstuvwxyz"[d..d + 1u64]}$out"
+        n /= base
+    }
+    out
+}
+
+/// And back.
+pub fn from_base(said: str, base: u64) -> str {
+    if base < 2u64 || base > 36u64 || said.len() == 0u64 || said.len() > 64u64 { return "" }
+    let n: u64 = 0
+    for one in letters_in(said.lower()) {
+        let d = std.text.find("0123456789abcdefghijklmnopqrstuvwxyz", one) ?? return ""
+        if d >= base || n > (18446744073709551615u64 - d) / base { return "" }
+        n = n * base + d
+    }
+    "$n"
+}
+
+pub fn is_number(said: str) -> bool {
+    std.num.parse_f64(said) ?? return false
+    true
+}
+
+/// With `with` in front until it is `size` letters long: `7` as `007`.
+pub fn padded(said: str, size: u64, with: str) -> str {
+    let n = letters_in(said).len()
+    if n >= size || size > 1000u64 { said.clone() } else { "${with.repeat(size - n)}$said" }
+}
+
+priv fn is_space(l: str) -> bool { l == " " || l == "\n" || l == "\t" || l == "\r" }
+
+/// A sign of Chinese, Japanese or Korean, which have no spaces between words.
+priv fn is_cjk(l: str) -> bool { (l >= "\u{3040}" && l <= "\u{30ff}") || (l >= "\u{3400}" && l <= "\u{9fff}") || (l >= "\u{ac00}" && l <= "\u{d7a3}") || (l >= "\u{f900}" && l <= "\u{faff}") }
+
+/// A letter or a digit: no sign of punctuation and no picture.
+priv fn is_wordy(l: str) -> bool {
+    let b = l.byte(0u64)
+    (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 195u8 && b < 240u8 && b != 226u8 && b != 227u8 && b != 239u8) || is_cjk(l)
+}
+
+priv fn ends_sentence(l: str) -> bool { l == "." || l == "!" || l == "?" || l == "。" || l == "！" || l == "？" || l == "…" }
+
+priv fn sentences_in(all: Vec<str>) -> u64 {
+    let found: u64 = 0
+    let any = false
+    let word = ""
+    let i: u64 = 0
+    while i < all.len() {
+        let l = all[i].clone()
+        if !ends_sentence(l) {
+            any = any || is_wordy(l)
+            if is_wordy(l) { word = "$word$l" } else { word = "" }
+            i += 1u64
+            continue
+        }
+        let end = i + 1u64
+        while end < all.len() && ends_sentence(all[end].clone()) { end += 1u64 }
+        let latin = l == "." || l == "!" || l == "?"
+        // A point inside of a number or a name ends nothing, and neither does the one of `Dr.`.
+        let goes_on = latin && end < all.len() && !is_space(all[end].clone())
+        let short = l == "." && end == i + 1u64 && end + 1u64 < all.len() && is_wordy(all[end + 1u64].clone()) && "|dr|mr|mrs|ms|prof|sr|jr|st|vs|etc|e.g|i.e|a.m|p.m|".contains("|${word.lower()}|")
+        if goes_on || short {
+            word = "$word$l"
+        } else {
+            if any { found += 1u64 }
+            any = false
+            word = ""
+        }
+        i = end
+    }
+    if any { found + 1u64 } else { found }
+}
+
+/// What is counted in a text: `chars`, `visible` (no spaces), `lines`, `words`, `sentences`, `paragraphs` or `seconds` to read it.
+/// Every sign of Chinese, Japanese and Korean is a word of its own.
+pub fn tallied(text: str, what: str) -> u64 {
+    if what == "paragraphs" {
+        let found: u64 = 0
+        let inside = false
+        for line in text.lines() {
+            let has = line.trim().len() > 0u64
+            if has && !inside { found += 1u64 }
+            inside = has
+        }
+        return found
+    }
+    if what == "lines" { return text.split("\n").len() }
+    let all = letters_in(text)
+    if what == "sentences" { return sentences_in(all) }
+    if what == "chars" { return all.len() }
+    let visible: u64 = 0
+    let words: u64 = 0
+    let cjk: u64 = 0
+    let counted = false
+    for l in all {
+        if is_space(l.clone()) {
+            counted = false
+            continue
+        }
+        visible += 1u64
+        if is_cjk(l.clone()) {
+            cjk += 1u64
+            counted = false
+        } else if !counted && is_wordy(l.clone()) {
+            words += 1u64
+            counted = true
+        }
+    }
+    match what {
+        "visible" => visible
+        "words" => words + cjk
+        // 200 words or 300 such signs a minute.
+        _ => (words * 3u64 + cjk * 2u64 + 9u64) / 10u64
+    }
+}

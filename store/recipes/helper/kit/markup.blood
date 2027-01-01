@@ -1,0 +1,378 @@
+/// HTML and XML from sites: as a page to read, as plain text, or part by part, for feeds and sites without an API.
+namespace kit
+
+/// The code point of an HTML sign such as `amp` or `#39`, or 0 when it is none.
+priv fn entity_code(name: str) -> u32 {
+    if name.len() == 0u64 { return 0u32 }
+    if name.byte(0u64) == 35u8 {
+        let rest = name[1u64..]
+        let hex = rest.starts_with("x") || rest.starts_with("X")
+        let digits = if hex { rest[1u64..] } else { rest }
+        if digits.len() == 0u64 || digits.len() > 8u64 { return 0u32 }
+        let n = std.num.parse_u64_radix(digits, if hex { 16u8 } else { 10u8 }) ?? 0u64
+        if n == 0u64 || n > 1114111u64 || (n >= 55296u64 && n <= 57343u64) { return 0u32 }
+        return n.to_u32()
+    }
+    match name {
+        "amp" => 38u32
+        "lt" => 60u32
+        "gt" => 62u32
+        "quot" => 34u32
+        "apos" => 39u32
+        "hellip" => 8230u32
+        "mdash" => 8212u32
+        "ndash" => 8211u32
+        "lsquo" => 8216u32
+        "rsquo" => 8217u32
+        "ldquo" => 8220u32
+        "rdquo" => 8221u32
+        "trade" => 8482u32
+        "bull" => 8226u32
+        "euro" => 8364u32
+        "larr" => 8592u32
+        "rarr" => 8594u32
+        "le" => 8804u32
+        "ge" => 8805u32
+        "ne" => 8800u32
+        "minus" => 8722u32
+        "alpha" => 945u32
+        "beta" => 946u32
+        "gamma" => 947u32
+        "lambda" => 955u32
+        "pi" => 960u32
+        "sigma" => 963u32
+        "omega" => 969u32
+        "infin" => 8734u32
+        _ => {
+            let n = 160u32
+            for w in LATIN.split(" ") { if w == name { return n }; n += 1u32 }
+            0u32
+        }
+    }
+}
+
+/// The names of the signs from 160 to 255, in their order.
+priv const LATIN: str = "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml"
+
+/// `text` with HTML signs such as `&amp;` and `&#39;` as the characters they stand for.
+pub fn unescaped(text: str) -> str {
+    if !text.contains("&") { return text.clone() }
+    let out = ""
+    let at: u64 = 0
+    while at < text.len() {
+        let amp = std.text.find_from(text, "&", at) ?? text.len()
+        out.push(text[at..amp])
+        if amp >= text.len() { break }
+        let end = std.text.find_from(text, ";", amp + 1u64) ?? text.len()
+        if end < text.len() && end > amp + 1u64 && end - amp <= 12u64 {
+            let code = entity_code(text[amp + 1u64..end])
+            if code > 0u32 {
+                std.text.push_scalar(mut out, code)
+                at = end + 1u64
+                continue
+            }
+        }
+        out.push("&")
+        at = amp + 1u64
+    }
+    out
+}
+
+priv fn tag_name(body: str) -> str {
+    let end: u64 = 0
+    while end < body.len() {
+        let b = body.byte(end)
+        if (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) { end += 1u64 } else { break }
+    }
+    std.text.ascii_lower_str(body[0u64..end].clone())
+}
+
+priv fn attr_of(attrs: str, name: str) -> str {
+    let padded = " $attrs"
+    // In either kind of quotes.
+    for quote in ["\"", "'"] {
+        let key = " $name=$quote"
+        let at = std.text.find(padded, key) ?? padded.len()
+        if at >= padded.len() { continue }
+        let from = at + key.len()
+        return padded[from..std.text.find_from(padded, quote, from) ?? padded.len()].clone()
+    }
+    ""
+}
+
+priv fn para_break(mut out: str) {
+    if out.len() == 0u64 || out.ends_with("\n\n") { return }
+    if out.ends_with("\n") { out.push("\n") } else { out.push("\n\n") }
+}
+
+priv fn code_lang(attrs: str) -> str {
+    for key in ["language-", "lang-"] {
+        let at = std.text.find(attrs, key) ?? 0u64
+        if at > 0u64 {
+            let from = at + key.len()
+            let end = from
+            while end < attrs.len() {
+                let b = attrs.byte(end)
+                if (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) || b == 43u8 || b == 45u8 || b == 35u8 { end += 1u64 } else { break }
+            }
+            if end > from { return attrs[from..end].clone() }
+        }
+    }
+    ""
+}
+
+/// Code without the tags that color it.
+priv fn untagged(html: str) -> str {
+    if !html.contains("<") { return html.clone() }
+    let out = ""
+    let at: u64 = 0
+    while at < html.len() {
+        let lt = std.text.find_from(html, "<", at) ?? html.len()
+        out.push(html[at..lt])
+        if lt >= html.len() { break }
+        let gt = std.text.find_from(html, ">", lt) ?? html.len()
+        if gt >= html.len() || !starts_tag(html.byte(lt + 1u64)) { out.push("<"); at = lt + 1u64; continue }
+        if html[lt..gt].starts_with("<br") { out.push("\n") }
+        at = gt + 1u64
+    }
+    out
+}
+
+/// The language and the text of a `<pre>` block.
+priv fn pre_of(inner: str) -> (str, str) {
+    let rest = inner.trim()
+    let lang = ""
+    let code_html = rest.clone()
+    if rest.starts_with("<code") {
+        let gt = std.text.find(rest, ">") ?? rest.len()
+        if gt < rest.len() {
+            lang = code_lang(rest[5u64..gt])
+            let after = rest[gt + 1u64..].clone()
+            code_html = std.text.strip_suffix(after, "</code>") ?? after
+        }
+    }
+    let code = unescaped(untagged(code_html))
+    let start = if code.starts_with("\n") { 1u64 } else { 0u64 }
+    let cut = code[start..].clone()
+    let trimmed = std.text.strip_suffix(cut, "\n") ?? cut
+    (lang, trimmed)
+}
+
+priv fn tidy(text: str) -> str {
+    let out = ""
+    let blank = false
+    let was_list = false
+    let fenced = false
+    for l in text.lines() {
+        if fenced {
+            out.push("\n")
+            out.push(l)
+            if l.trim().starts_with("```") {
+                fenced = false
+                blank = true
+                was_list = false
+            }
+            continue
+        }
+        let line = l.trim()
+        if line.starts_with("```") {
+            if out.len() > 0u64 { out.push("\n\n") }
+            out.push(line)
+            fenced = true
+            blank = false
+            continue
+        }
+        if line.len() == 0u64 {
+            if out.len() > 0u64 { blank = true }
+            continue
+        }
+        let is_list = line.starts_with("- ")
+        if out.len() > 0u64 {
+            if blank || was_list != is_list { out.push("\n\n") } else { out.push("\n") }
+        }
+        out.push(line)
+        blank = false
+        was_list = is_list
+    }
+    out
+}
+
+/// `html` as the page reads it: paragraphs, lists, headings, code, bold, italic and links.
+pub fn markdown_of(html: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    let link_href = ""
+    let link_text = ""
+    let in_link = false
+    while at < html.len() {
+        let lt = std.text.find_from(html, "<", at) ?? html.len()
+        if lt > at {
+            let text = unescaped(html[at..lt].clone())
+            if in_link { link_text.push(text) } else { out.push(text) }
+        }
+        if lt >= html.len() { break }
+        let gt = std.text.find_from(html, ">", lt + 1u64) ?? html.len()
+        if gt >= html.len() { break }
+        let inside = html[lt + 1u64..gt]
+        let closing = inside.starts_with("/")
+        let body = if closing { inside[1u64..] } else { inside }
+        let name = tag_name(body)
+        let attrs = if body.len() > name.len() { body[name.len()..] } else { "" }
+        at = gt + 1u64
+        if name == "pre" && !closing {
+            let close = std.text.find_from(html, "</pre>", at) ?? html.len()
+            let (lang, code) = pre_of(html[at..close].clone())
+            para_break(mut out)
+            out.push("```$lang\n$code\n```")
+            at = if close < html.len() { close + 6u64 } else { html.len() }
+            continue
+        }
+        if name == "a" {
+            if closing {
+                if in_link {
+                    // One around nothing but a picture has no words, and blanks at its ends stay outside.
+                    let said = link_text.replace("\n", " ").trim().clone()
+                    if said.len() > 0u64 && link_href.len() > 0u64 { out.push("[$said]($link_href)") }
+                    if link_text.ends_with(" ") { out.push(" ") }
+                    in_link = false
+                    link_text.clear()
+                    link_href = ""
+                }
+            } else {
+                let href = unescaped(attr_of(attrs, "href"))
+                if href.starts_with("https://") || href.starts_with("http://") {
+                    in_link = true
+                    link_href = href
+                    link_text = ""
+                }
+            }
+            continue
+        }
+        if in_link { continue }
+        match name {
+            "p" | "div" | "section" | "article" | "blockquote" => if !closing { para_break(mut out) }
+            "br" => out.push("\n")
+            "li" => if !closing { out.push("\n- ") }
+            "dt" => if !closing { para_break(mut out) }
+            "dd" => if !closing { out.push("\n") }
+            "tr" => if !closing { out.push("\n- ") }
+            "td" | "th" => if closing { out.push(" ") }
+            "ul" | "ol" | "table" => para_break(mut out)
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => if !closing { para_break(mut out); out.push("## ") } else { out.push("\n\n") }
+            "strong" | "b" => out.push("**")
+            "em" | "i" => out.push("*")
+            "code" => out.push("`")
+            "img" => if !closing {
+                let src = unescaped(attr_of(attrs, "src"))
+                let alt = unescaped(attr_of(attrs, "alt")).replace("\n", " ").trim().clone()
+                // Badges say nothing without their picture.
+                let badge = src.contains("shields.io") || src.contains("badge")
+                if !badge && (src.starts_with("https://") || src.starts_with("http://")) { out.push("[${if alt.len() > 0u64 { alt } else { "image" }}]($src)") }
+            }
+            "hr" => para_break(mut out)
+            _ => {}
+        }
+    }
+    tidy(out)
+}
+
+/// `html` as one line of text, without anything that only makes it look good.
+pub fn plain(html: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < html.len() {
+        let lt = std.text.find_from(html, "<", at) ?? html.len()
+        out.push(html[at..lt])
+        if lt >= html.len() { break }
+        // A sign for less than something.
+        if lt + 1u64 < html.len() && !starts_tag(html.byte(lt + 1u64)) {
+            out.push("<")
+            at = lt + 1u64
+            continue
+        }
+        at = (std.text.find_from(html, ">", lt) ?? html.len() - 1u64) + 1u64
+        let name = tag_name(html[lt + 1u64..at].clone().replace("/", ""))
+        if !["b", "i", "em", "strong", "a", "span", "code", "sup", "sub", "small", "mark", "wbr"].any(|t| t == name) { out.push(" ") }
+        if name == "script" || name == "style" {
+            let end = std.text.find_from(html, "</$name", at) ?? html.len()
+            at = if end >= html.len() { html.len() } else { (std.text.find_from(html, ">", end) ?? html.len() - 1u64) + 1u64 }
+        }
+    }
+    clipped(unescaped(out), 1000000u64)
+}
+
+priv fn starts_tag(b: u8) -> bool { b == 47u8 || b == 33u8 || b == 63u8 || (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) }
+
+/// What is between each `<tag …>` and its `</tag>` in `text`, with the tags of its kind that are in it. For the items of a feed,
+/// the rows of a table, or the entries of a list.
+pub fn parts(text: str, tag: str) -> Vec<str> { [p.1.clone() for p in tags(text, tag)] }
+
+/// Each `<tag …>` in `text`: what stands in it behind its name, for `attribute`, and what is between it and its end.
+pub fn tags(text: str, tag: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let at: u64 = 0
+    while at < text.len() {
+        let from = next_tag(text, "<$tag", at)
+        if from >= text.len() { break }
+        let close = std.text.find_from(text, ">", from) ?? text.len()
+        if close >= text.len() { break }
+        let said = text[from + tag.len() + 1u64..close].clone()
+        at = close + 1u64
+        if said.ends_with("/") {
+            out.push((said, ""))
+            continue
+        }
+        // Up to the end that belongs to it: there can be the same inside.
+        let deep: u64 = 1
+        let look = at
+        let end = text.len()
+        while deep > 0u64 {
+            let stop = next_tag(text, "</$tag", look)
+            if stop >= text.len() { break }
+            let again = next_tag(text, "<$tag", look)
+            if again < stop {
+                let its_end = std.text.find_from(text, ">", again) ?? text.len()
+                if its_end < text.len() && text.byte(its_end - 1u64) != 47u8 { deep += 1u64 }
+                look = again + 1u64
+                continue
+            }
+            deep -= 1u64
+            end = stop
+            look = stop + 1u64
+        }
+        // One that is never closed, such as `<br>` or `<img>`, has nothing in it.
+        if deep > 0u64 {
+            out.push((said, ""))
+            continue
+        }
+        out.push((said, text[at..end].clone()))
+        at = end
+    }
+    out
+}
+
+/// Where `open` stands as a whole name, or the end of `text`.
+priv fn next_tag(text: str, open: str, from: u64) -> u64 {
+    let at = from
+    while at < text.len() {
+        let found = std.text.find_from(text, open, at) ?? text.len()
+        if found >= text.len() { break }
+        let b = if found + open.len() < text.len() { text.byte(found + open.len()) } else { 0u8 }
+        if b == 62u8 || b == 32u8 || b == 47u8 || b == 10u8 || b == 13u8 || b == 9u8 { return found }
+        at = found + open.len()
+    }
+    text.len()
+}
+
+/// The text of the first `<tag>` in `text`, as a site for people writes it: without tags, and with what stands in `CDATA`.
+pub fn inside(text: str, tag: str) -> str {
+    let all = parts(text, tag)
+    if all.len() == 0u64 { return "" }
+    let t = all[0u64].trim()
+    let raw = std.text.strip_prefix(t, "<![CDATA[") ?? ""
+    if raw.len() > 0u64 { return plain(std.text.strip_suffix(raw, "]]>") ?? raw) }
+    plain(unescaped(t))
+}
+
+/// The value of `name` in what `tags` tells of a tag, or `""`.
+pub fn attribute(said: str, name: str) -> str { unescaped(attr_of(said.replace("\n", " "), name)) }

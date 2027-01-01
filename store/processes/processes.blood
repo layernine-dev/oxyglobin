@@ -1,0 +1,162 @@
+namespace processes
+
+/// Asks an app to quit, as `⌘Q` does: it can still ask what to save.
+pub service Quitting { fn quit(pid: i64) -> bool; }
+
+pub extern service Running {
+    @objc_class("NSRunningApplication") fn ns_running() -> cast.Id;
+    @objc("runningApplicationWithProcessIdentifier:") fn with_pid(cls: cast.Id, pid: i32) -> Option<cast.Id>;
+    @objc("terminate") fn terminate(app: cast.Id) -> bool;
+}
+
+pub layer LiveQuitting: Quitting needs { Running } {
+    fn quit(pid: i64) -> bool { Running.terminate(Running.with_pid(Running.ns_running(), pid.to_i32()) ?? return false) }
+}
+
+/// Lists what the user runs, by app, and ends it. Nothing runs in the background: `listing.blood` asks `ps` and `lsof` when the user looks.
+layer Processes: cast.Plugin needs { Quitting, std.sys.Env, std.sys.Clock, cast.Mac } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Processes",
+            about: "Ends what runs, or what holds a port",
+            commands: [cast.Item { id: OPEN.clone(), title: "End a Process", subtitle: "kill", icon: "cpu", inside: LIST.clone() }],
+            keyword: "kill",
+            dropdown: [
+                cast.DropdownItem { id: "processor", title: "Most Processor First", icon: "cpu" }
+                cast.DropdownItem { id: MEMORY.clone(), title: "Most Memory First", icon: "memorychip" }
+            ],
+        }
+    }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        let port = port_in(query)
+        if port.is_none() && !query.starts_with(LIST) { return }
+        let age = cast.seconds() - (std.num.parse_i64(me.vars.lookup(LISTED_AT) ?? "") ?? 0)
+        if age > FRESH { out.jobs.push(listing_job()) }
+        let all = me.kept<Vec<Process>>(FOUND) ?? []
+        if all.is_empty() { return }
+        if port is .Some(wanted) {
+            // An old answer could name the wrong one.
+            if age > FRESH { return }
+            for p in all { if p.ports.contains(wanted) { out.items.push(row(p, 10_000, std.sys.Env.var("HOME") ?? "")) } }
+            if out.items.is_empty() { out.items.push(cast.Item { id: NOTHING.clone(), title: "Nothing of yours holds port $wanted", icon: "network", score: 10_000 }) }
+            return
+        }
+        let words = query[LIST.len()..].trim().lower()
+        for p in all {
+            if p.is_system || !(p.name.lower().contains(words) || p.ports.any({ n => n == words }) || "${p.pid}" == words) { continue }
+            let score = if me.dropdown == MEMORY { p.memory / 1_000_000 } else { (p.processor * 100.0).to_i64() * 1000 + p.memory / 100_000_000 }
+            out.items.push(row(p, score, std.sys.Env.var("HOME") ?? ""))
+        }
+        if out.items.is_empty() { out.items.push(cast.Item { id: NOTHING.clone(), title: "Nothing like that runs", icon: "cpu" }) }
+    }
+
+    fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) {
+        if id == LISTING {
+            me.keep(FOUND, listed(got.output))
+            me.vars.insert(LISTED_AT.clone(), "${cast.seconds()}")
+        } else {
+            out.toast = match got.output.trim() {
+                "ended" => "$id has ended"
+                "other" => "That one had ended already"
+                "busy" => "$id does not want to end. ⌘K has Force Quit"
+                _ => "$id could not be ended"
+            }
+            let _ = me.vars.remove(LISTED_AT)
+        }
+        out.then = .Search
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id == OPEN {
+            out.query = .Some(LIST.clone())
+            return
+        }
+        if id.starts_with(END) || id.starts_with(FORCE) {
+            let is_forced = id.starts_with(FORCE)
+            let p = process_of(me, id[if is_forced { FORCE.len() } else { END.len() }..]) ?? return
+            out.jobs.push(ending_job(p, is_forced))
+            return
+        }
+        let p = process_of(me, id) ?? {
+            out.then = .Stay
+            return
+        }
+        if p.is_system {
+            out.toast = "${p.name} is a part of macOS"
+            out.then = .Stay
+        } else if !p.app.is_empty() && Quitting.quit(p.pid) {
+            let _ = me.vars.remove(LISTED_AT)
+            out.toast = "${p.name} was asked to quit"
+        } else {
+            out.items.push(sure(END, "End ${p.name}", p))
+        }
+    }
+
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        let p = process_of(me, id) ?? return
+        if !p.is_system { out.push(cast.Action { id: FORCE.clone(), title: "Force Quit", icon: "xmark.octagon" }) }
+        out.push(cast.Action { id: "pid", title: "Copy Process ID", icon: "number" })
+        if p.path.starts_with("/") { out.push(cast.Action { id: "show", title: "Show in Finder", icon: "folder" }) }
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
+        let p = process_of(me, id) ?? return
+        match action {
+            "pid" => {
+                cast.copy("${p.pid}")
+                out.toast = "Copied"
+            }
+            "show" => if !cast.shell("open -R ${cast.quote(if p.app.is_empty() { p.path } else { p.app })}") { out.toast = "Could not show it" }
+            _ => if !p.is_system { out.items.push(sure(FORCE, "Force ${p.name} to Quit", p)) }
+        }
+    }
+}
+
+priv const LIST: str = "kill "
+/// Ids. That of a process is its number, and these before it mean that the user is sure.
+priv const OPEN: str = "open"
+priv const NOTHING: str = "nothing"
+pub const END: str = "end "
+pub const FORCE: str = "force "
+priv const MEMORY: str = "memory"
+// In `me`
+pub const FOUND: str = "found"
+pub const LISTED_AT: str = "listed at"
+
+/// Seconds until it is listed again.
+priv const FRESH: i64 = 3
+
+/// The number in `port 3000`.
+pub fn port_in(query: str) -> Option<str> {
+    if !query.lower().starts_with("port ") { return .None }
+    let number = std.num.parse_i64(query[5..].trim()) ?? return .None
+    if number > 0 && number < 65_536 { .Some("$number") } else { .None }
+}
+
+priv fn process_of(me: cast.Memory, id: str) -> Option<Process> {
+    for p in me.kept<Vec<Process>>(FOUND) ?? [] { if "${p.pid}" == id { return .Some(p.clone()) } }
+    .None
+}
+
+/// What cannot be undone takes a second Enter.
+priv fn sure(what: str, title: str, p: Process) -> cast.Item {
+    let warning = if p.app.is_empty() { "Esc to cancel" } else { "What is not saved is lost. Esc to cancel" }
+    cast.Item { id: "$what${p.pid}", title: title.clone(), subtitle: warning, icon: "xmark.octagon" }
+}
+
+priv fn row(p: Process, score: i64, home: str) -> cast.Item {
+    let facts: Vec<str> = []
+    if !p.ports.is_empty() { facts.push("port ${std.text.join([n.clone() for n in p.ports[..std.num.min(p.ports.len(), 3)]], ", ")}") }
+    if !p.folder.is_empty() && p.folder != "/" { facts.push(if !home.is_empty() && p.folder.starts_with(home) { "~${p.folder[home.len()..]}" } else { p.folder.clone() }) }
+    if p.count > 1 { facts.push("${p.count} processes") }
+    facts.push(cast.file_size(p.memory.to_u64()))
+    if p.processor >= 1.0 { facts.push("${(p.processor + 0.5).to_i64()} %") }
+    if p.is_system { facts.push("part of macOS") }
+    cast.Item { id: "${p.pid}", title: p.name.clone(), subtitle: std.text.join(facts, ", "), icon: if p.app.is_empty() { "terminal" } else { p.app.clone() }, score }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Running, LiveQuitting, Processes } { cast.serve(state, op, input, mut out) }
+}

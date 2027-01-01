@@ -1,0 +1,77 @@
+namespace awake
+
+test "what people type says how long" {
+    let all: Vec<(str, Wish)> = [
+        ("45 min", .For(2700))
+        ("for 2h", .For(7200))
+        ("90", .For(5400))
+        ("until 6pm", .Until(1080))
+        ("bis 18 uhr", .Until(1080))
+        ("bis 18", .Until(1080))
+        ("7:30", .Until(450))
+        ("forever", .Always)
+    ]
+    for (text, wish) in all { assert read_wish(text) == .Some(wish) && wish_of(wish.id()) == .Some(wish) }
+    for text in ["", "tea", "until tea", "until 30", "2h tea", "0"] { assert read_wish(text).is_none() }
+}
+
+priv fn done(mut me: cast.Memory, id: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.run(mut me, id, mut out)
+    out
+}
+
+priv fn found(mut me: cast.Memory, query: str) -> Vec<cast.Item> needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.search(mut me, query, mut out)
+    out.items.clone()
+}
+
+test "it starts, can be stopped, and ends by itself" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, Awake } {
+        let me = cast.Memory {}
+        assert found(mut me, "").is_empty() && found(mut me, "keep awake until 6pm")[0].id == "until 1080"
+        assert !found(mut me, "awake ").any({ i => i.id == "stop" })
+        let started = done(mut me, "for 7200")
+        assert started.start.len() == 1 && started.start[0].arguments[1].contains("-i -w $$PPID")
+        assert found(mut me, "awake ")[0].id == "stop" && found(mut me, "awake ")[0].subtitle.ends_with("2 h left")
+        let early = cast.Reply { then: .Stay }
+        cast.Plugin.tick(mut me, mut early)
+        assert early.stop.is_empty()
+        me.keep("vigil", Vigil { until: cast.seconds() })
+        let over = cast.Reply { then: .Stay }
+        cast.Plugin.tick(mut me, mut over)
+        assert over.stop.len() == 1 && !over.toast.is_empty() && me.kept<Vigil>("vigil").is_none()
+        assert done(mut me, TOGGLE).start.len() == 1 && done(mut me, TOGGLE).start.is_empty()
+    }
+}
+
+test "the display is a choice that stays, and counts at once" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, Awake } {
+        let me = cast.Memory {}
+        assert done(mut me, DISPLAY).start.is_empty() && keeps_display()
+        assert done(mut me, "always").start[0].arguments[1].contains("-di")
+        let off = done(mut me, DISPLAY)
+        assert off.stop.len() == 1 && off.start[0].arguments[1].contains(" -i ") && !keeps_display()
+    }
+}
+
+test "every button of the popup does what it says" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, Awake } {
+        let me = cast.Memory {}
+        let hit: Vec<str> = []
+        for y in 0..HEIGHT.to_u64() {
+            for x in 0..WIDTH.to_u64() {
+                if button_at(cast.Spot { x: x.to_f64(), y: y.to_f64() }) is .Some(id) && !hit.contains(id) { hit.push(id.clone()) }
+            }
+        }
+        assert hit.len() == 10
+        for id in hit { assert [TOGGLE, DISPLAY, UNTIL].any({ own => own == id }) || wish_of(id).is_some() }
+        let out = cast.Reply { then: .Stay }
+        cast.Plugin.input(mut me, "page", .MouseUp(cast.Spot { x: 30.0, y: 70.0 }), mut out)
+        assert out.start.len() == 1 && out.then == .Stay && out.toast.is_empty()
+        let canvas = cast.Canvas { width: WIDTH, height: HEIGHT }
+        cast.Plugin.draw(mut me, "page", mut canvas)
+        assert canvas.shapes.len() > 20
+    }
+}

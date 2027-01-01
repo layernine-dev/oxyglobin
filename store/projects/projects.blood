@@ -1,0 +1,99 @@
+namespace projects
+
+/// Lists the folders that the user worked on, the latest first. Nothing runs in the background: `finding.blood` looks when the user asks.
+layer Projects: cast.Plugin needs { std.sys.Env, std.sys.Clock, cast.Mac } {
+    fn info() -> cast.Info {
+        cast.Info {
+            name: "Projects",
+            about: "Opens what you worked on last",
+            commands: [cast.Item { id: OPEN.clone(), title: "Open Project", subtitle: "pro", icon: "hammer", inside: LIST.clone() }],
+            keyword: "pro",
+            settings: [
+                cast.Setting {
+                    id: "app",
+                    title: "Open Git Folders With",
+                    icon: "arrow.up.forward.app",
+                    choices: [cast.DropdownItem { id: a.clone(), title: a.clone() } for a in ["Finder", "Terminal", "Ghostty", "iTerm", "Warp", "Visual Studio Code", "Cursor", "Zed", "Xcode", "Sublime Text"]],
+                },
+            ],
+        }
+    }
+
+    fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
+        if !query.starts_with(LIST) { return }
+        let now = cast.seconds()
+        let is_listed = me.vars.contains(LISTED_AT)
+        if now - (std.num.parse_i64(me.vars.lookup(LISTED_AT) ?? "") ?? 0) > FRESH { out.jobs.push(finding_job()) }
+        let words = query[LIST.len()..].trim().lower()
+        let all = me.kept<Vec<Project>>(FOUND) ?? []
+        let home = std.sys.Env.var("HOME") ?? ""
+        for i in 0..all.len() {
+            let p = all[i].clone()
+            let folder = if !home.is_empty() && p.path.starts_with(home) { "~${p.path[home.len()..]}" } else { p.path.clone() }
+            if !folder.lower().contains(words) { continue }
+            // One that has it in its name goes before one that is only in such a folder.
+            let is_named = name_of(p.path).lower().contains(words)
+            out.items.push(cast.Item {
+                id: p.path.clone(),
+                title: name_of(p.path),
+                subtitle: "$folder, ${cast.ago(now - p.at)}",
+                icon: if p.app.is_empty() { "folder" } else { "/Applications/${p.app}.app" },
+                score: (if is_named { 100_000 } else { 0 }) - i.to_i64(),
+            })
+        }
+        if is_listed && out.items.is_empty() { out.items.push(cast.Item { id: "nothing", title: "No project found", subtitle: "In ~/dev, ~/Code, ~/Projects and other usual folders", icon: "hammer" }) }
+    }
+
+    fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) {
+        me.keep(FOUND, found_in(got.output, std.sys.Env.var("HOME") ?? ""))
+        me.vars.insert(LISTED_AT.clone(), "${cast.seconds()}")
+        out.then = .Search
+    }
+
+    fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {
+        if id == OPEN {
+            out.query = .Some(LIST.clone())
+        } else if !id.starts_with("/") {
+            out.then = .Stay
+        } else {
+            let app = me.setting("app")
+            for p in me.kept<Vec<Project>>(FOUND) ?? [] { if p.path == id && !p.app.is_empty() { app = p.app.clone() } }
+            open_with(app, id, mut out)
+        }
+    }
+
+    fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
+        if !id.starts_with("/") { return }
+        out.push(cast.Action { id: "Finder", title: "Show in Finder", icon: "folder" })
+        out.push(cast.Action { id: "Terminal", title: "Open in Terminal", icon: "terminal" })
+        out.push(cast.Action { id: COPY.clone(), title: "Copy Path", icon: "doc.on.doc" })
+    }
+
+    fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
+        if action == COPY {
+            cast.copy(id)
+            out.toast = "Copied"
+        } else {
+            open_with(action, id, mut out)
+        }
+    }
+}
+
+priv const LIST: str = "pro "
+priv const OPEN: str = "open"
+priv const COPY: str = "copy"
+// In `me`
+priv const FOUND: str = "found"
+priv const LISTED_AT: str = "listed at"
+
+/// Seconds until it looks again.
+priv const FRESH: i64 = 30
+
+priv fn open_with(app: str, path: str, mut out: cast.Reply) needs { cast.Mac } {
+    if !cast.shell("open -a ${cast.quote(if app.is_empty() { "Finder" } else { app })} ${cast.quote(path)}") { out.toast = "Could not open it with $app" }
+}
+
+@export("plugin")
+pub fn plugin(state: u64, op: u32, input: [u8], mut out: [u8]) -> u64 {
+    provide { std.sys.Host, cast.Mac, Projects } { cast.serve(state, op, input, mut out) }
+}

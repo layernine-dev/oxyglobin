@@ -1,0 +1,227 @@
+namespace recipes
+
+layer Still: Outside {
+    fn copy(text: str) {}
+    fn open(address: str) -> bool { true }
+    fn clipboard() -> Option<str> { .None }
+}
+
+layer German: Language { fn of_user() -> str { "de" } }
+
+priv const ABOUT: str = "name Shop
+version 1.0.0
+needs internet api.shop.example
+needs internet *.pictures.example
+setting unit Unit
+kind choice
+choice kg Kilos
+choice lb Pounds
+command find Find Fruit
+hint Type a fruit
+live
+command list My List
+filter all All
+filter new New Ones
+command tidy Tidy Up
+quiet
+"
+
+priv const TEXT: str = "[find]
+fetch https://api.shop.example/find?q={typed}
+each fruits
+  row {name}
+  beside {about}
+  note {price|fixed:2} {set.unit}
+  picture https://a.pictures.example/{name}.png
+  copy {name}
+  go more {name}
+  label Show More
+  do buy {name}
+  label Buy
+  question count How Many
+  start 1
+end
+nothing No such fruit
+
+[find more]
+page # {value}
+page It is **good**.
+row Peel it
+open https://api.shop.example/peel
+
+[do find buy]
+keep bought {value}\t{answer.count}
+say Bought {answer.count} {value}
+
+[list]
+kept bought
+each lines
+  row {1}
+  note {2} {filter}
+  ask drop {1}
+  label Throw Away
+end
+
+[do list drop]
+forget bought {value}
+
+[do tidy]
+copy tidy
+"
+
+priv fn with_shop() -> cast.Memory needs { cast.Plugin, std.sys.Fs, std.sys.Env } {
+    let me = cast.Memory {}
+    try {
+        std.sys.Fs.make_dir_all("${folder()}/shop")?
+        std.sys.write_text("${folder()}/shop/about.txt", ABOUT)?
+        std.sys.write_text("${folder()}/shop/recipe.txt", TEXT)?
+    } catch { std.sys.IoError { .. } => assert false }
+    cast.Plugin.start(mut me)
+    me
+}
+
+priv fn found(mut me: cast.Memory, query: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.search(mut me, query, mut out)
+    out
+}
+
+priv fn done(mut me: cast.Memory, id: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply {}
+    cast.Plugin.run(mut me, id, mut out)
+    out
+}
+
+priv fn said(mut me: cast.Memory, id: str, status: i64, text: str) -> cast.Reply needs { cast.Plugin, std.sys.Fs } {
+    let out = cast.Reply { then: .Stay }
+    try { std.sys.write_text("/answer", text)? } catch { std.sys.IoError { .. } => assert false }
+    cast.Plugin.fetched(mut me, id, cast.Fetched { status, file: "/answer" }, mut out)
+    out
+}
+
+/// What the program of `helper/` writes, for the job that `asked` has.
+priv fn cooked(mut me: cast.Memory, asked: cast.Reply, lines: str) -> cast.Reply needs { cast.Plugin } {
+    let out = cast.Reply { then: .Stay }
+    assert asked.jobs.len() == 1
+    cast.Plugin.finished(mut me, asked.jobs[0].id, cast.Finished { ending: .Exit(0), output: lines.clone() }, mut out)
+    out
+}
+
+test "about.txt says what a recipe is, and what it lacks" {
+    let r = read_recipe("shop", ABOUT, TEXT)
+    assert r.name == "Shop" && r.lacks.is_empty() && r.hosts.len() == 2 && r.commands.len() == 3
+    assert r.commands[0].is_live && r.commands[1].filters.len() == 2 && r.commands[2].is_quiet
+    assert r.settings[0].first() == "kg" && r.settings[0].value("Pounds") == "lb"
+    assert !lacks_in("needs internet {site}", "").is_empty() && !lacks_in("kind secret", "").is_empty() && !lacks_in("", "[a]\nrun ls").is_empty()
+    assert !lacks_in("needs app Music", "").is_empty() && lacks_in("needs clipboard", "[a]\nrow a\n[data x]\nrun far").is_empty()
+}
+
+test "a recipe asks only the sites that it named" {
+    let hosts: Vec<str> = ["api.shop.example", "*.pictures.example"]
+    for url in ["https://api.shop.example", "https://API.shop.example/a?b", "https://x.pictures.example/a"] { assert may_ask(hosts, url) }
+    for url in ["http://api.shop.example/", "https://shop.example/", "https://api.shop.example.evil.example/", "https://evil.example/?https://api.shop.example/", "https://api.shop.example@evil.example/", "https://evil.example\\.pictures.example/", "https://pictures.example/", "file:///etc/hosts"] {
+        assert !may_ask(hosts, url)
+    }
+}
+
+test "rows come from a site, and do what they say" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, Still, German, Recipes } {
+        let me = with_shop()
+        assert found(mut me, "fruit").items[0].inside == "rx shop: "
+        let first = found(mut me, "rx shop: kiwi")
+        assert first.items[0].motion == .Loader && first.jobs[0].arguments[5..9] == ["rows", "find", "", "kiwi"]
+        // The same again while it runs, and something else typed.
+        assert found(mut me, "rx shop: kiwi").jobs[0].id == first.jobs[0].id
+        let second = found(mut me, "rx shop: plum")
+        assert cooked(mut me, first, "fetch https://api.shop.example/a\n").fetch.is_empty()
+        let wants = cooked(mut me, second, "fetch https://api.shop.example/find?q=plum\nfetch https://evil.example/\nrefusals\n")
+        assert wants.fetch.len() == 1 && wants.fetch[0].url == "https://api.shop.example/find?q=plum"
+        assert found(mut me, "rx shop: plum").fetch[0].id == wants.fetch[0].id
+        let again = said(mut me, wants.fetch[0].id, 200, "two\nlines")
+        let asked = std.sys.Fs.read_text(question_file(POT)) ?? ""
+        assert asked.contains("set unit kg\n") && asked.contains("language de\n") && asked.ends_with("9\ntwo\nlines-1\n")
+        assert cooked(mut me, again, PLUM).then == .Search && !(std.sys.Fs.exists(question_file(POT)) ?? true)
+
+        let rows = found(mut me, "rx shop: plum")
+        assert rows.jobs.is_empty() && rows.items.len() == 1
+        let plum = rows.items[0].clone()
+        assert plum.title == "plum" && plum.subtitle == "blue · 2.00 kg" && plum.icon == "https://a.pictures.example/plum.png"
+        let shown = cast.Preview {}
+        cast.Plugin.preview(mut me, plum.id, mut shown)
+        assert plum.preview && shown.text == "PLUM\nIt is good"
+        let actions: Vec<cast.Action> = []
+        cast.Plugin.actions(mut me, plum.id, mut actions)
+        assert [a.title.clone() for a in actions] == ["Show More", "Buy", "Throw Away", "Settings of Shop"]
+
+        let more = cast.Reply {}
+        cast.Plugin.act(mut me, plum.id, "1", mut more)
+        let inner = found(mut me, more.query ?? "")
+        assert inner.jobs[0].arguments[7] == "more plum" && inner.items[inner.items.len() - 1].title == "Back to Find Fruit"
+
+        let buy = cast.Reply {}
+        cast.Plugin.act(mut me, plum.id, "2", mut buy)
+        let .Some(form) = buy.ask.clone() else { assert false; return }
+        assert form.fields[0].title == "How Many" && form.fields[0].normal == "1"
+        let bought = cast.Reply {}
+        cast.Plugin.answered(mut me, form.id, ["3"], mut bought)
+        assert bought.jobs[0].arguments[5] == "do" && (std.sys.Fs.read_text(question_file(DOING)) ?? "").contains("answer count 3\n")
+        let _ = found(mut me, "rx shop: plum")
+        let over = cooked(mut me, bought, "say Bought 3 plum\n")
+        assert over.toast == "Bought 3 plum" && over.then == .Search
+
+        let throw = cast.Reply {}
+        cast.Plugin.act(mut me, plum.id, "3", mut throw)
+        assert throw.jobs.is_empty() && throw.items[0].title == "Throw Away" && done(mut me, throw.items[0].id).jobs[0].arguments[7] == "drop plum"
+    }
+}
+
+priv const PLUM: str = "row plum\nbeside blue\nnote 2.00 kg\npicture https://a.pictures.example/plum.png\npage # Plum\\nIt is **good**\ncopy plum\ngo more plum\nlabel Show More\ndo buy plum\nlabel Buy\nquestion count How Many\nstart 1\nask drop plum\nlabel Throw Away\n"
+
+test "rows are found by what is typed, in pages, and settings count at once" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, Still, German, Recipes } {
+        let me = with_shop()
+        let list = found(mut me, "rx shop.list: fig")
+        assert list.jobs[0].arguments[8].is_empty()
+        let _ = cooked(mut me, list, "row fig\nrow plum\nmore 2\n")
+        assert found(mut me, "rx shop.list: fig").items.len() == 2 // With the row for more.
+        let next = done(mut me, MORE)
+        assert (std.sys.Fs.read_text(question_file(POT)) ?? "").contains("more 2\n")
+        let _ = cooked(mut me, next, "row sloe\n")
+        assert [i.title.clone() for i in found(mut me, "rx shop.list: ").items] == ["fig", "plum", "sloe"]
+        let out = cast.Reply {}
+        cast.Plugin.answered(mut me, "settings shop", ["Pounds"], mut out)
+        assert out.query == .Some("rx shop.list: ") || out.query == .Some("rx shop: ")
+        assert found(mut me, "rx shop.list: ").jobs.len() == 1 && (std.sys.Fs.read_text(question_file(POT)) ?? "").contains("set unit lb\n")
+    }
+}
+
+test "a recipe that hangs is told" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, Still, German, Recipes } {
+        let me = with_shop()
+        let asked = found(mut me, "rx shop: a")
+        let out = cast.Reply {}
+        cast.Plugin.finished(mut me, asked.jobs[0].id, cast.Finished { ending: .Stopped }, mut out)
+        assert found(mut me, "rx shop: a").items[0].title == "Shop took too long"
+    }
+}
+
+test "a recipe is installed once all of it is here, and only if it is what was offered" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, Still, German, Recipes } {
+        for (hosts, is_fine) in [("api.shop.example *.pictures.example", true), ("api.shop.example", false)] {
+            let me = cast.Memory {}
+            me.vars.insert("catalog", "abc\nshop\t1.0.0\tShop\tSells fruit\t$hosts\n")
+            let offer = found(mut me, "rx shop").items[0].id.clone()
+            let get = done(mut me, offer)
+            assert get.fetch.len() == 3 && get.fetch[0].url.ends_with("/abc/extensions/shop/about.txt")
+            let _ = said(mut me, get.fetch[0].id, 200, ABOUT)
+            let _ = said(mut me, get.fetch[2].id, 200, "MIT")
+            assert recipe_called(me, "shop").is_none()
+            let last = said(mut me, get.fetch[1].id, 200, TEXT)
+            assert recipe_called(me, "shop").is_some() == is_fine && last.toast.starts_with("Shop is") == is_fine
+        }
+    }
+}
+
+test "icons are ones that macOS has" {
+    assert sign("check #30a46c") == "checkmark.circle" && sign("dot #e5484d") == "🔴" && sign("dot #30a46c") == "🟢" && sign("M3 8h10") == "book.pages"
+}

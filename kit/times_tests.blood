@@ -1,0 +1,36 @@
+namespace cast
+
+test "times of day are read in English and German" {
+    let all: Vec<(str, i64, str)> = [("3pm", 900, ""), ("12 am", 0, ""), ("7:30 tea", 450, "tea"), ("15 uhr zum zahnarzt", 900, "zum zahnarzt")]
+    for (text, minutes, rest) in all {
+        let .Some(t) = read_clock(text) else { assert false; return }
+        assert t.minutes == minutes && t.rest == rest
+    }
+    for text in ["15", "25:00", "13pm", "7:3", "tea", "", "3pmx"] { assert read_clock(text).is_none() }
+}
+
+test "lengths of time are read with what follows" {
+    let all: Vec<(str, i64, str)> = [("10m tea", 600, "tea"), ("1h 30m", 5400, ""), ("1,5 Stunden", 5400, ""), ("90 sec 2 eggs", 90, "2 eggs"), ("2 days", 172_800, "")]
+    for (text, seconds, rest) in all {
+        let .Some(s) = read_span(text) else { assert false; return }
+        assert s.seconds == seconds && s.rest == rest
+    }
+    for text in ["10", "tea 10m", "0 min", "9999999 days", "", "5 miles"] { assert read_span(text).is_none() }
+}
+
+test "lengths of time are shown short" {
+    let all: Vec<(i64, str)> = [(45, "45 s"), (90, "1 min 30 s"), (1500, "25 min"), (5400, "1 h 30 min"), (7200, "2 h"), (97_200, "1 day 3 h")]
+    for (seconds, text) in all { assert show_span(seconds) == text }
+    assert show_countdown(299) == "4:59" && show_countdown(3900) == "1:05:00"
+}
+
+test "the next time of day is never in the past, and less than a day and an hour away" {
+    provide { std.sys.Clock.Live } {
+        let now = seconds()
+        for minutes in [0i64, 450, 1439] {
+            let at = next_clock(minutes, now)
+            let t = local_time(at).time
+            assert at > now && at - now <= 90_000 && t.hour.to_i64() * 60 + t.minute.to_i64() == minutes
+        }
+    }
+}

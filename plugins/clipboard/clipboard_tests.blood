@@ -43,14 +43,14 @@ test "an item is deleted with its picture, but not a pinned one" {
         let id = me.items[0].id.clone()
         let actions: Vec<cast.Action> = []
         cast.Plugin.actions(mut me, id, mut actions)
-        assert actions.len() == 2 && actions.all({ a => a.for_all })
+        assert actions.len() == 2 && actions.all({ a => a.for_all }) // Nothing to change in a picture.
         let done = cast.Reply {}
         cast.Plugin.act(mut me, id, FORGET, mut done)
         assert files() == 0 && me.items.len() == 1 && done.then == .Search
         me.pins = .Some(["hello"])
         let none: Vec<cast.Action> = []
         cast.Plugin.actions(mut me, "hello", mut none)
-        assert none.len() == 1 && none[0].id == LATER
+        assert none.len() == 2 && none[0].id == LATER && none[1].id == CHANGED
     }
 }
 
@@ -97,4 +97,16 @@ test "a copied key stays out of the history, unless the user wants it there" {
     assert is_kept_out(me, "TOKEN=$key")
     me.settings.insert("secrets", "off")
     assert !is_kept_out(me, key)
+}
+
+test "a text can be pasted in another way, and the row of it is the new text" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
+        let me = cast.Memory { pins: .Some([]) }
+        let out = cast.Reply {}
+        cast.Plugin.act(mut me, "user name", CHANGED, mut out)
+        assert out.items.any({ i => i.title == "snake_case" && i.id == "user_name" })
+        let shown = cast.Preview {}
+        cast.Plugin.preview(mut me, "user_name", mut shown)
+        assert shown.text == "user_name"
+    }
 }

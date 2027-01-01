@@ -1,0 +1,325 @@
+namespace recipes
+
+/// A row of an answer. The lines are those of the interpreter: a word, and a text in which a new line is `\n`.
+pub struct Dish {
+    title: str
+    beside: str = ""
+    note: str = ""
+    icon: str = ""
+    picture: str = ""
+    words: str = ""
+    page: str = ""
+    acts: Vec<Act> = []
+}
+
+/// Something that can be done with a row. The first is what Enter does.
+pub struct Act {
+    word: str
+    text: str
+    label: str = ""
+    /// What comes after it, in the same press.
+    then: Vec<(str, str)> = []
+    questions: Vec<Question> = []
+}
+
+pub struct Answer {
+    dishes: Vec<Dish> = []
+    /// What stands there in place of rows.
+    nothing: str = ""
+    is_grid: bool = false
+    /// Seconds until it wants to be asked again.
+    again: i64 = 0
+    more: str = ""
+}
+
+/// Takes the signs for a new line out.
+pub fn plain_line(text: str) -> str {
+    if !text.contains("\\") { return text.clone() }
+    let out = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while at + 1 < text.len() {
+        let next = text.byte(at + 1)
+        if text.byte(at) == '\\' && (next == 'n' || next == '\\') {
+            out.push(text[from..at])
+            out.push(if next == 'n' { "\n" } else { "\\" })
+            at += 2
+            from = at
+        } else {
+            at += 1
+        }
+    }
+    out.push(text[from..])
+    out
+}
+
+/// Reads the lines of an answer.
+pub fn read_answer(text: str) -> Answer {
+    let out = Answer {}
+    for line in text.lines() {
+        let end = line.find(" ") ?? line.len()
+        let word = line[..end].clone()
+        let said = if end < line.len() { plain_line(line[end + 1..].clone()) } else { "" }
+        match word {
+            "row" => out.dishes.push(Dish { title: said })
+            "nothing" => out.nothing = said
+            "tiles" => out.is_grid = true
+            "again" => out.again = std.num.parse_i64(said) ?? 0
+            "more" => out.more = said
+            "section" | "say" => {}
+            // A page in place of rows is a row with that page, and its heading as the title.
+            "page" if out.dishes.is_empty() => out.dishes.push(Dish { title: heading_of(said), page: said })
+            _ => if !out.dishes.is_empty() {
+                let i = out.dishes.len() - 1
+                take_word(mut out.dishes[i], word, said)
+            }
+        }
+    }
+    out
+}
+
+priv const ACTS: [str; 9] = ["copy", "paste", "open", "go", "do", "ask", "large", "settings", "clear-clipboard"]
+
+priv fn take_word(mut d: Dish, word: str, said: str) {
+    match word {
+        "beside" => d.beside = said.clone()
+        "note" => d.note = said.clone()
+        "icon" => d.icon = said.clone()
+        "picture" => d.picture = said.clone()
+        "words" => d.words = said.clone()
+        "page" => d.page = said.clone()
+        _ => if ACTS.any({ w => w == word }) { d.acts.push(Act { word: word.clone(), text: said.clone() }) } else if !d.acts.is_empty() {
+            let i = d.acts.len() - 1
+            if word == "label" {
+                d.acts[i].label = said.clone()
+            } else if word == "then" {
+                d.acts[i].then.push(two_words(said))
+            } else if word == "question" {
+                let (id, title) = two_words(said)
+                d.acts[i].questions.push(Question { id, title })
+            } else if !d.acts[i].questions.is_empty() {
+                let q = d.acts[i].questions.len() - 1
+                take_line(mut d.acts[i].questions[q], word, said)
+            }
+        }
+    }
+}
+
+priv fn heading_of(page: str) -> str {
+    for line in page.lines() { if !line.trim().is_empty() { return without_marks(line.trim()) } }
+    "Page"
+}
+
+priv fn without_marks(line: str) -> str {
+    let rest = line.clone()
+    while rest.starts_with("#") { rest = rest[1..].clone() }
+    rest.trim().replace("**", "").replace("`", "")
+}
+
+/// A page without the marks that only matter where it is drawn.
+pub fn page_text(page: str) -> str { std.text.join([if l.starts_with("#") { without_marks(l).upper() } else { l.replace("**", "") } for l in page.lines()], "\n") }
+
+/// Each row has all that it does in its `id`, after the place that it is from. So one that the user pinned works without its list.
+priv fn row_ids(s: Shown) -> Vec<str> {
+    let head = "$ROW${s.place.recipe} ${s.place.command} ${s.place.value.replace("\\", "\\\\").replace("\n", "\\n")}"
+    let out: Vec<str> = []
+    for line in s.text.lines() {
+        let word = line[..line.find(" ") ?? line.len()]
+        if word == "row" || (word == "page" && out.is_empty()) { out.push("$head\n${if word == "row" { line } else { "row Page" }}") } else if !out.is_empty() && !SHOWN_ONLY.any({ w => w == word }) {
+            out[out.len() - 1].push("\n$line")
+        }
+    }
+    out
+}
+
+/// Lines about how a row looks.
+priv const SHOWN_ONLY: [str; 11] = ["beside", "note", "icon", "picture", "words", "page", "section", "say", "nothing", "more", "again"]
+
+pub fn show_rows(s: Shown, r: Recipe, c: Command, typed: str, mut out: cast.Reply) {
+    let answer = read_answer(s.text)
+    let ids = row_ids(s)
+    let words = [w.clone() for w in typed.lower().split(" ") if !w.is_empty()]
+    for i in 0..std.num.min(answer.dishes.len(), 1000) {
+        let d = answer.dishes[i].clone()
+        let all = "${d.title} ${d.beside} ${d.note} ${d.words}".lower()
+        if !words.all({ w => all.contains(w) }) { continue }
+        out.items.push(cast.Item {
+            id: ids[i].clone(),
+            title: d.title.clone(),
+            subtitle: if d.beside.is_empty() || d.note.is_empty() { "${d.beside}${d.note}" } else { "${d.beside} · ${d.note}" }.replace("\n", " "),
+            icon: if d.picture.starts_with("https://") && may_ask(r.hosts, d.picture) { d.picture.clone() } else { sign(if d.icon.is_empty() { c.icon } else { d.icon }) },
+            preview: !d.page.is_empty(),
+            score: 10_000 - i.to_i64(),
+        })
+    }
+    if answer.is_grid { out.columns = 5 }
+    if !answer.nothing.is_empty() && answer.dishes.is_empty() { out.items.push(note_row(answer.nothing)) }
+    if !answer.more.is_empty() { out.items.push(cast.Item { id: MORE.clone(), title: "More", icon: "ellipsis.circle" }) }
+    if answer.again > 0 { out.again = answer.again.to_f64() }
+}
+
+/// The page that a row opens next to the list.
+pub fn page_of(me: cast.Memory, id: str) -> str {
+    let s = me.kept<Shown>(SHOWN) ?? return ""
+    let at = row_ids(s).find_index({ i => i == id }) ?? return ""
+    page_text(read_answer(s.text).dishes[at].page)
+}
+
+/// The place and the row that an `id` has in it.
+priv fn row_in(id: str) -> Option<(Place, Dish)> {
+    let rest = id[ROW.len()..].clone()
+    let end = rest.find("\n") ?? return .None
+    let (name, more) = two_words(rest[..end])
+    let (command, _) = two_words(more)
+    let value = if more.len() > command.len() { plain_line(more[command.len() + 1..].clone()) } else { "" }
+    let dishes = read_answer(rest[end + 1..]).dishes
+    if dishes.is_empty() { .None } else { .Some((Place { recipe: name, command, value }, dishes[0].clone())) }
+}
+
+pub fn row_actions(id: str, mut out: Vec<cast.Action>) {
+    let (_, d) = row_in(id) ?? return
+    for i in 1..std.num.max(d.acts.len(), 1) {
+        let a = d.acts[i].clone()
+        let (title, icon) = match a.word {
+            "copy" => ("Copy", "doc.on.doc")
+            "paste" => ("Paste", "doc.on.clipboard")
+            "open" => ("Open", "arrow.up.forward")
+            "go" => ("Show", "chevron.forward")
+            "large" => ("Show Large", "textformat.size")
+            "settings" => ("Settings", "gearshape")
+            "clear-clipboard" => ("Empty the Clipboard", "clipboard")
+            _ => ("Do It", "bolt")
+        }
+        out.push(cast.Action { id: "$i", title: if a.label.is_empty() { title } else { a.label.clone() }, icon })
+    }
+}
+
+/// Does number `at` of what the row can do.
+pub fn do_act(mut me: cast.Memory, id: str, at: u64, is_sure: bool, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    // One that the user had to be sure about says which one it was.
+    let number = at
+    let row = id.clone()
+    if is_sure {
+        let end = id.find(" ") ?? return
+        number = std.num.parse_u64(id[..end]) ?? return
+        row = id[end + 1..].clone()
+    }
+    let (place, d) = row_in(row) ?? return
+    if number >= d.acts.len() {
+        if d.acts.is_empty() && page_of(me, row).is_empty() {
+            Outside.copy(d.title)
+            out.toast = "Copied"
+        } else {
+            out.then = .Stay
+        }
+        return
+    }
+    let a = d.acts[number].clone()
+    match a.word {
+        "go" => out.query = .Some(go_to(mut me, Place { value: a.text.clone(), ..place }))
+        "settings" => ask_settings(me, place.recipe, mut out)
+        "do" | "ask" => {
+            if a.word == "ask" && !is_sure {
+                out.items.push(cast.Item { id: "$SURE$number $row", title: if a.label.is_empty() { "Do it" } else { a.label.clone() }, subtitle: "${d.title}. Esc to cancel", icon: "exclamationmark.triangle" })
+            } else if !a.questions.is_empty() {
+                out.ask = .Some(cast.Form { id: "$number $row", title: if a.label.is_empty() { d.title.clone() } else { a.label.clone() }, fields: [q.field(q.first()) for q in a.questions] })
+            } else {
+                do_value(mut me, Place { value: a.text.clone(), ..place }, [], mut out)
+            }
+        }
+        _ => {
+            perform(a.word, a.text, mut out)
+            for (word, text) in a.then { perform(word, text, mut out) }
+        }
+    }
+}
+
+/// The user has answered what a row asked.
+pub fn do_answered(mut me: cast.Memory, id: str, answers: Vec<str>, mut out: cast.Reply) needs { Language, std.sys.Fs, std.sys.Env, std.sys.Clock, Outside } {
+    let end = id.find(" ") ?? return
+    let number = std.num.parse_u64(id[..end]) ?? return
+    let (place, d) = row_in(id[end + 1..].clone()) ?? return
+    if number >= d.acts.len() { return }
+    let a = d.acts[number].clone()
+    let said: Vec<Said> = []
+    for i in 0..std.num.min(answers.len(), a.questions.len()) { said.push(Said { id: a.questions[i].id.clone(), text: a.questions[i].value(answers[i]) }) }
+    do_value(mut me, Place { value: a.text.clone(), ..place }, said, mut out)
+}
+
+/// What needs nothing but the text.
+priv fn perform(word: str, text: str, mut out: cast.Reply) needs { Outside } {
+    match word {
+        "copy" => {
+            Outside.copy(text)
+            out.toast = "Copied"
+        }
+        "clear-clipboard" => {
+            Outside.copy("")
+            out.toast = "The clipboard is empty"
+        }
+        "paste" => out.place = .Some(cast.Placing { content: .Text(text.clone()) })
+        // Other addresses can make apps do things, and the text may be from a site.
+        "open" => if !["https://", "http://", "mailto:"].any({ s => text.starts_with(s) }) || !Outside.open(text) { out.toast = "Could not open it" }
+        "large" | "say" => out.toast = text.clone()
+        _ => {}
+    }
+}
+
+/// A recipe has done something, and its rows may have changed.
+pub fn finish_doing(mut me: cast.Memory, place: Place, text: str, mut out: cast.Reply) needs { Outside } {
+    let _ = me.values.remove(SHOWN)
+    let is_over = false
+    for line in text.lines() {
+        let (word, _) = two_words(line)
+        let said = if word.len() < line.len() { plain_line(line[word.len() + 1..].clone()) } else { "" }
+        if word == "nothing" { out.toast = said.clone() }
+        if !["copy", "paste", "open", "large", "say", "clear-clipboard"].any({ w => w == word }) { continue }
+        perform(word, said, mut out)
+        if word != "say" && word != "large" { is_over = true }
+    }
+    if now_open(me) == place.recipe { out.then = if is_over { .Hide } else { .Search } }
+}
+
+/// An icon of Bloodcast as one that macOS has. A dot in a color is an emoji, and a drawing of its own gets a plain one.
+pub fn sign(said: str) -> str {
+    let (name, color) = two_words(said)
+    if name == "dot" || name.starts_with("#") { return color_dot(if name == "dot" { color } else { name }) }
+    let all: Vec<(str, str)> = [
+        ("activity", "waveform.path.ecg"), ("alarm", "alarm"), ("align-left", "text.alignleft"), ("archive", "archivebox"), ("bar-chart", "chart.bar")
+        ("bell", "bell"), ("bike", "bicycle"), ("book", "book"), ("bookmark", "bookmark"), ("box", "shippingbox"), ("briefcase", "briefcase"), ("bug", "ladybug")
+        ("building", "building.2"), ("bus", "bus"), ("calendar", "calendar"), ("camera", "camera"), ("car", "car"), ("cart", "cart"), ("check", "checkmark.circle")
+        ("clipboard", "clipboard"), ("clock", "clock"), ("close", "xmark.circle"), ("cloud", "cloud"), ("cloud-fog", "cloud.fog"), ("cloud-lightning", "cloud.bolt")
+        ("cloud-rain", "cloud.rain"), ("cloud-snow", "cloud.snow"), ("code", "chevron.left.forwardslash.chevron.right"), ("coffee", "cup.and.saucer"), ("color", "paintpalette")
+        ("contrast", "circle.lefthalf.filled"), ("copy", "doc.on.doc"), ("cpu", "cpu"), ("credit-card", "creditcard"), ("cup", "mug"), ("database", "cylinder.split.1x2")
+        ("dice", "dice"), ("dollar", "dollarsign.circle"), ("download", "arrow.down.circle"), ("droplet", "drop"), ("eject", "eject"), ("external-link", "arrow.up.forward.square")
+        ("eye", "eye"), ("eye-off", "eye.slash"), ("file-text", "doc.text"), ("film", "film"), ("flag", "flag"), ("folder", "folder"), ("gamepad", "gamecontroller"), ("gift", "gift")
+        ("git-branch", "arrow.triangle.branch"), ("git-pull-request", "arrow.triangle.pull"), ("globe", "globe"), ("graduation-cap", "graduationcap"), ("hash", "number")
+        ("headphones", "headphones"), ("heart", "heart"), ("history", "clock.arrow.circlepath"), ("home", "house"), ("idea", "lightbulb"), ("image", "photo"), ("info", "info.circle")
+        ("key", "key"), ("keyboard", "keyboard"), ("link", "link"), ("list", "list.bullet"), ("lock", "lock"), ("mail", "envelope"), ("message-circle", "message"), ("mic", "mic")
+        ("monitor", "display"), ("moon", "moon"), ("music", "music.note"), ("newspaper", "newspaper"), ("next", "chevron.forward"), ("note", "note.text"), ("paste", "doc.on.clipboard")
+        ("phone", "phone"), ("pin", "mappin"), ("pipette", "eyedropper"), ("plane", "airplane"), ("play", "play"), ("plus", "plus"), ("power", "power"), ("previous", "chevron.backward")
+        ("refresh", "arrow.clockwise"), ("rocket", "paperplane"), ("search", "magnifyingglass"), ("server", "server.rack"), ("shield", "shield"), ("sliders", "slider.horizontal.3")
+        ("sparkles", "sparkles"), ("star", "star"), ("sun", "sun.max"), ("tag", "tag"), ("terminal", "terminal"), ("thermometer", "thermometer.medium"), ("timer", "timer"), ("train", "tram")
+        ("trash", "trash"), ("trophy", "trophy"), ("tv", "tv"), ("upload", "arrow.up.circle"), ("user", "person"), ("users", "person.2"), ("utensils", "fork.knife"), ("video", "video")
+        ("volume", "speaker.wave.2"), ("volume-off", "speaker.slash"), ("warning-triangle", "exclamationmark.triangle"), ("wifi", "wifi"), ("wind", "wind"), ("wrench", "wrench")
+    ]
+    for (from, to) in all { if from == name { return to.clone() } }
+    "book.pages"
+}
+
+/// The emoji whose color is the nearest to `#e5484d`.
+priv fn color_dot(hex: str) -> str {
+    let c = cast.read_color(hex) ?? return "circle"
+    let all: Vec<(str, i64, i64, i64)> = [("🔴", 221, 46, 68), ("🟠", 244, 144, 12), ("🟡", 253, 203, 88), ("🟢", 120, 177, 89), ("🔵", 85, 172, 238), ("🟣", 170, 142, 214), ("🟤", 193, 105, 79), ("⚫️", 49, 55, 61), ("⚪️", 230, 231, 232)]
+    let best = "circle"
+    let least: i64 = 1_000_000
+    for (dot, red, green, blue) in all {
+        let (r, g, b) = (c[0].to_i64() - red, c[1].to_i64() - green, c[2].to_i64() - blue)
+        let far = r * r + g * g + b * b
+        if far < least {
+            least = far
+            best = dot.clone()
+        }
+    }
+    best
+}

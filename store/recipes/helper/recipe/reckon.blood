@@ -1,0 +1,222 @@
+/// Reckoning: `{=price * 1.19}`. A name is a value as in other braces, and one that says nothing makes the whole say nothing.
+namespace recipe
+
+/// So deep brackets can be.
+priv const DEEPEST: u64 = 40
+
+struct Sum {
+    pub text: str
+    pub at: u64 = 0
+    pub deep: u64 = 0
+    /// Something is missing, or it can't be reckoned.
+    pub off: bool = false
+}
+
+/// What `text` comes to, or `""`.
+pub fn reckoned(k: Known, text: str) -> str {
+    let sum = Sum { text: text.clone() }
+    let n = chosen(mut sum, k)
+    blanks(mut sum)
+    if sum.off || sum.at < sum.text.len() || !std.f64.is_finite(n) { "" } else { exact(n) }
+}
+
+/// A number without needless places, and right to about twelve digits.
+pub fn exact(n: f64) -> str {
+    let size = std.f64.abs(n)
+    if n == std.f64.trunc(n) && size < 9007199254740992.0 { return "${n.to_i64()}" }
+    let places: u64 = 10
+    let before = size
+    while before >= 10.0 && places > 2u64 {
+        before /= 10.0
+        places -= 1u64
+    }
+    kit.decimal(n, places).replace(",", "")
+}
+
+fn blanks(mut s: Sum) { while s.at < s.text.len() && s.text.byte(s.at) == 32u8 { s.at += 1u64 } }
+
+/// Whether `sign` comes next. Then it is behind us.
+fn sign(mut s: Sum, sign: str) -> bool {
+    blanks(mut s)
+    if !s.text[s.at..].starts_with(sign) { return false }
+    s.at += sign.len()
+    true
+}
+
+fn chosen(mut s: Sum, k: Known) -> f64 {
+    s.deep += 1u64
+    if s.deep > DEEPEST { s.off = true }
+    let n = either(mut s, k)
+    if !s.off && sign(mut s, "?") {
+        let yes = chosen(mut s, k)
+        if !sign(mut s, ":") { s.off = true }
+        let no = if s.off { 0.0 } else { chosen(mut s, k) }
+        n = if n != 0.0 { yes } else { no }
+    }
+    s.deep -= 1u64
+    n
+}
+
+priv fn told(so: bool) -> f64 { if so { 1.0 } else { 0.0 } }
+
+fn either(mut s: Sum, k: Known) -> f64 {
+    let n = both(mut s, k)
+    while !s.off && sign(mut s, "||") {
+        let m = both(mut s, k)
+        n = told(n != 0.0 || m != 0.0)
+    }
+    n
+}
+
+fn both(mut s: Sum, k: Known) -> f64 {
+    let n = compared(mut s, k)
+    while !s.off && sign(mut s, "&&") {
+        let m = compared(mut s, k)
+        n = told(n != 0.0 && m != 0.0)
+    }
+    n
+}
+
+fn compared(mut s: Sum, k: Known) -> f64 {
+    let n = added(mut s, k)
+    if s.off { return n }
+    if sign(mut s, "<=") { return told(n <= added(mut s, k)) }
+    if sign(mut s, ">=") { return told(n >= added(mut s, k)) }
+    if sign(mut s, "==") { return told(n == added(mut s, k)) }
+    if sign(mut s, "!=") { return told(n != added(mut s, k)) }
+    if sign(mut s, "<") { return told(n < added(mut s, k)) }
+    if sign(mut s, ">") { return told(n > added(mut s, k)) }
+    n
+}
+
+fn added(mut s: Sum, k: Known) -> f64 {
+    let n = multiplied(mut s, k)
+    while !s.off { if sign(mut s, "+") { n += multiplied(mut s, k) } else if sign(mut s, "-") { n -= multiplied(mut s, k) } else { break } }
+    n
+}
+
+fn multiplied(mut s: Sum, k: Known) -> f64 {
+    let n = raised(mut s, k)
+    while !s.off {
+        let times = sign(mut s, "*")
+        let over = !times && sign(mut s, "/")
+        if !times && !over && !sign(mut s, "%") { break }
+        let m = raised(mut s, k)
+        if times { n *= m } else if m == 0.0 { s.off = true } else if over { n /= m } else { n -= m * std.f64.floor(n / m) }
+    }
+    n
+}
+
+fn raised(mut s: Sum, k: Known) -> f64 {
+    if sign(mut s, "-") { return 0.0 - raised(mut s, k) }
+    if sign(mut s, "!") && !s.off { return told(raised(mut s, k) == 0.0) }
+    let n = one_of(mut s, k)
+    if !s.off && sign(mut s, "^") { std.f64.pow(n, raised(mut s, k)) } else { n }
+}
+
+fn one_of(mut s: Sum, k: Known) -> f64 {
+    blanks(mut s)
+    if s.off || s.at >= s.text.len() {
+        s.off = true
+        return 0.0
+    }
+    if sign(mut s, "(") {
+        let n = chosen(mut s, k)
+        if !sign(mut s, ")") { s.off = true }
+        return n
+    }
+    if s.text.byte(s.at) == 123u8 {
+        let end = closed(s.text, s.at)
+        let said = if end < s.text.len() { value_of(k, s.text[s.at + 1u64..end].clone()).0 } else { "" }
+        s.at = std.num.min(end + 1u64, s.text.len())
+        return as_number(mut s, said)
+    }
+    let from = s.at
+    let b = s.text.byte(from)
+    let digits = (b >= 48u8 && b <= 57u8) || b == 46u8
+    while s.at < s.text.len() && (if digits { (s.text.byte(s.at) >= 48u8 && s.text.byte(s.at) <= 57u8) || s.text.byte(s.at) == 46u8 } else { is_name(s.text.byte(s.at)) }) { s.at += 1u64 }
+    let word = s.text[from..s.at].clone()
+    if digits { return as_number(mut s, word) }
+    if word.len() == 0u64 {
+        s.off = true
+        return 0.0
+    }
+    if sign(mut s, "(") {
+        let all: Vec<f64> = []
+        if !sign(mut s, ")") {
+            loop {
+                all.push(chosen(mut s, k))
+                if s.off || sign(mut s, ")") { break }
+                if !sign(mut s, ",") { s.off = true }
+            }
+        }
+        // `random(1, 6)`, and `random(1, 6, 2)` for the second dice.
+        if word == "random" && all.len() > 1u64 && all[1u64] >= all[0u64] && all[1u64] - all[0u64] < 9007199254740991.0 {
+            return std.f64.floor(all[0u64]) + (luck(k, "r${if all.len() > 2u64 { all[2u64] } else { 1.0 }}") % ((all[1u64] - all[0u64]).to_u64() + 1u64)).to_f64()
+        }
+        return worked_out(mut s, word, all)
+    }
+    if word == "pi" { return 3.141592653589793 }
+    as_number(mut s, value_of(k, word).0)
+}
+
+/// A number as somebody types it or a site says it: `1,234.50`, `$12`, `15%`.
+fn as_number(mut s: Sum, said: str) -> f64 {
+    let bare = said.replace(",", "").replace(" ", "").replace("$$", "").replace("€", "").replace("£", "").replace("%", "")
+    match bare {
+        "true" => return 1.0
+        "false" => return 0.0
+        _ => {}
+    }
+    if bare.len() == 0u64 { s.off = true }
+    std.num.parse_f64(bare) ?? {
+        s.off = true
+        0.0
+    }
+}
+
+priv fn whole_bits(n: f64) -> i64 { if std.f64.abs(n) < 9007199254740992.0 { n.to_i64() } else { 0 } }
+
+fn worked_out(mut s: Sum, name: str, all: Vec<f64>) -> f64 {
+    if all.len() == 0u64 {
+        s.off = true
+        return 0.0
+    }
+    let a = all[0u64]
+    let b = if all.len() > 1u64 { all[1u64] } else { 0.0 }
+    match name {
+        "min" => {
+            for n in all { a = std.f64.min(a, n) }
+            a
+        }
+        "max" => {
+            for n in all { a = std.f64.max(a, n) }
+            a
+        }
+        "floor" => std.f64.floor(a)
+        "ceil" => std.f64.ceil(a)
+        "round" => {
+            let by = std.f64.pow(10.0, b)
+            std.f64.floor(a * by + 0.5) / by
+        }
+        "trunc" => std.f64.trunc(a)
+        "abs" => std.f64.abs(a)
+        "sqrt" => std.f64.sqrt(a)
+        "cbrt" => std.f64.cbrt(a)
+        "pow" => std.f64.pow(a, b)
+        "exp" => std.f64.exp(a)
+        "ln" => std.f64.ln(a)
+        "log" => std.f64.ln(a) / std.f64.ln(if all.len() > 1u64 { b } else { 10.0 })
+        "sin" => std.f64.sin(a)
+        "cos" => std.f64.cos(a)
+        "tan" => std.f64.sin(a) / std.f64.cos(a)
+        "atan" => std.f64.atan2(a, if all.len() > 1u64 { b } else { 1.0 })
+        "and" => (whole_bits(a) & whole_bits(b)).to_f64()
+        "or" => (whole_bits(a) | whole_bits(b)).to_f64()
+        "xor" => (whole_bits(a) ^ whole_bits(b)).to_f64()
+        _ => {
+            s.off = true
+            0.0
+        }
+    }
+}

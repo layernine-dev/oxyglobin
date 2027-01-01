@@ -1,0 +1,331 @@
+/// What every extension is made with: reading what Bloodcast asks, and writing the rows that it shows.
+namespace kit
+
+/// What Bloodcast wants to know, or wants done.
+pub struct Ask {
+    /// It wants `value` done, and not rows.
+    pub does: bool = false
+    /// Which command of `about.txt` was opened.
+    pub command: str = ""
+    /// What the row before handed over with `go`, or `""` at the start.
+    pub value: str = ""
+    /// What is typed, for a command that is `live`.
+    pub typed: str = ""
+    /// What it is told besides, by its word: `now`, `language`, `clipboard`. See `fact`, `setting`, `answered`.
+    pub facts: Vec<(str, str)> = []
+    /// What came for each want so far, in the order in which they were wanted. Empty at first.
+    pub came: Vec<Came> = []
+    /// What was said beside each of them.
+    pub beside: Vec<Beside> = []
+}
+
+/// What a site said beside its answer.
+pub struct Beside {
+    /// Its own words when it refused, or `""`.
+    pub why: str = ""
+    /// The headers that were asked for with `answer_header`, by their names in small letters.
+    pub heads: Vec<(str, str)> = []
+}
+
+/// What came for a `fetch`, `run` or `script`.
+@derive(Eq)
+pub enum Came {
+    Text(str)
+    /// The number of an error, such as 404, or 1 when nothing came at all.
+    Failed(i64)
+}
+
+/// The question.
+pub fn asked() -> Ask needs { std.sys.Env, std.sys.Stdio } {
+    let a = Ask { does: (std.sys.Env.arg(0u64) ?? "") == "do", command: std.sys.Env.arg(1u64) ?? "", value: std.sys.Env.arg(2u64) ?? "", typed: std.sys.Env.arg(3u64) ?? "" }
+    let all = std.bytes.Bytes.new()
+    loop {
+        let n: u64 = std.sys.Stdio.read_in(mut all) ?? 0u64
+        if n == 0u64 { break }
+    }
+    take(mut a, all.view_of())
+    a
+}
+
+/// Take what Bloodcast hands over: before each part a line with its length, or a number below 0 for one that failed. The first
+/// part are the facts.
+pub fn take(mut a: Ask, all: [u8]) {
+    let at: u64 = 0
+    let first = true
+    while at < all.len() {
+        let end = at
+        while end < all.len() && all[end] != 10u8 { end += 1u64 }
+        let words = std.text.from_utf8_lossy(all[at..end]).split(" ")
+        let long = std.num.parse_i64(words[0u64]) ?? -1
+        at = end + 1u64
+        // Behind the number of an error can stand how long its words are, and then how long the headers are, which come first.
+        let head = if words.len() > 2u64 && words[words.len() - 2u64] == "headers" { std.num.parse_u64(words[words.len() - 1u64]) ?? 0u64 } else { 0u64 }
+        let body = if long >= 0 { long.to_u64() } else if words.len() > 1u64 && words[1u64] != "headers" { std.num.parse_u64(words[1u64]) ?? 0u64 } else { 0u64 }
+        if at > all.len() || head > all.len() - at || body > all.len() - at - head { break }
+        let heads = facts_in(std.text.from_utf8_lossy(all[at..at + head]))
+        at += head
+        let text = std.text.from_utf8_lossy(all[at..at + body])
+        at += body
+        if first { if long >= 0 { a.facts = facts_in(text) } } else {
+            a.beside.push(Beside { why: if long < 0 { text.clone() } else { "" }, heads })
+            a.came.push(if long < 0 { .Failed(0 - long) } else { .Text(text) })
+        }
+        first = false
+    }
+}
+
+/// Lines of a word and a text.
+priv fn facts_in(text: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for l in text.lines() {
+        let at = std.text.find(l, " ") ?? l.len()
+        let rest = if at < l.len() { l[at + 1u64..].clone() } else { "" }
+        out.push((l[0u64..at].clone(), unwritten(rest)))
+    }
+    out
+}
+
+/// `text` with its signs for a new line as such.
+priv fn unwritten(text: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while at + 1u64 < text.len() {
+        let next = text.byte(at + 1u64)
+        if text.byte(at) == 92u8 && (next == 110u8 || next == 92u8) {
+            out.push(text[from..at])
+            out.push(if next == 110u8 { "\n" } else { "\\" })
+            at += 2u64
+            from = at
+            continue
+        }
+        at += 1u64
+    }
+    out.push(text[from..])
+    out
+}
+
+/// What `word` says, such as `now`, `zone`, `language`, `home`, `filter`, `clipboard` or `selection`, or `""`.
+pub fn fact(a: Ask, word: str) -> str {
+    for (name, said) in a.facts { if name == word { return said.clone() } }
+    ""
+}
+
+/// A setting, or `""`. Of a secret only `yes`: write `{secret:ID}` where it goes.
+pub fn setting(a: Ask, id: str) -> str { of_two(a, "set", id) }
+/// What was said to the question `id` of a `do`.
+pub fn answered(a: Ask, id: str) -> str { of_two(a, "answer", id) }
+
+priv fn of_two(a: Ask, word: str, id: str) -> str {
+    for (name, said) in a.facts { if name == word {
+        if said == id { return "" }
+        if said.starts_with("$id ") { return said[id.len() + 1u64..].clone() }
+    } }
+    ""
+}
+
+/// The files that are selected in Finder, by their paths, if it needs the selection.
+pub fn files(a: Ask) -> Vec<str> { [f.1.clone() for f in a.facts if f.0 == "file"] }
+
+/// The text that came for want number `i`, or `None` while it was not asked for, or when it failed.
+pub fn came(a: Ask, i: u64) -> Option<str> { if a.came.get_view(i) is .Some(c) { if c is .Text(t) { return .Some(t.clone()) } }
+    .None
+}
+
+/// Why want number `i` failed: the number that the site said, 1 when it did not answer or a tool did not work, or 0.
+pub fn failed(a: Ask, i: u64) -> i64 { if a.came.get_view(i) is .Some(c) { if c is .Failed(n) { return n } }
+    0
+}
+
+/// What `more` was given, when this asks for the next page: only its rows are wanted, they go behind the others. `""` for the first.
+pub fn further(a: Ask) -> str { fact(a, "more") }
+
+/// What the site itself said when it refused want number `i`, or `""`. Mostly JSON, see `reason`.
+pub fn refusal(a: Ask, i: u64) -> str { if a.beside.get_view(i) is .Some(b) { b.why.clone() } else { "" } }
+
+/// The header `name` of the answer to want number `i`, or `""`. It was asked for with `answer_header`.
+pub fn header_of(a: Ask, i: u64, name: str) -> str {
+    let .Some(b) = a.beside.get_view(i) else { return "" }
+    std.text.join([h.1.clone() for h in b.heads if h.0 == name.lower()], ", ")
+}
+
+/// `text` as a part of a web address.
+pub fn encoded(text: str) -> str {
+    let signs = "0123456789ABCDEF"
+    let out = ""
+    for i in 0u64..text.len() {
+        let b = text.byte(i)
+        if (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) || b == 45u8 || b == 46u8 || b == 95u8 || b == 126u8 { std.text.push_scalar(mut out, b.to_u32()) } else {
+            let n = b.to_u64()
+            out.push("%${signs[n / 16u64..n / 16u64 + 1u64]}${signs[n % 16u64..n % 16u64 + 1u64]}")
+        }
+    }
+    out
+}
+
+/// The answer. Begin a row with `row`; what follows is about that row, until the next one.
+pub struct Rows { pub text: str = "" }
+
+priv fn line(mut r: Rows, word: str, said: str) { r.text.push("$word ${said.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "")}\n") }
+
+/// A heading above the rows that follow.
+pub fn section(mut r: Rows, name: str) { line(mut r, "section", name) }
+pub fn row(mut r: Rows, title: str) { line(mut r, "row", title) }
+/// What it is, right behind the name and as long as there is room. What one compares goes to the end, with `note`.
+pub fn beside(mut r: Rows, text: str) { line(mut r, "beside", text) }
+/// What stands at the end of the row.
+pub fn note(mut r: Rows, text: str) { line(mut r, "note", text) }
+/// The name of a sign, or a color such as `#c8152f`.
+pub fn icon(mut r: Rows, name: str) { line(mut r, "icon", name) }
+/// A picture in place of the sign: an address of a site that it needs, or a file of its own.
+pub fn picture(mut r: Rows, from: str) { line(mut r, "picture", from) }
+/// The rows stand beside each other, with their pictures. Before the first row.
+pub fn tiles(mut r: Rows) { r.text.push("tiles\n") }
+/// Ask again after so many seconds, while the rows are on screen.
+pub fn again(mut r: Rows, seconds: u64) { line(mut r, "again", "$seconds") }
+/// A page to read in place of rows, or what the row before opens. `#` and `##`, `-`, code, bold and links as in Markdown.
+pub fn page(mut r: Rows, text: str) { line(mut r, "page", text) }
+/// More words that find the row.
+pub fn words(mut r: Rows, text: str) { line(mut r, "words", text) }
+
+/// What can be done with the row. The first is what Return does, and all of them stand in its menu. With `label` it is
+/// called something else than usual.
+pub fn copy(mut r: Rows, text: str, label: str) { act(mut r, "copy", text, label) }
+/// A password or the like: it stays out of the clipboard history.
+pub fn copy_secret(mut r: Rows, text: str, label: str) { act(mut r, "copy-secret", text, label) }
+/// A picture that it keeps: `kept/NAME`, at most 4 MB.
+pub fn copy_picture(mut r: Rows, file: str, label: str) { act(mut r, "copy-picture", file, label) }
+/// A picture that it keeps, up to 64 MB, as the background of the desktop: `needs wallpaper`. The user is asked first.
+pub fn wallpaper(mut r: Rows, file: str, label: str) { act(mut r, "wallpaper", file, label) }
+/// Show a text as large as it fits on the display, until a key or a click: a code to type elsewhere, a phone number.
+pub fn large(mut r: Rows, text: str, label: str) { act(mut r, "large", text, label) }
+/// Empty the clipboard. On a row the user is asked first.
+pub fn clear_clipboard(mut r: Rows, label: str) { act(mut r, "clear-clipboard", "", label) }
+pub fn paste(mut r: Rows, text: str, label: str) { act(mut r, "paste", text, label) }
+/// A web address, a file or an app.
+pub fn open(mut r: Rows, what: str, label: str) { act(mut r, "open", what, label) }
+/// The same with the app `with`: the answer to a question of the kind `app` or `browser`, a setting of that kind, or the name of one
+/// that `about.txt` says with `needs app NAME`.
+pub fn open_with(mut r: Rows, what: str, with: str, label: str) {
+    open(mut r, what, label)
+    if with.len() > 0u64 { line(mut r, "with", with) }
+}
+/// Set an alarm for this time, in seconds since 1970. It rings whether or not the extension is open.
+pub fn remind(mut r: Rows, at: i64, name: str, label: str) { act(mut r, "remind", "$at $name", label) }
+/// Show a file in its folder.
+pub fn show(mut r: Rows, path: str, label: str) { act(mut r, "show", path, label) }
+/// Another list: Bloodcast asks again, with `value`.
+pub fn go(mut r: Rows, value: str, label: str) { act(mut r, "go", value, label) }
+/// One more thing after what the last one does: the same Return copies a text and opens a page, or opens five apps. `word` is `open`,
+/// `copy`, `copy-secret`, `copy-picture`, `show`, `large`, `remind`, `clear-clipboard`, or `paste` as the last. When one fails, those behind it
+/// are left.
+pub fn then(mut r: Rows, word: str, what: str) { line(mut r, "then", "$word $what") }
+/// Bloodcast asks to have `value` done, and then for the rows again.
+pub fn do_it(mut r: Rows, value: str, label: str) { act(mut r, "do", value, label) }
+/// The same for what destroys something: the user is asked first.
+pub fn ask_and_do(mut r: Rows, value: str, label: str) { act(mut r, "ask", value, label) }
+
+priv fn act(mut r: Rows, word: str, value: str, label: str) {
+    line(mut r, word, value)
+    if label.len() > 0u64 { line(mut r, "label", label) }
+}
+
+/// The settings, or the one called `id`: for a key that a site refuses.
+pub fn settings(mut r: Rows, id: str) { line(mut r, "settings", id) }
+
+/// Any line, for a program that reads its words from somewhere else.
+pub fn write(mut r: Rows, word: str, said: str) { line(mut r, word, said) }
+
+/// Ask the user this before the `do_it` or `ask_and_do` just before it. The answer is in `answered`, and of a `secret`
+/// what stands for it: hand that on as it is, in a request, the `input` of a tool or a copy. `kind` is `text`, `secret`,
+/// `switch`, `site`, `folder`, `file`, `app`, `browser` or `choice`, and `start` what stands there at first. Only the user chooses a
+/// file or an app.
+pub fn question(mut r: Rows, id: str, title: str, kind: str, start: str) {
+    line(mut r, "question", "$id $title")
+    line(mut r, "kind", kind)
+    if start.len() > 0u64 { line(mut r, "start", start) }
+}
+/// The site that a `secret` asked for just before belongs to, as in `needs internet`. A line for each, and none when there is only one.
+pub fn site(mut r: Rows, host: str) { line(mut r, "site", host) }
+/// One of the answers to a question of the kind `choice`.
+pub fn choice(mut r: Rows, value: str, title: str) { line(mut r, "choice", "$value $title") }
+
+/// What it wants first. Bloodcast gets it and asks again, with all that came so far in `came`. Rows beside a want are not
+/// looked at.
+///
+/// `about.txt` has to name the site: `needs internet example.org`. It has to be the last address, since none is followed to
+/// another one.
+pub fn fetch(mut r: Rows, url: str) { line(mut r, "fetch", url) }
+/// How the fetch before it is asked: `POST`, `PUT`, `PATCH` or `DELETE`.
+pub fn method(mut r: Rows, name: str) { line(mut r, "method", name) }
+pub fn header(mut r: Rows, name: str, value: str) { line(mut r, "header", "$name: $value") }
+pub fn body(mut r: Rows, text: str) { line(mut r, "body", text) }
+/// Send a file in place of a body. It has to be one that the user chose, one in a folder that it needs, or its own: `kept/NAME`.
+/// With this, `part` and `attach` a fetch is a `POST`, unless `method` says something else.
+pub fn send(mut r: Rows, file: str) { line(mut r, "send", file) }
+/// A field of a form that is sent, and a file in it. At most 20, and 100 MB together.
+pub fn part(mut r: Rows, name: str, text: str) { line(mut r, "part", "$name $text") }
+pub fn attach(mut r: Rows, name: str, file: str) { line(mut r, "attach", "$name $file") }
+/// Keep what comes as a file of its own, such as a picture.
+pub fn save(mut r: Rows, name: str) { line(mut r, "save", name) }
+/// Put the `save` before it into this folder of the user's, as a new file: `needs folder {folder} save`, with a setting of the kind `folder`.
+/// Only while something is done, and nothing there is ever replaced. What comes is the path that it got.
+pub fn into(mut r: Rows, folder: str) { line(mut r, "into", folder) }
+/// How many MB may come for the `save` before it, up to 64. Without this it is 4, and with `into` 1024. For a list that is loaded once, see shelf.blood.
+pub fn most(mut r: Rows, mb: u64) { line(mut r, "most", "$mb") }
+/// Look at a picture that the user chose, one in a folder that it needs, or its own: `needs images`. JSON comes, with `width`, `height`,
+/// `size`, `format` and what a photo says, such as `Exif`. With `next_to` or `save` a copy is made, and `file` is where it lies.
+pub fn image(mut r: Rows, file: str) { line(mut r, "image", file) }
+/// The copy is no larger than this, 0 is as large as it was.
+pub fn fit(mut r: Rows, wide: u64, high: u64) { line(mut r, "fit", "$wide $high") }
+/// `jpeg`, `png`, `heic`, `tiff` or `gif`, and how good from 1 to 100.
+pub fn format(mut r: Rows, name: str, quality: u64) {
+    line(mut r, "format", name)
+    line(mut r, "quality", "$quality")
+}
+/// The copy lies next to the picture, with this behind its name: `Small`. Nothing is ever replaced.
+pub fn next_to(mut r: Rows, more: str) { line(mut r, "beside", more) }
+/// Speak with a device or a service that is no website: `needs talk ws://localhost:4455`, or `tcp`, `tls`, `udp` and `wss`. What was heard
+/// comes as a JSON list of texts, see `heard`. The line stays open for the next `talk` to the same address, so that you can think first.
+/// Only what is near can go without encryption, and `{secret:ID}` works as in a header.
+pub fn talk(mut r: Rows, address: str) { line(mut r, "talk", address) }
+/// Say this: a message over a WebSocket, and else a line.
+pub fn tell(mut r: Rows, text: str) { line(mut r, "tell", text) }
+/// Wait for an answer. Over a WebSocket it is the next message with `until` in it. Else it is all up to a line that begins with `until`,
+/// where `?` is any sign: `??? ` for the last line of a mail server. `""` is the next one, and `*` all until the end.
+pub fn hear(mut r: Rows, until: str) { line(mut r, "hear", if until.ends_with(" ") { "\"$until\"" } else { until.clone() }) }
+/// What is told and heard is in hexadecimal: `tell(mut r, "818a0b")`, and `hear(mut r, "14")` for 14 bytes.
+pub fn as_bytes(mut r: Rows) { line(mut r, "bytes", "") }
+/// What was heard in want number `i`, in its order. It is shorter when the other side was silent or ended it.
+pub fn heard(a: Ask, i: u64) -> Vec<str> { [x.text() for x in json(came(a, i) ?? "[]").list("")] }
+/// There is a next page. When the user gets near the end, the program is asked the same with `value` as `further`.
+pub fn more(mut r: Rows, value: str) { line(mut r, "more", value) }
+/// Tell this header of the answer too. `header_of` has it then.
+pub fn answer_header(mut r: Rows, name: str) { line(mut r, "answer-header", name) }
+/// Run a command line tool: `needs tool NAME`, or better `needs tool NAME locked` where it needs no internet, no other program and
+/// only files that the user chose or that lie in a folder that it needs.
+pub fn run(mut r: Rows, tool: str, with: Vec<str>) {
+    line(mut r, "run", tool)
+    for w in with { line(mut r, "with", w) }
+}
+/// One more part for the tool before it.
+pub fn with(mut r: Rows, text: str) { line(mut r, "with", text) }
+/// What the tool before it reads.
+pub fn input(mut r: Rows, text: str) { line(mut r, "input", text) }
+/// AppleScript for an app: `needs app NAME`. Put what a user typed in with `in_script`.
+pub fn script(mut r: Rows, text: str) { line(mut r, "script", text) }
+/// `text` as a string in AppleScript, with its quotes.
+pub fn in_script(text: str) -> str { "\"${text.replace("\\", "\\\\").replace("\"", "\\\"")}\"" }
+
+/// Said once at the bottom.
+pub fn say(mut r: Rows, text: str) { line(mut r, "say", text) }
+/// What stands where the rows would be.
+pub fn nothing(mut r: Rows, text: str) { line(mut r, "nothing", text) }
+
+/// Hand the answer over. The end of every `main`.
+pub fn answer(r: Rows) -> u8 needs { std.sys.Stdio } {
+    // `refusal` knows what is said with an error.
+    let asks = r.text.starts_with("fetch ") || r.text.contains("\nfetch ")
+    let done = try std.sys.Stdio.write_out(if asks { "${r.text}refusals\n" } else { r.text })
+    if done is .Ok(_) { 0u8 } else { 1u8 }
+}
