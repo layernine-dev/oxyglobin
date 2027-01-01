@@ -40,7 +40,7 @@ By transfusion, from "Get Plugins":
 | **Emoji** | `em blood` finds 🩸 and 🧛 |
 | **File Search** | `fi invoice` finds files by name, and only when you ask for files |
 | **Windows** | Puts the window in front into a half, a third or a quarter of the display |
-| **[Magnetic Windows](docs/GUIDE.md#magnetic-windows)** | Joins floating windows from different apps so you can move and resize them together |
+| **[Magnetic Windows](docs/GUIDE.md#magnetic-windows)** | Joins windows across apps so you can rearrange, move and resize them as a group |
 | **Menu Commands** | `mc zoom` finds a command in the menus of the app in front |
 | **Menu Bar Icons** | Hides icons in the menu bar, and opens their menus from the panel |
 | **[Keep Awake](docs/GUIDE.md#keep-awake)** | Keeps your Mac up all night with `awake 2h` or `awake until 18:00`, and shows a cup in the menu bar for as long |
@@ -51,9 +51,9 @@ By transfusion, from "Get Plugins":
 | **[Recipes](docs/GUIDE.md#recipes)** | Weather, packages, games and about 500 more from [Bloodcast-extensions](https://github.com/ChloeVPin/Bloodcast-extensions). Each is a few lines of text, and you can write your own |
 | **Ask the Goblin** | `goblin shall I deploy on Friday?` |
 
-[![Three windows snap together, resize along a shared edge and move as a group](docs/pictures/magnetic-windows.webp)](docs/pictures/magnetic-windows.mp4)
+[![Three windows snap together, switch layouts and follow a drag on elastic threads](docs/pictures/magnetic-windows.webp)](docs/pictures/magnetic-windows.mp4)
 
-[Watch Magnetic Windows up close (17 seconds, MP4, 60 fps)](docs/pictures/magnetic-windows.mp4)
+[Watch Magnetic Windows up close (26.5 seconds, MP4, 60 fps)](docs/pictures/magnetic-windows.mp4)
 
 ## Low blood pressure
 
