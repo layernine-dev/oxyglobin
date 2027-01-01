@@ -10,7 +10,7 @@ layer Apps: cast.Plugin needs { std.sys.Fs, std.sys.Env, cast.Mac } {
     fn tick(mut me: cast.Memory, mut out: cast.Reply) { me.items = installed() }
 
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
-        for app in me.items { out.offer(query, app.clone()) }
+        out.offer_all(query, me.items)
     }
 
     fn run(mut me: cast.Memory, id: str, mut out: cast.Reply) {

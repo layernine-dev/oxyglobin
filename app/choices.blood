@@ -166,9 +166,8 @@ pub fn Choices.add_pins(c: Choices, list: str, words: str, mut rows: Vec<Row>) {
         // On the opening page they are for quick access. Among matches they would be in the way.
         let is_here = if list.is_empty() { !i.is_in_list && words.is_empty() } else { i.is_in_list && i.plugin == list }
         if !i.is_pinned || !is_here { continue }
-        let key = i.key()
         score -= 1
-        if rows.find_index({ r => r.key() == key }) is .Some(at) {
+        if rows.find_index({ r => r.plugin == i.plugin && r.item.id == i.id }) is .Some(at) {
             rows[at].item.score = score
         } else if cast.score(words, i.title).is_some() || (!is_picture(i.id) && i.id.lower().contains(words.lower())) {
             let row = i.row()

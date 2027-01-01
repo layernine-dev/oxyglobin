@@ -811,14 +811,14 @@ pub fn App.menu(a: App) -> Option<Menu> needs { Cocoa, cast.Mac } {
 }
 
 /// Opens or closes it. False if there is none.
-priv fn App.toggle_menu(mut a: App) -> bool needs { Cocoa, cast.Mac } {
+priv fn App.toggle_menu(mut a: App) -> bool needs { Cocoa, cast.Mac, std.sys.Clock } {
     let menu = a.menu() ?? return false
     a.marked = if a.marked.is_some() { .None } else { .Some(menu.picked) }
     a.layout()
     true
 }
 
-pub fn App.close_menu(mut a: App) needs { Cocoa, cast.Mac } {
+pub fn App.close_menu(mut a: App) needs { Cocoa, cast.Mac, std.sys.Clock } {
     if a.marked.is_none() { return }
     a.marked = .None
     a.layout()

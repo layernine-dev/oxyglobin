@@ -21,6 +21,8 @@ pub struct Panel {
     symbols: Map<str, Option<cast.Id>> = Map.new()
     /// Pictures from the web, by address.
     moving: Map<str, Moving> = Map.new()
+    /// Where the panel has room.
+    room: Option<Room> = .None
 }
 
 /// The line under the rows. `note` is at the left, and `hints` are at the right.
@@ -153,9 +155,9 @@ pub fn Panel.set_placeholder(p: Panel, text: str) needs { Cocoa, cast.Mac } { Co
 pub enum Extra { Nothing, Foot, Canvas }
 
 /// Fits the window to the list. The search field stays where it is.
-pub fn Panel.layout(p: Panel, l: List, extra: Extra, menu: Option<Menu>) needs { Cocoa, cast.Mac } {
+pub fn Panel.layout(mut p: Panel, l: List, extra: Extra, menu: Option<Menu>) needs { Cocoa, cast.Mac, std.sys.Clock } {
     let has_canvas = extra == .Canvas
-    let area = active_area()
+    let area = recent_area(mut p.room)
     // A preview needs the room, also next to a short list.
     let lines = if l.has_pane { p.theme.rows } else { l.on_screen(p.visible(l)) }
     let list_height = if has_canvas {

@@ -53,7 +53,7 @@ layer Recipes: cast.Plugin needs { Language, std.sys.Fs, std.sys.Env, std.sys.Cl
 
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
         if !query.starts_with(LIST) {
-            for item in me.items { out.offer(query, item.clone()) }
+            out.offer_all(query, me.items)
             return
         }
         let typed = query[LIST.len()..].clone()

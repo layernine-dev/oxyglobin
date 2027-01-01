@@ -654,11 +654,14 @@ priv const TYPING: u64 = 250_000_000
 
 /// Shows the alias and the shortcut that a row has.
 pub fn App.decorate(a: App, mut row: Row) needs { Cocoa, cast.Mac } {
-    let key = row.key()
-    if row.alias.is_empty() { row.alias = a.choices.alias(key) }
-    row.is_pinned = a.choices.is_pinned(key)
+    row.is_pinned = false
+    for c in a.choices.items {
+        if c.plugin != row.plugin || c.id != row.item.id { continue }
+        if row.alias.is_empty() { row.alias = c.alias.clone() }
+        if c.is_pinned { row.is_pinned = true }
+    }
     if !row.caps.is_empty() { return }
-    for s in a.shortcuts { if s.row.key() == key { row.caps = s.keys.caps() } }
+    for s in a.shortcuts { if s.row.is_same(row) { row.caps = s.keys.caps() } }
 }
 
 /// The rows for what is typed on the search page.
@@ -675,7 +678,7 @@ pub fn App.found_rows(mut a: App) -> Vec<Row> needs { Everything } {
         if one.reply.again > 0.0 { a.tick_again(one.plugin, std.num.clamp(one.reply.again, 0.01, 86_400.0)) }
         for job in one.reply.jobs { a.sought.push(Sought { plugin: one.plugin.clone(), job: job.clone() }) }
     }
-    let rows = rows_of(answers)
+    let rows = rows_of(move answers)
     let words = query.clone()
     for p in a.plugins { if p.name == only { words = query[p.info.keyword.len() + 1..].trim().clone() } }
     a.choices.add_pins(only, words, mut rows)
@@ -712,9 +715,9 @@ pub fn App.ask_all(mut a: App, query: str, only: str) -> Vec<Answer> needs { Cal
     answers
 }
 
-pub fn rows_of(answers: Vec<Answer>) -> Vec<Row> {
+pub fn rows_of(move answers: Vec<Answer>) -> Vec<Row> {
     let rows: Vec<Row> = []
-    for a in answers { for item in a.reply.items { rows.push(Row { plugin: a.plugin.clone(), item: item.clone() }) } }
+    for a in move answers { for item in move a.reply.items { rows.push(Row { plugin: a.plugin.clone(), item }) } }
     rows
 }
 
@@ -722,8 +725,7 @@ pub fn rows_of(answers: Vec<Answer>) -> Vec<Row> {
 priv fn App.add_aliases(a: App, query: str, mut rows: Vec<Row>) {
     for choice in a.choices.items {
         let points = alias_score(choice.alias, query) ?? continue
-        let key = choice.key()
-        if rows.find_index({ r => r.key() == key }) is .Some(at) {
+        if rows.find_index({ r => r.plugin == choice.plugin && r.item.id == choice.id }) is .Some(at) {
             rows[at].item.score = std.num.max(rows[at].item.score, points)
         } else if a.row_of(choice) is .Some(row) {
             row.item.score = points
@@ -775,7 +777,7 @@ priv fn broken(name: str) -> Row {
     }
 }
 
-pub fn App.layout(a: App) needs { Cocoa, cast.Mac } {
+pub fn App.layout(mut a: App) needs { Cocoa, cast.Mac, std.sys.Clock } {
     a.panel.layout(a.list, if a.page is .Canvas(_) { .Canvas } else if a.foot().is_some() { .Foot } else { .Nothing }, a.menu())
 }
 

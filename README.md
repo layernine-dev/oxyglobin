@@ -61,11 +61,11 @@ It stays fast and small. These limits are met or beaten after every change, on a
 
 | | Limit |
 |---|---|
-| Finding everything for a key you typed, with all plugins | 78 µs |
-| Searching a full clipboard history: 1000 items, 4 MB of text | 1.4 ms |
-| Memory at rest | 63 MB |
+| Finding everything for a key you typed, with all plugins | 56 µs |
+| Searching a full clipboard history: 1000 items, 4 MB of text | 0.49 ms |
+| Memory at rest | 58 MB |
 | Processor at rest | 0.4 % |
-| Size of the app | 15 MB |
+| Size of the app | 13 MB |
 
 Oxyglobin is built on [Bloodline](https://github.com/saeedvaziry/bloodline) by Saeed Vaziry, which made the panel, the plugin loader and
 most of the kit. What runs the recipes is from [Bloodcast](https://github.com/ChloeVPin/Bloodcast) by chloevpin. All have the

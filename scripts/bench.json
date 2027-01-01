@@ -2,40 +2,40 @@
   "mac": "Mac17,5, Apple A18 Pro",
   "numbers": {
     "clipboard_open": {
-      "value": 2850917,
-      "limit": 3563647
+      "value": 695460,
+      "limit": 869325
     },
     "clipboard_save": {
       "value": 1007042,
       "limit": 1258803
     },
     "clipboard_search": {
-      "value": 1054750,
-      "limit": 1318438
+      "value": 387920,
+      "limit": 484900
     },
     "core_size": {
       "value": 1088790,
       "limit": 1197669
     },
     "key": {
-      "value": 61787,
-      "limit": 77234
+      "value": 44530,
+      "limit": 55663
     },
     "plugins_size": {
       "value": 4481348,
       "limit": 4929483
     },
     "app_size": {
-      "value": 13500416,
-      "limit": 14850458
+      "value": 11141120,
+      "limit": 12255232
     },
     "idle_cpu": {
       "value": 183,
       "limit": 366
     },
     "idle_memory": {
-      "value": 49939536,
-      "limit": 62424420
+      "value": 45830000,
+      "limit": 57287500
     }
   }
 }

@@ -4,6 +4,7 @@ namespace cast
 /// letters of `query` in order. Starts of words count most, so "vsc" finds "Visual Studio Code".
 pub fn score(query: str, text: str) -> Option<i64> {
     if query.is_empty() { return .Some(0) }
+    if !may_match(query, text) { return .None }
     let q = query.lower()
     let t = text.lower()
     if t == q { return .Some(1000) }
@@ -17,6 +18,18 @@ pub fn score(query: str, text: str) -> Option<i64> {
     }
     if at > 0 { return .Some(600 - extra) }
     scattered(q, text, t)
+}
+
+/// False if the letters of `query` are not in `text` in order. Most texts are ruled out by this, and it makes no copies. Leaves it to
+/// the others to say what small letters are if there is more than ASCII.
+priv fn may_match(query: [u8], text: [u8]) -> bool {
+    let next: u64 = 0
+    for b in text {
+        if b >= 128 || query[next] >= 128 { return true }
+        if std.text.ascii_lower(b) == std.text.ascii_lower(query[next]) { next += 1 }
+        if next == query.len() { return true }
+    }
+    false
 }
 
 /// The letters in order with gaps: first only at the starts of words, then anywhere.
@@ -98,5 +111,15 @@ pub fn Reply.offer(mut r: Reply, query: str, move item: Item) {
     if score(query, item.title) is .Some(points) {
         item.score += points
         r.items.push(move item)
+    }
+}
+
+/// The same for many items that the plugin keeps, such as `me.items`. Only those that match are copied.
+pub fn Reply.offer_all(mut r: Reply, query: str, items: Vec<Item>) {
+    for item in items {
+        let points = score(query, item.title) ?? continue
+        let found = item.clone()
+        found.score += points
+        r.items.push(move found)
     }
 }

@@ -81,7 +81,11 @@ if [[ -n "${SPARKLE_PUBLIC_ED_KEY:-}" ]]; then
     plutil -insert SUPublicEDKey -string "$SPARKLE_PUBLIC_ED_KEY" "$PLIST"
     plutil -insert SUEnableAutomaticChecks -bool true "$PLIST"
 fi
-ditto "$SPARKLE_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+# Without what only Intel Macs and compilers need.
+ditto --arch arm64 "$SPARKLE_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+for part in Headers PrivateHeaders Modules; do
+    rm -r "$APP/Contents/Frameworks/Sparkle.framework/"{"$part","Versions/B/$part"}
+done
 # Compiled from packaging/AppIcon.icon, which takes the full Xcode. After changing it, run:
 #   xcrun actool packaging/AppIcon.icon --compile packaging --app-icon AppIcon --platform macosx \
 #     --minimum-deployment-target 15.0 --output-partial-info-plist /dev/null
@@ -148,6 +152,7 @@ BLOOD_HOME="$(dirname "$(readlink -f "$BLOOD")")"
 [[ -f "$BLOOD_HOME/share/skill/SKILL.md" ]] || BLOOD_HOME="$(dirname "$BLOOD_HOME")"
 [[ -f "$BLOOD_HOME/share/skill/SKILL.md" ]] || BLOOD_HOME="$HOME/.blood/default"
 cp -R "$BLOOD_HOME/share/skill" "$SKILLS/blood"
+rm "$SKILLS/blood/"*.sig # 2 MB of signatures, which `blood map --sig` shows too.
 cp "$BLOOD_HOME/LICENSE" "$SKILLS/blood/"
 cp LICENSE "$RESOURCES/licenses/Oxyglobin.txt"
 cp licenses/* "$RESOURCES/licenses/"

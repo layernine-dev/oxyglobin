@@ -30,9 +30,12 @@ pub struct Row {
 
 pub fn Row.key(r: Row) -> str { "${r.plugin}/${r.item.id}" }
 
+/// Whether both have the same key, without making it: an id can be a long text.
+pub fn Row.is_same(r: Row, o: Row) -> bool { r.plugin == o.plugin && r.item.id == o.item.id }
+
 /// Shows `rows`, best first. Equal scores keep their order.
 pub fn List.fill(mut l: List, move rows: Vec<Row>, usage: Usage, now: i64) {
-    for row in mut rows { row.item.score += usage.boost(row.key(), now) }
+    for row in mut rows { if row.item.id.len() <= LONGEST_KEY { row.item.score += usage.boost(row.key(), now) } }
     rows.sort_by { a, b => b.item.score.cmp(a.item.score) }
     l.has_pane = l.columns == 0 && rows.any { r => r.item.preview }
     l.rows = rows

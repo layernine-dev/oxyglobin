@@ -103,9 +103,10 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
         let wanted = query[3..].trim().lower()
         let age: i64 = 0
         for i in 0..me.items.len() {
-            let copied = me.items[me.items.len() - 1 - i].clone()
+            let at = me.items.len() - 1 - i
             age += 1
-            if !is_match(me, copied, wanted) { continue }
+            if !is_match(me, me.items[at], wanted) { continue }
+            let copied = me.items[at].clone()
             copied.score = 1000 - age
             out.items.push(move copied)
         }
@@ -281,6 +282,7 @@ priv fn remember(mut me: cast.Memory) needs { cast.Mac, std.sys.Fs, std.sys.Env,
 
 /// Whether `item` has `wanted` in it, which is in small letters. Of files, that is in the paths, and of pictures in what they say.
 pub fn is_match(me: cast.Memory, item: cast.Item, wanted: str) -> bool needs { std.sys.Env } {
+    if wanted.is_empty() { return true }
     let text = if is_picture(item.id) { "${item.title}\n${text_in(me, item.id) ?? ""}".lower() } else { item.id.lower() }
     text.contains(wanted)
 }

@@ -115,6 +115,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 
 **Rows from `search`**
 - `out.offer(query, item)` adds the item if its title matches, and scores it. `out.items.push(item)` always adds it.
+- `out.offer_all(query, me.items)` does it for a list that the plugin keeps, and copies only what matches. Use it for long lists.
 - `query` is empty when the panel opens, and `offer` then adds everything. Return early unless the row belongs on the
   opening screen.
 - `offer` scores: 1000 for the exact title, 800 to 900 for its start, 700 to 800 for the start of another word, 600 to 700 for

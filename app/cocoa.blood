@@ -523,19 +523,45 @@ priv fn set_backdrop(panel: cast.Id, backdrop: cast.Id) needs { Cocoa, cast.Mac 
 
 /// Moves `panel` so that what it shows is at `frame`.
 pub fn place(panel: cast.Id, frame: Rect) needs { Cocoa } {
-    Cocoa.set_window_frame(panel, move Rect {
-        x: frame.x - MARGIN, y: frame.y - MARGIN, width: frame.width + MARGIN * 2.0, height: frame.height + MARGIN * 2.0,
-    }, false)
+    let wanted = Rect { x: frame.x - MARGIN, y: frame.y - MARGIN, width: frame.width + MARGIN * 2.0, height: frame.height + MARGIN * 2.0 }
+    // Also with the same frame, AppKit would ask the window server, which takes longer than a search.
+    if !Cocoa.screen_frame(panel).is_like(wanted) { Cocoa.set_window_frame(panel, move wanted, false) }
+}
+
+/// The same place and size, but for what rounding does.
+pub fn Rect.is_like(r: Rect, o: Rect) -> bool {
+    [r.x - o.x, r.y - o.y, r.width - o.width, r.height - o.height].all({ d => d.abs() < 0.01 })
+}
+
+/// What `active_area` was a moment ago.
+pub struct Room { screen: Rect, free: Rect, at: u64 }
+
+/// Nanoseconds.
+priv const ROOM_LASTS: u64 = 1_000_000_000
+
+/// As `active_area`, but asks the window server at most once a second for the same screen. For what runs with each key.
+pub fn recent_area(mut last: Option<Room>) -> Rect needs { Cocoa, std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let screen = active_screen() ?? return active_area()
+    let frame = Cocoa.screen_frame(screen)
+    if last is .Some(room) && now - room.at < ROOM_LASTS && room.screen.is_like(frame) { return room.free }
+    let free = Cocoa.visible_frame(screen)
+    last = .Some(Room { screen: frame, free, at: now })
+    free
 }
 
 /// The part of the screen with the mouse that the menu bar and the Dock leave free.
 pub fn active_area() -> Rect needs { Cocoa } {
+    if active_screen() is .Some(screen) { Cocoa.visible_frame(screen) } else { Rect { x: 0.0, y: 0.0, width: 1280.0, height: 800.0 } }
+}
+
+/// The screen with the mouse.
+priv fn active_screen() -> Option<cast.Id> needs { Cocoa } {
     let mouse = Cocoa.mouse_location(Cocoa.ns_event())
     let screens = Cocoa.screens(Cocoa.ns_screen())
     for i in 0..Cocoa.count(screens) {
         let screen = Cocoa.at(screens, i)
-        if Cocoa.screen_frame(screen).contains(mouse) { return Cocoa.visible_frame(screen) }
+        if Cocoa.screen_frame(screen).contains(mouse) { return .Some(screen) }
     }
-    let main = Cocoa.main_screen(Cocoa.ns_screen())
-    if main is .Some(screen) { Cocoa.visible_frame(screen) } else { Rect { x: 0.0, y: 0.0, width: 1280.0, height: 800.0 } }
+    Cocoa.main_screen(Cocoa.ns_screen())
 }

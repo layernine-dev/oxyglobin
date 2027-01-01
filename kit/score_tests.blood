@@ -29,6 +29,14 @@ test "offer keeps only matches" {
     r.offer("lock", Item { id: "2", title: "Sleep" })
     assert r.items.len() == 1
     assert r.items[0].score > 0
+    let all = Reply {}
+    all.offer_all("lock", [Item { id: "1", title: "Lock Screen", score: 5 }, Item { id: "2", title: "Sleep" }])
+    assert all.items.len() == 1 && all.items[0].score == r.items[0].score + 5
+}
+
+test "what is ruled out early is no match" {
+    assert score("LOCK", "lock screen") is .Some(_) && score("lock", "LOCK") == .Some(1000)
+    assert score("É", "café") is .Some(_) && score("stan", "İstanbul") is .Some(_) && score("lockx", "Lock") is .None && score("a", "") is .None
 }
 
 test "words are found by name first, then by other words for it" {
