@@ -32,6 +32,21 @@ struct LayoutTests {
         let tree = pair.replacing(2, with: .split(across: false, fraction: 0.5, .window(2), .window(3)))!
         let frames = tree.frames(in: box, gap: 7, sizes: [:])!
         precondition(frames[1] == editor && frames[2]?.height == 300 && frames[3]?.minY == 377)
+        precondition(pair.arrangements == [.columns, .rows])
+        let rows = pair.arranged(.rows).frames(in: box, gap: 7, sizes: [:])!
+        precondition(rows[1]?.width == box.width && rows[2]?.minY == 377)
+        precondition(tree.sameSplits(as: tree.arranged(.mainStack)))
+        let columns = tree.arranged(.columns)
+        let tiles = columns.frames(in: box, gap: 7, sizes: [:])!
+        precondition(tiles.values.allSatisfy { $0.height == box.height })
+        precondition(tiles[1]!.maxX + 7 == tiles[2]!.minX && tiles[3]!.maxX == box.maxX)
+        precondition(columns.frames(in: box, gap: 7, sizes: [1: editor.size, 2: notes.size]) == nil)
+        let bento = columns.arranged(.bento)
+        let panels = bento.frames(in: box, gap: 7, sizes: [:])!
+        precondition(panels[1]!.maxY + 7 == panels[2]!.minY && panels[3]!.height == box.height)
+        precondition(bento.arranged(.mainStack).sameSplits(as: tree))
+        let four = tree.replacing(1, with: pair.replacing(2, with: .window(4)))!
+        for style in four.arrangements { precondition(four.arranged(style).ids == four.ids) }
         var wide = editor
         wide.size.width += 150
         let changed = tree.resized(1, from: editor, to: wide, in: &box, gap: 7)

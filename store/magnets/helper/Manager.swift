@@ -44,7 +44,22 @@ private final class Drag {
 
 final class Manager: NSObject {
     private let glow = Glow()
-    private var groups: [Group] = []
+    private let picker = Picker()
+    private var hover: Any?
+    private var groups: [Group] = [] {
+        didSet {
+            if groups.isEmpty {
+                picker.hide()
+                if let hover { NSEvent.removeMonitor(hover); self.hover = nil }
+            } else if hover == nil {
+                hover = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
+                    guard let self, self.drag == nil, self.following == nil,
+                          let point = event.cgEvent?.location else { return }
+                    self.picker.track(point, groups: self.groups, tint: self.glow.tint, moving: self.transition.running)
+                }
+            }
+        }
+    }
     private var drag: Drag?
     private var monitor: Any?
     private var reach: CGFloat = 64
@@ -149,8 +164,45 @@ final class Manager: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + (retry ? 0.12 : 0.42), execute: work)
     }
 
+    private func arrange(_ group: Group, _ style: WindowLayout.Arrangement) {
+        transition.complete()
+        adaptive.interrupt()
+        let visible = Surface.visible()
+        guard groups.contains(where: { $0 === group }), !group.hidden,
+              let front = visible.first, group.windows[front.id] != nil,
+              group.tree.ids.allSatisfy(Set(visible.map(\.id)).contains)
+        else { picker.hide(); return }
+        let old = group.tree
+        let layout = old.arranged(style)
+        let before = group.actual
+        guard before.count == group.windows.count,
+              let frames = layout.frames(in: group.box, gap: group.gap, sizes: group.minimum)
+        else { picker.refresh(group); return }
+        let changes = layout.ids.compactMap { id -> FrameChange? in
+            guard let window = group.windows[id], let from = before[id], let to = frames[id] else { return nil }
+            return FrameChange(window, from, to)
+        }
+        group.tree = layout
+        picker.refresh(group)
+        transition.run(on: group.box, seconds: 0.48) { progress in
+            for change in changes { change.advance(progress) }
+        } end: { [weak self] in
+            if group.settle() {
+                group.home = group.box
+                group.manual = true
+                group.measureContent()
+            } else {
+                group.tree = old
+                group.apply(before)
+                notify("These windows could not fit this layout")
+            }
+            self?.picker.refresh(group)
+        }
+    }
+
     private func start() {
         guard monitor == nil else { return }
+        picker.choose = { [weak self] in self?.arrange($0, $1) }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) {
             [weak self] event in
             guard let self else { return }
@@ -168,6 +220,7 @@ final class Manager: NSObject {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
             object: nil, queue: .main) { [weak self] _ in
+            self?.picker.hide()
             self?.scheduleFocus()
         }
     }
@@ -194,7 +247,7 @@ final class Manager: NSObject {
         }
         start()
         guard monitor != nil else { return }
-        if line == "minimize" { stopFollowing(settle: true) }
+        if line == "minimize" { picker.hide(); transition.complete(); stopFollowing(settle: true) }
         switch line {
         case "start": notify("Magnetic Windows is on")
         case "minimize":
@@ -212,6 +265,7 @@ final class Manager: NSObject {
     private func group(_ id: Int) -> Group? { groups.first { $0.windows[id] != nil } }
 
     private func remove(_ id: Int, from g: Group) {
+        picker.hide()
         g.windows[id] = nil
         g.minimum[id] = nil
         if let tree = g.tree.replacing(id, with: nil), g.windows.count > 1 {
@@ -224,6 +278,7 @@ final class Manager: NSObject {
     }
 
     private func down(_ point: CGPoint) {
+        picker.hide()
         stopFollowing(settle: true)
         transition.complete()
         adaptive.interrupt()

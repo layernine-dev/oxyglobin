@@ -689,6 +689,10 @@ See `store/magnets/helper/`. Use `WindowLayout.window(id)` for a leaf and
 `frames(in:gap:sizes:)` takes a bounding rectangle, gap and minimum sizes by integer ID in points,
 and returns nil if the layout cannot fit. Coordinates start at the top left. Use `replacing(_:with:)`
 to subdivide or remove a leaf, and `resized(_:from:to:in:gap:)` to propagate a changed edge.
+Use `tree.arrangements` to list presets for the leaf count and `tree.arranged(style)` to build a new tree
+in the same leaf order. Two leaves support `.columns` and `.rows`, larger groups support `.columns`,
+`.mainStack` and `.bento`. Compare with `sameSplits(as:)` to ignore divider ratios. Check the new frames
+against the available rectangle and actual minimum sizes before moving windows.
 Use `JoinEdge.accommodating` to expand outside seams within display bounds. For floating windows
 or whole groups, pass a home frame, minimum, optional content extent and manual flag to `FloatingUnit`.
 Use `focused(on:margin:strip:)` on the front unit and `reachable(behind:on:strip:)` in stacking order

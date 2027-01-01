@@ -288,6 +288,10 @@ If no prompt appears, open **System Settings → Privacy & Security → System &
 Use **+ → Oxyglobin → Choose Apps** and add the apps there. Then drag again. Drag a title bar near another window on the same display. Pause until the two rims
 join, then release. Drag a third window to the bottom of the right one to share that column. The group grows into available space as the two windows settle.
 
+- Rest the pointer at the center of the active group’s top edge for a moment. Click a miniature to rearrange
+  the windows inside the same rectangle. Two windows offer **Columns** or **Rows**. With three or more,
+  **Columns** puts them side by side, **Main + Stack** keeps the first window tall on the left, and **Bento**
+  keeps the last one tall on the right. Move away to dismiss the picker. Dimmed layouts need more space.
 - Drag any member by its title bar. The others follow and settle into place after release. Fine colored threads appear only when you pull the windows apart. Drag a window edge along a seam to move the divider.
   Drag an outside edge to resize the group. Apps can limit the sizes they accept.
 - Hold ⌥ while dragging to pull a window out or to pass another window without joining.

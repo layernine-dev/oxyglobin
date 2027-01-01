@@ -55,6 +55,47 @@ indirect enum WindowLayout {
         }
     }
 
+    enum Arrangement {
+        case columns, rows, mainStack, bento
+    }
+
+    // Keep the leaf order stable when switching back and forth. The last
+    // window gets the full right column in Bento, the first the left in Main.
+    var arrangements: [Arrangement] {
+        switch ids.count {
+        case 0, 1: return []
+        case 2: return [.columns, .rows]
+        default: return [.columns, .mainStack, .bento]
+        }
+    }
+
+    func arranged(_ style: Arrangement) -> Self {
+        func line(_ keys: ArraySlice<Int>, across: Bool) -> WindowLayout {
+            if keys.count == 1 { return .window(keys[keys.startIndex]) }
+            let half = keys.count / 2
+            return .split(across: across, fraction: CGFloat(half) / CGFloat(keys.count),
+                          line(keys.prefix(half), across: across), line(keys.dropFirst(half), across: across))
+        }
+        let keys = ids[...]
+        guard keys.count > 1 else { return self }
+        switch style {
+        case .columns, .rows: return line(keys, across: style == .columns)
+        case .mainStack:
+            return .split(across: true, fraction: 0.65, .window(keys.first!), line(keys.dropFirst(), across: false))
+        case .bento:
+            return .split(across: true, fraction: 0.6, line(keys.dropLast(), across: false), .window(keys.last!))
+        }
+    }
+
+    func sameSplits(as other: Self) -> Bool {
+        switch (self, other) {
+        case (.window(let a), .window(let b)): return a == b
+        case let (.split(x, _, a, b), .split(y, _, c, d)):
+            return x == y && a.sameSplits(as: c) && b.sameSplits(as: d)
+        default: return false
+        }
+    }
+
     func replacing(_ id: Int, with new: Self?) -> Self? {
         switch self {
         case .window(let key): return key == id ? new : self
