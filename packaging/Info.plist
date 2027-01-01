@@ -17,6 +17,8 @@
             <key>CFBundleURLSchemes</key><array><string>oxyglobin</string></array>
         </dict>
     </array>
+    <!-- Without it, Spotlight puts the app under "Other". -->
+    <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSUIElement</key><true/>
     <key>NSAppleEventsUsageDescription</key><string>Plugins use this to empty the Trash, switch dark mode and restart.</string>
