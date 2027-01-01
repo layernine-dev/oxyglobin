@@ -220,7 +220,6 @@ final class Manager: NSObject {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
             object: nil, queue: .main) { [weak self] _ in
-            self?.picker.hide()
             self?.scheduleFocus()
         }
     }
@@ -514,6 +513,9 @@ final class Manager: NSObject {
 
     private func focus(_ list: [Surface]) {
         prune(list)
+        // An activation can arrive between mouse-down and the picker action.
+        // Dismiss only when focus actually leaves the group.
+        picker.focusChanged(to: list.first?.id)
         guard let front = list.first, front.id != focused else { return }
         focused = front.id
         let active = group(front.id)

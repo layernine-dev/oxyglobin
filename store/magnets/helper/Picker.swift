@@ -66,6 +66,12 @@ final class Picker: NSObject {
         panel.contentView = material
     }
 
+    func focusChanged(to id: Int?) {
+        guard let group else { return }
+        if let id, group.windows[id] != nil { return }
+        hide()
+    }
+
     func hide() {
         pending?.cancel()
         pending = nil
