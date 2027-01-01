@@ -57,7 +57,7 @@ test "a timer rings once, stays until it is seen, and is not lost" {
         assert ticked(mut me).start.is_empty()
         let bar: Vec<cast.BarItem> = []
         cast.Plugin.bar(mut me, mut bar)
-        assert bar[0].title == "Green Tea"
+        assert bar[0].title == "Green Tea" && bar[0].color == "#F32236"
         let seen = cast.Reply {}
         cast.Plugin.run(mut me, "$DROP${timers(me)[0].id}", mut seen)
         assert timers(me).is_empty() && seen.stop.contains("sound")

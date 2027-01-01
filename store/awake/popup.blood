@@ -11,7 +11,7 @@ priv const GRAY: str = "#8E8E93"
 priv const QUIET: str = "#8E8E9333"
 priv const LIT: str = "#8E8E9366"
 
-/// The large switch at the top right.
+/// The large switch at the top right. Turning it off closes the popup, because the icon goes too.
 priv fn switch_area() -> cast.Area { cast.Area { x: WIDTH - EDGE - 44.0, y: 20.0, width: 44.0, height: 24.0 } }
 
 /// The box and its words.
@@ -41,15 +41,14 @@ pub fn button_at(at: cast.Spot) -> Option<str> {
     .None
 }
 
-pub fn draw_popup(vigil: Option<Vigil>, with_display: bool, now: i64, mouse: Option<cast.Spot>, mut out: cast.Canvas) needs { std.sys.Clock } {
-    let is_on = vigil.is_some()
-    out.icon(if is_on { "cup.and.saucer.fill" } else { "cup.and.saucer" }, cast.Area { x: EDGE, y: 18.0, width: 28.0, height: 28.0 }, if is_on { RED } else { "" })
+pub fn draw_popup(vigil: Vigil, with_display: bool, now: i64, mouse: Option<cast.Spot>, mut out: cast.Canvas) needs { std.sys.Clock } {
+    out.icon(ICON, cast.Area { x: EDGE, y: 18.0, width: 28.0, height: 28.0 }, RED)
     out.text("Keep Awake", cast.Spot { x: 56.0, y: 14.0 }, 14.0, .Left, "")
-    out.text(if vigil is .Some(v) { v.about(now) } else { "Your Mac may fall asleep" }, cast.Spot { x: 56.0, y: 33.0 }, 12.0, .Left, GRAY)
+    out.text(vigil.about(now), cast.Spot { x: 56.0, y: 33.0 }, 12.0, .Left, GRAY)
 
     let knob = switch_area()
-    out.rect(knob, 12.0, if is_on { RED } else { LIT })
-    out.oval(cast.Area { x: if is_on { knob.x + 22.0 } else { knob.x + 2.0 }, y: knob.y + 2.0, width: 20.0, height: 20.0 }, "#FFFFFF")
+    out.rect(knob, 12.0, RED)
+    out.oval(cast.Area { x: knob.x + 22.0, y: knob.y + 2.0, width: 20.0, height: 20.0 }, "#FFFFFF")
 
     for (_, label, area) in buttons() {
         let is_below = if mouse is .Some(at) { area.has(at) } else { false }

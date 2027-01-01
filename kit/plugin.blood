@@ -301,6 +301,8 @@ pub struct BarItem {
     /// As in `Item`, but not from the web. Empty for only a title. Of a file whose name ends with `Template.png`, only the shape counts:
     /// macOS gives it the color that fits the menu bar.
     icon: str = "sparkle"
+    /// Of the icon, if that is an SF Symbol: `#F32236`, as in a canvas. Empty for the color that fits the menu bar.
+    color: str = ""
     /// For more than an icon and a title: `Plugin.draw` fills a canvas that is this wide, with the `id` of the item. 0 is not.
     width: f64 = 0.0
 }
@@ -493,7 +495,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 20
+pub const ABI: u32 = 21
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0

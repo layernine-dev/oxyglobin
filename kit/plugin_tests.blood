@@ -190,7 +190,7 @@ layer Barista: Plugin {
         out.popup = .Open { id: "p", under: "cup", width: 200.0, height: 100.0 }
     }
     fn bar(mut me: Memory, mut out: Vec<BarItem>) {
-        if me.vars.lookup("title") is .Some(title) { out.push(BarItem { id: "cup", title, icon: "" }) }
+        if me.vars.lookup("title") is .Some(title) { out.push(BarItem { id: "cup", title, icon: "", color: "#F32236" }) }
     }
     fn shown(mut me: Memory, id: str, view: Id) { me.vars.insert("title", "$id ${view.address()}") }
 }
@@ -203,7 +203,7 @@ test "a plugin has in the menu bar what it wants there now, and gets the view of
         let .Open { under, width, .. } = reply.popup else { assert false; return }
         assert under == "cup" && width == 200.0
         let items = asked<Vec<BarItem>>(state, BAR, "") ?? []
-        assert items == [BarItem { id: "cup", title: "tea", icon: "" }]
+        assert items == [BarItem { id: "cup", title: "tea", icon: "", color: "#F32236" }]
         let _ = asked<Reply>(state, SHOWN, packed(Showing { id: "p", view: 77 }))
         assert (asked<Vec<BarItem>>(state, BAR, "") ?? [])[0].title == "p 77"
     }

@@ -12,14 +12,6 @@ layer Awake: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
                 cast.Item { id: TOGGLE.clone(), title: "Toggle Keep Awake", subtitle: "Until you turn it off", icon: ICON.clone() }
             ],
             keyword: "awake",
-            settings: [
-                cast.Setting {
-                    id: "bar",
-                    title: "Icon in the Menu Bar",
-                    icon: "menubar.rectangle",
-                    choices: [cast.DropdownItem { id: "always", title: "Always" }, cast.DropdownItem { id: "on", title: "While Your Mac Is Kept Awake" }],
-                },
-            ],
             every: 1.0,
         }
     }
@@ -72,20 +64,20 @@ layer Awake: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
         out.then = .Search
     }
 
+    /// Only while it is on: the panel starts it.
     fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) {
-        let is_on = me.kept<Vigil>(VIGIL).is_some()
-        if is_on || me.setting("bar") != "on" { out.push(cast.BarItem { id: BAR.clone(), icon: if is_on { ICON.clone() } else { "cup.and.saucer" } }) }
+        if me.kept<Vigil>(VIGIL).is_some() { out.push(cast.BarItem { id: BAR.clone(), icon: ICON.clone(), color: BAR_RED.clone() }) }
     }
 
     /// The menu of a right click.
     fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
-        if id == BAR { out.push(cast.Action { id: TOGGLE.clone(), title: if me.kept<Vigil>(VIGIL).is_some() { "Stop Keeping Awake" } else { "Keep Awake" }, icon: ICON.clone() }) }
+        if id == BAR { out.push(cast.Action { id: TOGGLE.clone(), title: "Stop Keeping Awake", icon: "moon.zzz" }) }
     }
 
     fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) { pick(mut me, action, mut out) }
 
     fn draw(mut me: cast.Memory, id: str, mut out: cast.Canvas) {
-        draw_popup(me.kept<Vigil>(VIGIL), keeps_display(), cast.seconds(), me.kept<cast.Spot>(MOUSE), mut out)
+        draw_popup(me.kept<Vigil>(VIGIL) ?? return, keeps_display(), cast.seconds(), me.kept<cast.Spot>(MOUSE), mut out)
     }
 
     fn input(mut me: cast.Memory, id: str, event: cast.Input, mut out: cast.Reply) {
@@ -98,7 +90,7 @@ layer Awake: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
                     out.query = .Some("${KEYWORD}until ")
                 } else {
                     pick(mut me, picked, mut out)
-                    out.toast = "" // The popup shows it.
+                    if me.kept<Vigil>(VIGIL).is_some() { out.toast = "" } // The popup shows it.
                     out.then = .Stay
                 }
             }
@@ -118,6 +110,8 @@ pub const UNTIL: str = "until"
 priv const BAR: str = "bar"
 priv const PAGE: str = "page"
 priv const ICON: str = "cup.and.saucer.fill"
+/// As the goblin, which can be read on any menu bar.
+priv const BAR_RED: str = "#F32236"
 // In `me`
 priv const VIGIL: str = "vigil"
 priv const MOUSE: str = "mouse"
@@ -219,6 +213,7 @@ priv fn stop(mut me: cast.Memory, mut out: cast.Reply) {
     let _ = me.values.remove(VIGIL)
     out.stop.push(PROGRAM.clone())
     out.toast = "Your Mac may fall asleep again"
+    out.popup = .Close // What it is under goes away.
 }
 
 priv const PROGRAM: str = "caffeinate"

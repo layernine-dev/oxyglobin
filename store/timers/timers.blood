@@ -68,12 +68,12 @@ layer Timers: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
         let next: Option<Timer> = .None
         for t in timers(me) {
             if t.is_ringing {
-                out.push(cast.BarItem { id: BAR.clone(), icon: "bell.fill", title: t.name() })
+                out.push(cast.BarItem { id: BAR.clone(), icon: "bell.fill", color: RED.clone(), title: t.name() })
                 return
             }
             if t.span > 0 && next.is_none() { next = .Some(t.clone()) }
         }
-        if next is .Some(t) { out.push(cast.BarItem { id: BAR.clone(), icon: "timer", title: cast.show_countdown(std.num.max(t.at - cast.seconds(), 0)) }) }
+        if next is .Some(t) { out.push(cast.BarItem { id: BAR.clone(), icon: "timer", color: RED.clone(), title: cast.show_countdown(std.num.max(t.at - cast.seconds(), 0)) }) }
     }
 
     fn tick(mut me: cast.Memory, mut out: cast.Reply) {
@@ -90,6 +90,8 @@ layer Timers: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
 }
 
 priv const LIST: str = "timer "
+/// As the goblin, which can be read on any menu bar.
+priv const RED: str = "#F32236"
 // Ids
 priv const OPEN: str = "open"
 priv const HELP: str = "help"

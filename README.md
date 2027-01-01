@@ -43,7 +43,7 @@ By transfusion, from "Get Plugins":
 | **[Magnetic Windows](docs/GUIDE.md#magnetic-windows)** | Joins floating windows from different apps so you can move and resize them together |
 | **Menu Commands** | `mc zoom` finds a command in the menus of the app in front |
 | **Menu Bar Icons** | Hides icons in the menu bar, and opens their menus from the panel |
-| **[Keep Awake](docs/GUIDE.md#keep-awake)** | Keeps your Mac up all night, from the menu bar or with `awake 2h` and `awake until 18:00` |
+| **[Keep Awake](docs/GUIDE.md#keep-awake)** | Keeps your Mac up all night with `awake 2h` or `awake until 18:00`, and shows a cup in the menu bar for as long |
 | **[Timers and Alarms](docs/GUIDE.md#timers-and-alarms)** | `timer 10 min tea`, `alarm 7:30 weekdays`, `remind me to call Mum at 5pm` |
 | **Processes** | `kill node` and `port 3000` find what runs, and end it |
 | **Sound Switcher** | `use airpods` changes the speaker or the microphone |

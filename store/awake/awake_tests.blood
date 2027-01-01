@@ -27,14 +27,21 @@ priv fn found(mut me: cast.Memory, query: str) -> Vec<cast.Item> needs { cast.Pl
     out.items.clone()
 }
 
+priv fn bar(mut me: cast.Memory) -> Vec<cast.BarItem> needs { cast.Plugin } {
+    let out: Vec<cast.BarItem> = []
+    cast.Plugin.bar(mut me, mut out)
+    out
+}
+
 test "it starts, can be stopped, and ends by itself" {
     provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, Awake } {
         let me = cast.Memory {}
         assert found(mut me, "").is_empty() && found(mut me, "keep awake until 6pm")[0].id == "until 1080"
-        assert !found(mut me, "awake ").any({ i => i.id == "stop" })
+        assert !found(mut me, "awake ").any({ i => i.id == "stop" }) && bar(mut me).is_empty()
         let started = done(mut me, "for 7200")
         assert started.start.len() == 1 && started.start[0].arguments[1].contains("-i -w $$PPID")
         assert found(mut me, "awake ")[0].id == "stop" && found(mut me, "awake ")[0].subtitle.ends_with("2 h left")
+        assert bar(mut me).len() == 1 && !bar(mut me)[0].color.is_empty()
         let early = cast.Reply { then: .Stay }
         cast.Plugin.tick(mut me, mut early)
         assert early.stop.is_empty()
@@ -73,5 +80,8 @@ test "every button of the popup does what it says" {
         let canvas = cast.Canvas { width: WIDTH, height: HEIGHT }
         cast.Plugin.draw(mut me, "page", mut canvas)
         assert canvas.shapes.len() > 20
+        let off = cast.Reply { then: .Stay }
+        cast.Plugin.input(mut me, "page", .MouseUp(cast.Spot { x: 280.0, y: 30.0 }), mut off)
+        assert off.popup is .Close && !off.toast.is_empty() && bar(mut me).is_empty()
     }
 }

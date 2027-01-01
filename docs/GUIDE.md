@@ -311,9 +311,11 @@ thirds are on top of each other. A window in full screen cannot be moved, and so
 
 ### Keep Awake
 
-Get it with "Get Plugins". Its cup in the menu bar opens a small window: a switch, buttons from 15 minutes to 8 hours, ∞ and "Until…", and
-whether the display stays on too. Or type `awake 2h`, `awake 45` (minutes), `awake until 18:00` or `keep awake for 3 hours`. "Toggle Keep Awake"
-can have a shortcut. It ends with Oxyglobin, and closing the lid still puts a Mac to sleep. A setting hides the cup while it is off.
+Get it with "Get Plugins". Type `awake` and a space for a list, or `awake 2h`, `awake 45` (minutes), `awake until 18:00` or
+`keep awake for 3 hours`. "Toggle Keep Awake" can have a shortcut. It ends with Oxyglobin, and closing the lid still puts a Mac to sleep.
+
+While it is on, a red cup is in the menu bar. A click shows how long it still takes, and there you can change that, keep the display on too, or
+turn it off.
 
 ### Timers and alarms
 

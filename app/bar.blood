@@ -102,7 +102,7 @@ priv fn Tile.fill(mut t: Tile, item: cast.BarItem, name: str, view_class: cast.I
     Cocoa.set_label(t.button, cast.ns(if item.title.is_empty() { name } else { item.title }))
     let has_canvas = item.width > 0.0
     Cocoa.set_length(t.status, if has_canvas { std.num.min(item.width, 600.0) } else { -1.0 })
-    let picture: Option<cast.Id> = if has_canvas { .None } else { small_picture(item.icon) }
+    let picture: Option<cast.Id> = if has_canvas { .None } else { colored(small_picture(item.icon), item) }
     let title: str = if has_canvas { "" } else { bar_title(item) }
     Cocoa.set_image(t.button, picture)
     Cocoa.set_title(t.button, cast.ns(title))
@@ -151,6 +151,15 @@ priv fn small_picture(icon: str) -> Option<cast.Id> needs { Cocoa, cast.Mac } {
     Cocoa.set_image_size(image, fitted(Cocoa.image_size(image), room))
     if icon.ends_with("Template.png") { Cocoa.set_template(image, true) }
     .Some(image)
+}
+
+/// A symbol in the color that the plugin wants.
+priv fn colored(picture: Option<cast.Id>, item: cast.BarItem) -> Option<cast.Id> needs { Cocoa } {
+    let image = picture ?? return .None
+    if item.color.is_empty() || !is_symbol(item.icon) { return .Some(image) }
+    let made = Cocoa.configured(image, Cocoa.symbol_color(Cocoa.ns_symbol_configuration(), color_of(item.color))) ?? return .Some(image)
+    Cocoa.set_template(made, false) // Or the menu bar gives it its own color.
+    .Some(made)
 }
 
 /// Has the plugin fill the item with this view, and shows that.
