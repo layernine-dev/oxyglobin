@@ -77,7 +77,7 @@ These come with the app:
 | `manage` | Get Plugins, New Plugin, Open Plugins Folder, Reload Plugins, Reinstall Agent Kit, Check for Updates, About Oxyglobin, Quit. Typing `version` finds About too, which shows the version that runs |
 | `look` | The theme |
 
-"Get Plugins", or `plugins `, has more. Enter installs one, and Enter on one that is installed removes it. They need nothing else on your
+"Get Plugins", or `plugins `, has more. Enter installs one, and a second Enter on one that is installed removes it. They need nothing else on your
 Mac, and get their updates with the app. What a plugin saved stays when you remove it.
 
 | Plugin | What it does |

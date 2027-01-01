@@ -237,6 +237,18 @@ pub fn preview_offer(mut me: cast.Memory, id: str, mut out: cast.Preview) needs 
     out.details.push(cast.Detail { label: "From", value: "ChloeVPin/Bloodcast-extensions" })
 }
 
+/// Of a command that is installed: the same as before, and how to type into it.
+pub fn preview_command(me: cast.Memory, id: str, mut out: cast.Preview) {
+    let dot = id.find(".") ?? return
+    let r = recipe_called(me, id[..dot]) ?? return
+    let c = r.command(id[dot + 1..].clone())
+    out.text = if c.about.is_empty() { r.about.clone() } else { c.about.clone() }
+    if !r.lacks.is_empty() { out.details.push(cast.Detail { label: "Does not run", value: r.lacks.clone() }) }
+    if !c.is_quiet && r.lacks.is_empty() { out.details.push(cast.Detail { label: "Type", value: "${query_of(r, c.id)}${c.hint}" }) }
+    out.details.push(cast.Detail { label: "May ask", value: if r.hosts.is_empty() { "Nobody, it works offline" } else { std.text.join(r.hosts, ", ") } })
+    if !r.by.is_empty() { out.details.push(cast.Detail { label: "By", value: r.by.clone() }) }
+}
+
 priv const FILES: [str; 3] = ["about.txt", "recipe.txt", "license.txt"]
 
 pub fn get(mut me: cast.Memory, id: str, mut out: cast.Reply) needs { std.sys.Fs } {

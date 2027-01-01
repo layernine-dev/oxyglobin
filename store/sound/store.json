@@ -1,5 +1,5 @@
 {
     "title": "Sound Switcher",
-    "about": "Changes where sound plays, and which microphone listens",
+    "about": "Switches speaker and microphone",
     "icon": "hifispeaker"
 }

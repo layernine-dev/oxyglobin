@@ -53,7 +53,7 @@ test "a timer rings once, stays until it is seen, and is not lost" {
         let due: Vec<Timer> = [Timer { at: cast.seconds(), ..timers(me)[0].clone() }]
         me.keep("all", due)
         let rung = ticked(mut me)
-        assert rung.toast == "Green Tea" && rung.start.len() == 1 && rung.stop.contains("awake") && timers(me)[0].is_ringing
+        assert rung.toast == "⏰ Green Tea" && rung.start.len() == 1 && rung.stop.contains("awake") && timers(me)[0].is_ringing
         assert ticked(mut me).start.is_empty()
         let bar: Vec<cast.BarItem> = []
         cast.Plugin.bar(mut me, mut bar)

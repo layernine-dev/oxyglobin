@@ -65,6 +65,7 @@ layer Recipes: cast.Plugin needs { Language, std.sys.Fs, std.sys.Env, std.sys.Cl
         let words = typed.trim()
         for item in me.items {
             let row = item.clone()
+            row.preview = true
             row.score = 100_000 + (cast.score_words(words, row.title, row.subtitle.lower()) ?? continue)
             out.items.push(move row)
         }
@@ -98,7 +99,7 @@ layer Recipes: cast.Plugin needs { Language, std.sys.Fs, std.sys.Env, std.sys.Cl
     }
 
     fn preview(mut me: cast.Memory, id: str, mut out: cast.Preview) {
-        if id.starts_with(GET) { preview_offer(mut me, id[GET.len()..], mut out) } else { out.text = page_of(me, id) }
+        if id.starts_with(GET) { preview_offer(mut me, id[GET.len()..], mut out) } else if id.starts_with(COMMAND) { preview_command(me, id[COMMAND.len()..].clone(), mut out) } else { out.text = page_of(me, id) }
     }
 
     fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {

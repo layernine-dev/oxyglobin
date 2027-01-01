@@ -37,6 +37,14 @@ test "a row is selected by its key and scrolled to" {
     assert l.selected == 3
 }
 
+test "only a row that the user went to stays selected when better ones come" {
+    let l = five()
+    assert l.chosen_key() == ""
+    l.move_by(2, 3)
+    assert l.chosen_key() == "p/c"
+    assert List {}.chosen_key() == ""
+}
+
 test "rows are collected in the order of the user, whatever is found then" {
     let l = five()
     l.collect(l.rows[2].clone())

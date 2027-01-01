@@ -204,7 +204,7 @@ priv fn ring(mut me: cast.Memory, all: Vec<Timer>, now: i64, mut out: cast.Reply
             continue
         }
         let is_late = now - t.at > LATE
-        said.push(if is_late { "${t.name()} was at ${cast.show_clock(t.at)}" } else { t.name() })
+        said.push(if is_late { "${t.name()} was at ${cast.show_clock(t.at)}" } else { "⏰ ${t.name()}" })
         // An alarm wakes someone, and a timer only says that the tea is ready.
         if !is_late { times = std.num.max(times, if t.span > 0 { 5 } else { 60 }) }
         let rings = t.clone()

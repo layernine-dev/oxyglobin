@@ -741,12 +741,12 @@ pub fn App.row_of(a: App, choice: Choice) -> Option<Row> {
     .None
 }
 
-/// Fills the open list again and keeps the selected row. Leaves every page but the search alone.
+/// Fills the open list again and keeps the row that the user went to. Leaves every page but the search alone.
 pub fn App.search_again(mut a: App) needs { Everything } {
     if !a.panel.is_visible() || !(a.page is .Search) { return }
-    let selected = a.selected_key()
+    let chosen = a.list.chosen_key()
     a.search()
-    a.select(selected)
+    a.select(chosen)
 }
 
 /// The key of the selected row, or nothing.

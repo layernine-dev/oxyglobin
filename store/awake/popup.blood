@@ -59,7 +59,7 @@ pub fn draw_popup(vigil: Option<Vigil>, with_display: bool, now: i64, mouse: Opt
 
     let row = display_area()
     out.rect(cast.Area { x: row.x, y: row.y + 2.0, width: 18.0, height: 18.0 }, 5.0, if with_display { RED } else { LIT })
-    if with_display { out.icon("checkmark", cast.Area { x: row.x + 4.0, y: row.y + 6.0, width: 10.0, height: 10.0 }, "#FFFFFF") }
+    if with_display { out.icon("checkmark", cast.Area { x: row.x + 2.0, y: row.y + 4.0, width: 14.0, height: 14.0 }, "#FFFFFF") }
     out.text("Keep the display on too", cast.Spot { x: row.x + 26.0, y: row.y + 2.0 }, 13.0, .Left, "")
     out.line([cast.Spot { x: EDGE, y: 182.0 }, cast.Spot { x: WIDTH - EDGE, y: 182.0 }], 1.0, QUIET)
     out.text("Closing the lid still puts it to sleep", cast.Spot { x: EDGE, y: 191.0 }, 12.0, .Left, GRAY)

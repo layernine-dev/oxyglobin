@@ -83,6 +83,11 @@ pub fn List.select(mut l: List, key: str, visible: u64) {
     l.move_by(at.to_i64() - l.selected.to_i64(), visible)
 }
 
+/// The key of the row that the user went to. Nothing on the first row: who stays there wants the best one, also if that comes later.
+pub fn List.chosen_key(l: List) -> str {
+    if l.selected > 0 && l.selected < l.rows.len() { l.rows[l.selected].key() } else { "" }
+}
+
 /// Collects `row` as the last one, or lets go of it.
 pub fn List.collect(mut l: List, row: Row) {
     let count = l.collected.len()

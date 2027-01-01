@@ -149,6 +149,7 @@ priv fn row(p: Process, score: i64, home: str) -> cast.Item {
     let facts: Vec<str> = []
     if !p.ports.is_empty() { facts.push("port ${std.text.join([n.clone() for n in p.ports[..std.num.min(p.ports.len(), 3)]], ", ")}") }
     if !p.folder.is_empty() && p.folder != "/" { facts.push(if !home.is_empty() && p.folder.starts_with(home) { "~${p.folder[home.len()..]}" } else { p.folder.clone() }) }
+    if p.app.is_empty() && p.folder.is_empty() { facts.push("${p.pid}") } // Many can have the same name.
     if p.count > 1 { facts.push("${p.count} processes") }
     facts.push(cast.file_size(p.memory.to_u64()))
     if p.processor >= 1.0 { facts.push("${(p.processor + 0.5).to_i64()} %") }

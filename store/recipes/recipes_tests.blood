@@ -146,6 +146,9 @@ test "rows come from a site, and do what they say" {
         assert rows.jobs.is_empty() && rows.items.len() == 1
         let plum = rows.items[0].clone()
         assert plum.title == "plum" && plum.subtitle == "blue · 2.00 kg" && plum.icon == "https://a.pictures.example/plum.png"
+        let told = cast.Preview {}
+        cast.Plugin.preview(mut me, "${COMMAND}shop.find", mut told)
+        assert told.details.any({ d => d.label == "May ask" && d.value.contains("api.shop.example") }) && told.details.any({ d => d.label == "Type" })
         let shown = cast.Preview {}
         cast.Plugin.preview(mut me, plum.id, mut shown)
         assert plum.preview && shown.text == "PLUM\nIt is good"
