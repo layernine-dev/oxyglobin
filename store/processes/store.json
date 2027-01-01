@@ -1,5 +1,5 @@
 {
     "title": "Processes",
-    "about": "Ends programs, frees ports",
+    "about": "Finds and ends programs",
     "icon": "cpu"
 }

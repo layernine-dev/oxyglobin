@@ -244,7 +244,8 @@ pub fn preview_command(me: cast.Memory, id: str, mut out: cast.Preview) {
     let c = r.command(id[dot + 1..].clone())
     out.text = if c.about.is_empty() { r.about.clone() } else { c.about.clone() }
     if !r.lacks.is_empty() { out.details.push(cast.Detail { label: "Does not run", value: r.lacks.clone() }) }
-    if !c.is_quiet && r.lacks.is_empty() { out.details.push(cast.Detail { label: "Type", value: "${query_of(r, c.id)}${c.hint}" }) }
+    if !c.is_quiet && r.lacks.is_empty() { out.details.push(cast.Detail { label: "Type", value: query_of(r, c.id) }) }
+    if !c.hint.is_empty() { out.details.push(cast.Detail { label: "Then", value: c.hint.clone() }) }
     out.details.push(cast.Detail { label: "May ask", value: if r.hosts.is_empty() { "Nobody, it works offline" } else { std.text.join(r.hosts, ", ") } })
     if !r.by.is_empty() { out.details.push(cast.Detail { label: "By", value: r.by.clone() }) }
 }

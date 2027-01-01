@@ -108,6 +108,8 @@ priv const AWAKE: str = "awake"
 
 /// Later than this, the Mac slept or was off. Then it says so, and makes no noise.
 priv const LATE: i64 = 60
+/// About as long as 60 sounds take.
+priv const ALARM_LASTS: i64 = 150
 
 @derive(Eq, bind.Pack)
 pub struct Timer {
@@ -217,6 +219,8 @@ priv fn ring(mut me: cast.Memory, all: Vec<Timer>, now: i64, mut out: cast.Reply
         }
         left.push(move rings)
     }
+    // A timer does not cut short an alarm that still sounds.
+    if times > 0 && all.any({ t => t.is_ringing && t.span == 0 && now - t.at < ALARM_LASTS }) { times = 60 }
     out.toast = std.text.join(said, ", ")
     let sound = me.setting("sound")
     if times > 0 && sound != "None" {

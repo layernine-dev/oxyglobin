@@ -64,6 +64,19 @@ test "a timer rings once, stays until it is seen, and is not lost" {
     }
 }
 
+test "a timer does not cut an alarm short" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, Timers } {
+        let me = cast.Memory {}
+        let tea = Timer { id: "2", at: cast.seconds(), span: 60, days: 0, minutes: 0 }
+        let only: Vec<Timer> = [tea.clone()]
+        me.keep("all", only)
+        assert ticked(mut me).start[0].arguments[1].contains("jot 5)")
+        let both: Vec<Timer> = [Timer { id: "1", at: cast.seconds() - 4, span: 0, days: 0, minutes: 450, is_ringing: true }, tea]
+        me.keep("all", both)
+        assert ticked(mut me).start[0].arguments[1].contains("jot 60)")
+    }
+}
+
 test "an alarm that was missed makes no noise, and comes again the next day" {
     provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Clock.Live, Timers } {
         let me = cast.Memory {}

@@ -62,6 +62,10 @@ test "it is listed once, and ends only what the user is sure of" {
         let all = found(mut me, "kill ")
         assert all.jobs.is_empty() && all.items.len() == 3
         assert found(mut me, "port 3000").items[0].id == "200"
+        me.vars.insert(LISTED_AT.clone(), "1")
+        let again = found(mut me, "port 3000") // It does not go away while it is listed again.
+        assert again.jobs.len() == 1 && again.items[0].id == "200"
+        assert found(mut me, "port 300").items.is_empty() && found(mut me, "port 3000").items.is_empty()
         let asked = done(mut me, "200")
         assert asked.jobs.is_empty() && asked.items[0].id == "end 200"
         let ended = done(mut me, "end 200")

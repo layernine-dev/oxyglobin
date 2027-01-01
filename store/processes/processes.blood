@@ -30,14 +30,16 @@ layer Processes: cast.Plugin needs { Quitting, std.sys.Env, std.sys.Clock, cast.
 
     fn search(mut me: cast.Memory, query: str, mut out: cast.Reply) {
         let port = port_in(query)
+        let is_same = me.vars.lookup(ASKED) is .Some(old) && old == query
+        me.vars.insert(ASKED.clone(), query.clone())
         if port.is_none() && !query.starts_with(LIST) { return }
         let age = cast.seconds() - (std.num.parse_i64(me.vars.lookup(LISTED_AT) ?? "") ?? 0)
         if age > FRESH { out.jobs.push(listing_job()) }
         let all = me.kept<Vec<Process>>(FOUND) ?? []
         if all.is_empty() { return }
         if port is .Some(wanted) {
-            // An old answer could name the wrong one.
-            if age > FRESH { return }
+            // An old answer could name the wrong one. One that is on the screen stays until the next is there.
+            if age > FRESH && !is_same { return }
             for p in all { if p.ports.contains(wanted) { out.items.push(row(p, 10_000, std.sys.Env.var("HOME") ?? "")) } }
             if out.items.is_empty() { out.items.push(cast.Item { id: NOTHING.clone(), title: "Nothing of yours holds port $wanted", icon: "network", score: 10_000 }) }
             return
@@ -123,6 +125,8 @@ priv const MEMORY: str = "memory"
 // In `me`
 pub const FOUND: str = "found"
 pub const LISTED_AT: str = "listed at"
+/// The last query.
+priv const ASKED: str = "asked"
 
 /// Seconds until it is listed again.
 priv const FRESH: i64 = 3
