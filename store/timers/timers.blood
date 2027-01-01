@@ -1,7 +1,7 @@
 namespace timers
 
 /// Timers, alarms and reminders. They are kept in a file, so they survive a restart, and one that came while the Mac slept is told later.
-/// `reading.blood` understands what the user types.
+/// `phrases.blood` understands what the user types.
 layer Timers: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
     fn info() -> cast.Info {
         cast.Info {
