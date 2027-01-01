@@ -25,7 +25,7 @@ pub fn read_next(mut me: cast.Memory, mut out: cast.Reply) needs { std.sys.Fs, s
         if !is_picture(id) || me.vars.contains("text $id") || me.vars.contains("unreadable $id") { continue }
         me.vars.insert("reading", id.clone())
         // The first time after an update of macOS, that has to get ready for half a minute or more.
-        out.jobs.push(cast.Job { id: id.clone(), path: "${me.folder}/read", arguments: [id], seconds: 300.0 })
+        out.jobs.push(cast.Job { id: id.clone(), path: "${me.folder}/clip", arguments: ["read", id], seconds: 300.0 })
         return
     }
     save_texts(mut me)
@@ -39,7 +39,12 @@ pub fn has_read(mut me: cast.Memory, id: str, got: cast.Finished) {
         me.vars.insert("unreadable $id", "yes") // Until the next start.
         return
     }
-    let text = got.output.trim().clone()
+    know_text(mut me, id, got.output.trim())
+}
+
+/// Keeps what the picture `id` says, for the search.
+pub fn know_text(mut me: cast.Memory, id: str, said: str) {
+    let text = said.clone()
     if is_kept_out(me, text) { text = "" } // A key is one in a picture too.
     remember_text(mut me, id, text[..text.floor_char_boundary(std.num.min(text.len(), MOST_READ))].clone())
     me.vars.insert("unsaved", "yes")

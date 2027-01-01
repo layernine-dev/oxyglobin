@@ -161,6 +161,11 @@ Oxyglobin in System Settings > Privacy & Security > Accessibility. Without it, w
 "Paste As…" in the `⌘K` menu of a text lists other ways to write it: readable JSON, capitals, `snake_case`, sorted lines, Base64 and more.
 For a color that is Hex, RGB and HSL. "Change Copied Text" does the same with what you copied last.
 
+For Markdown, such as a table from an AI agent, the first two are "Picture" and "Rich Text". The picture is for chats that have no tables,
+such as iMessage. It is drawn on your Mac, loads nothing from the web, and is also in the history afterwards. Rich text is for Mail, Notes,
+Pages and the like. "Paste Markdown as Picture" and "Paste Markdown as Rich Text" do it right away with what you copied last, and you can
+give them a shortcut in the settings.
+
 ### Snippets
 
 "Open Snippets Folder" opens `~/.config/oxyglobin/snippets`. Each `.toml` file in it can have any number of snippets, and saved changes

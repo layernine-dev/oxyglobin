@@ -20,5 +20,7 @@ wait "$lint" || failed=1
 cat "$logs/test" "$logs/lint"
 if [[ "$(uname)" == Darwin ]]; then
     xcrun swiftc -j 2 -parse-as-library kit/WindowLayout{,Tests}.swift -o "$logs/layout" && "$logs/layout" || failed=1
+    xcrun swiftc -j 2 -parse-as-library kit/PagePicture{,Tests}.swift -o "$logs/picture" && "$logs/picture" || failed=1
+    xcrun swiftc -j 2 -parse-as-library kit/MarkdownPage{,Tests}.swift -o "$logs/markdown" && "$logs/markdown" || failed=1
 fi
 exit "$failed"

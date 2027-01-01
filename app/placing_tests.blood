@@ -9,7 +9,7 @@ test "short lines are typed, and the rest is pasted" {
     assert !is_typed(text(long, .Best)) && is_typed(text(long, .Keys))
     assert !is_typed(text("hello", .Paste))
     assert is_typed(text("", .Paste)) // Nothing to paste.
-    assert !is_typed(cast.Placing { content: .File("/a") })
+    assert !is_typed(cast.Placing { content: .File("/a") }) && !is_typed(cast.Placing { content: .Rich { html: "<b>a</b>", text: "a" } })
 }
 
 test "what moves is no still picture" { assert moves("/a.GIF") && moves("/a.mp4") && !moves("/gif.png") && !moves("/a.jpg") }

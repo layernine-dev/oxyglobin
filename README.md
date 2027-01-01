@@ -28,7 +28,7 @@ In the blood from birth:
 |---|---|
 | **Apps** | Finds and opens your apps, and learns which ones you crave |
 | **Calculator** | Percent, units, currencies and time zones: `20% off 150`, `5 km to mi`, `100 usd to eur`, `15:00 Berlin in Tokyo` |
-| **Clipboard** | Never forgets what you copied, not even the text in pictures. Collect several items and paste them together, or paste one as JSON, in capitals or in `snake_case`. Keys and tokens it recognizes do not get in |
+| **Clipboard** | Never forgets what you copied, not even the text in pictures. Collect several items and paste them together, or paste one as JSON, in capitals or in `snake_case`. A Markdown table becomes a picture for iMessage, or rich text. Keys and tokens it recognizes do not get in |
 | **Snippets** | Turns short words into long texts, files or the output of a script, in any app |
 | **System** | Dark mode for creatures of the night. Also lock, sleep, restart and an empty Trash |
 | **Web** | Opens links, and searches Google, GitHub, YouTube and more |

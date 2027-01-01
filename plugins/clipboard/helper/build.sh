@@ -1,3 +1,6 @@
-# Builds the program that reads the text in a picture. $1 is the folder for it.
+# Builds the program that reads the text in a picture and shows what Markdown looks like. $1 is the folder for it.
 set -e
-xcrun swiftc -O -target arm64-apple-macos15.0 "$(dirname "$0")/read.swift" -o "$1/read"
+here="$(dirname "$0")"
+kit="$here/../../../kit"
+xcrun swiftc -Osize -target arm64-apple-macos15.0 -Xlinker -dead_strip -Xlinker -x -parse-as-library \
+    "$kit/PagePicture.swift" "$kit/MarkdownPage.swift" "$here"/*.swift -o "$1/clip"

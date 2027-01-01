@@ -1,7 +1,7 @@
 namespace clipboard
 
 /// Keeps the texts, pictures and files you copied, for as many days as the user wants. Enter pastes one into the app in front.
-/// `history.blood` has what is on disk, `together.blood` pastes several, and
+/// `history.blood` has what is on disk, `together.blood` pastes several, `markdown.blood` pastes what Markdown looks like, and
 /// `reading.blood` has the text in pictures read.
 layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     fn info() -> cast.Info {
@@ -11,6 +11,8 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             commands: [
                 cast.Item { id: OPEN.clone(), title: "Clipboard History", subtitle: "cb", icon: "clipboard", inside: "cb " }
                 cast.Item { id: PLAIN.clone(), title: "Paste as Plain Text", subtitle: "Clipboard", icon: "textformat" }
+                cast.Item { id: PICTURE.clone(), title: "Paste Markdown as Picture", subtitle: "Clipboard", icon: "photo" }
+                cast.Item { id: RICH.clone(), title: "Paste Markdown as Rich Text", subtitle: "Clipboard", icon: "doc.richtext" }
                 cast.Item { id: NEXT.clone(), title: "Paste Next Clip", subtitle: "Clipboard", icon: "text.insert" }
                 cast.Item { id: CHANGE.clone(), title: "Change Copied Text", subtitle: "Clipboard", icon: "textformat.alt" }
                 cast.Item { id: CLEAR.clone(), title: "Clear Clipboard History", subtitle: "Clipboard", icon: "trash", link: .Never }
@@ -89,7 +91,9 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
         read_next(mut me, mut out)
     }
 
-    fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) { has_read(mut me, id, got) }
+    fn finished(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) {
+        if is_paint(id) { has_painted(mut me, id, got, mut out) } else { has_read(mut me, id, got) }
+    }
 
     fn stop(mut me: cast.Memory) { save_texts(mut me) }
 
@@ -121,9 +125,24 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             out.place = .Some(cast.Placing { content: .Text(copied.text.clone()), way: .Paste, is_private: copied.is_private })
             return
         }
-        if id == CHANGE {
+        if id == CHANGE || id == PICTURE || id == RICH {
             let copied = cast.clipboard_to_pass_on()
-            if copied is .Some(c) && !c.is_private { show_changes(c.text, mut out) } else { out.toast = "No text on the clipboard" }
+            let .Some(c) = copied else {
+                out.toast = "No text on the clipboard"
+                return
+            }
+            if c.is_private || c.text.trim().is_empty() {
+                out.toast = "No text on the clipboard"
+            } else if id == CHANGE {
+                show_changes(c.text, mut out)
+            } else {
+                paste_look(mut me, id, c.text, mut out)
+            }
+            return
+        }
+        let source = source_of(id)
+        if source != id {
+            paste_look(mut me, id, source, mut out)
             return
         }
         // There is no way back from this one, so it takes a second Enter.
@@ -140,12 +159,13 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
     }
 
     fn run_all(mut me: cast.Memory, ids: Vec<str>, action: str, mut out: cast.Reply) {
-        if action.is_empty() { paste_all(mut me, ids, mut out) } else { do_to_all(mut me, ids, action, mut out) }
+        let all = [source_of(id) for id in ids]
+        if action.is_empty() { paste_all(mut me, all, mut out) } else { do_to_all(mut me, all, action, mut out) }
     }
 
     /// A pinned item stays, because the core would still show it.
     fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
-        if [OPEN, PLAIN, NEXT, CHANGE, CLEAR, CLEAR_ALL].any({ own => own == id }) { return }
+        if [OPEN, PLAIN, PICTURE, RICH, NEXT, CHANGE, CLEAR, CLEAR_ALL].any({ own => own == id }) || source_of(id) != id { return }
         out.push(cast.Action { id: LATER.clone(), title: "Paste Later, One per Press", icon: "text.insert", for_all: true })
         if !is_picture(id) && files_of(id).is_none() { out.push(cast.Action { id: CHANGED.clone(), title: "Paste As…", icon: "textformat.alt" }) }
         if me.items.any({ item => item.id == id }) && !me.is_pinned(id) {
@@ -181,9 +201,10 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
             }
             if bytes > 0 { out.details.push(cast.Detail { label: "Size", value: cast.file_size(bytes) }) }
         } else {
-            out.text = id.clone()
-            out.details.push(cast.Detail { label: "Characters", value: "${count(id)}" })
-            out.details.push(cast.Detail { label: "Lines", value: "${id.trim().lines().len()}" })
+            let text = source_of(id)
+            out.text = text.clone()
+            out.details.push(cast.Detail { label: "Characters", value: "${count(text)}" })
+            out.details.push(cast.Detail { label: "Lines", value: "${text.trim().lines().len()}" })
         }
         for item in me.items {
             // `score` holds when it was copied.
@@ -218,7 +239,9 @@ priv fn do_to_all(mut me: cast.Memory, ids: Vec<str>, action: str, mut out: cast
 }
 
 /// A row for each way to write `text`. Its id is the new text, as for all texts, so that Enter pastes it and the preview shows it.
+/// Before these, what Markdown looks like.
 priv fn show_changes(text: str, mut out: cast.Reply) {
+    show_looks(text, mut out)
     for c in cast.changes_of(text) {
         out.items.push(cast.Item { id: c.text.clone(), title: c.title.clone(), subtitle: first_line(c.text), icon: "textformat.alt", preview: true })
     }
@@ -293,13 +316,17 @@ priv fn shows_itself(path: str) -> bool {
     [".png", ".jpg", ".jpeg", ".gif", ".heic", ".webp", ".tiff"].any({ e => name.ends_with(e) })
 }
 
+/// Named after what is in it, so copying it again gives the same item.
+pub fn picture_path(png: [u8]) -> str needs { std.sys.Env } {
+    let hash = std.hash.Xxh64.new(0)
+    hash.update(png)
+    "${folder()}/${hash.finish()}-${png.len()}.png"
+}
+
 pub fn add_picture(mut me: cast.Memory, png: [u8]) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
     if png.len() > BIGGEST { return }
     let size = png_size(png) ?? return
-    // Named after what is in it, so copying it again gives the same item.
-    let hash = std.hash.Xxh64.new(0)
-    hash.update(png)
-    let path = "${folder()}/${hash.finish()}-${png.len()}.png"
+    let path = picture_path(png)
     try {
         std.sys.Fs.make_dir_all(folder())?
         if !std.sys.Fs.exists(path)? { cast.write_private(path, png)? }

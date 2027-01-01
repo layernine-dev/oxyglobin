@@ -289,6 +289,13 @@ priv fn clipboard_item(p: cast.Placing, for_a_moment: bool, target: str) -> Opti
             made
         }
         .File(path) => cast.file_item(path, true) ?? return .None
+        .Rich { html, text } => {
+            let made = cast.Mac.autorelease(cast.Mac.init(cast.Mac.alloc(cast.Mac.ns_pasteboard_item())))
+            let _ = cast.Mac.put_string(made, cast.ns(text), cast.ns("public.utf8-plain-text"))
+            // Without the first part, some apps take it for an old encoding and break every `ü`.
+            let _ = cast.Mac.put_string(made, cast.ns("<meta charset=\"utf-8\">$html"), cast.ns("public.html"))
+            made
+        }
     }
     // http://nspasteboard.org
     if for_a_moment { let _ = cast.Mac.put_string(item, cast.ns(""), cast.ns("org.nspasteboard.TransientType")) }

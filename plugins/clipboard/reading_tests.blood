@@ -13,7 +13,7 @@ test "a picture is read once, and then found by its text, also after a restart" 
         let id = me.items[1].id.clone()
         let first = cast.Reply {}
         read_next(mut me, mut first)
-        assert first.jobs.len() == 1 && first.jobs[0].id == id && first.jobs[0].path == "/helper/read" && first.jobs[0].arguments[0] == id
+        assert first.jobs.len() == 1 && first.jobs[0].id == id && first.jobs[0].path == "/helper/clip" && first.jobs[0].arguments == ["read", id.clone()]
         let busy = cast.Reply {}
         read_next(mut me, mut busy)
         assert busy.jobs.is_empty() // One at a time.

@@ -132,7 +132,7 @@ for folder in store/*/; do
         '{name: $name} + . + {url: $url, sha256: $sha256, bytes: $bytes, contents: $contents}' "${folder}store.json"
 done | jq -s . >"$RESOURCES/store.json"
 for file in kit/*.blood; do [[ "$file" == *_tests.blood ]] || cp "$file" "$RESOURCES/kit/"; done
-cp kit/WindowLayout.swift "$RESOURCES/kit/"
+cp kit/WindowLayout.swift kit/PagePicture.swift kit/MarkdownPage.swift "$RESOURCES/kit/"
 # For AI agents: our skill, with the source of every plugin here to learn from, and the skill that
 # comes with this version of Blood.
 SKILLS="$RESOURCES/agents/skills"

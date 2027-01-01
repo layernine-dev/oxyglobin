@@ -225,6 +225,8 @@ pub enum Content {
     Picture(str)
     /// The path of any file, which goes in as if it was copied in the Finder.
     File(str)
+    /// HTML, such as `"<b>Hello</b>"`, for apps that take tables, lists and bold text, and `text` for all others.
+    Rich { html: str, text: str }
 }
 
 /// How a text gets into the app. `Paste` is for apps that lose typed keys, such as the window of another computer.
@@ -495,7 +497,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 21
+pub const ABI: u32 = 22
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0

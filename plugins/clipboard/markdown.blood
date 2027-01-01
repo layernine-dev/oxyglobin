@@ -1,0 +1,86 @@
+namespace clipboard
+
+/// Ways to paste Markdown as what it looks like. On their own these are the ids of commands, for what was copied last. With a NUL and a
+/// text after it, one is the id of a row that does it with that text.
+pub const PICTURE: str = "\0picture"
+pub const RICH: str = "\0rich"
+
+/// Whether `text` looks like Markdown. Only decides what is offered, so a guess is enough.
+pub fn is_markdown(text: str) -> bool {
+    if ["**", "](", "```"].any({ sign => text.contains(sign) }) || text.split("`").len() > 2 { return true }
+    for line in text.lines() {
+        let l = line.trim()
+        if ["# ", "## ", "### ", "#### ", "- ", "* ", "+ ", "> ", "1. "].any({ sign => l.starts_with(sign) }) || is_under_header(l) { return true }
+    }
+    false
+}
+
+/// The line that makes a table: `|---|---:|`.
+priv fn is_under_header(line: str) -> bool {
+    for b in std.bytes.of_str(line) { if b != '|' && b != '-' && b != ':' && b != ' ' { return false } }
+    line.contains("|") && line.contains("-")
+}
+
+/// The rows for `text`, if it is Markdown.
+pub fn show_looks(text: str, mut out: cast.Reply) {
+    if !is_markdown(text) { return }
+    out.items.push(cast.Item { id: "$PICTURE\0$text", title: "Picture", subtitle: "Also for chats without tables", icon: "photo", preview: true })
+    out.items.push(cast.Item { id: "$RICH\0$text", title: "Rich Text", subtitle: "With tables, lists and bold text", icon: "doc.richtext", preview: true })
+}
+
+/// The text that a row of `show_looks` is for. Any other id stays as it is.
+pub fn source_of(id: str) -> str {
+    for way in [PICTURE, RICH] { if id.starts_with("$way\0") { return id[way.len() + 1..].clone() } }
+    id.clone()
+}
+
+priv fn painted() -> str needs { std.sys.Env } { "${folder()}/painted.png" }
+
+/// Has the program in `helper/` turn `text` into what `id` says. `has_painted` pastes that, if the cursor is still where it is now.
+pub fn paste_look(mut me: cast.Memory, id: str, text: str, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env } {
+    if me.vars.contains("painting") {
+        out.toast = "The last one is not ready yet"
+        return
+    }
+    let is_picture = id.starts_with(PICTURE)
+    if is_picture && is_kept_out(me, text) {
+        out.toast = "There is a key or a token in it, which the picture would show"
+        return
+    }
+    if is_picture { std.sys.Fs.make_dir_all(folder()) ?? () }
+    let way: str = if is_picture { PICTURE } else { RICH }
+    me.vars.insert("painting", text.clone())
+    out.mark = way.clone()
+    out.jobs.push(cast.Job {
+        id: way.clone(),
+        path: "${me.folder}/clip",
+        arguments: if is_picture { ["paint", painted()] } else { ["html"] },
+        variables: [cast.Variable { name: "markdown", value: text.clone() }],
+        seconds: 30.0,
+    })
+}
+
+pub fn is_paint(id: str) -> bool { id == PICTURE || id == RICH }
+
+/// It is there, or there will be none. A picture goes into the history too, where its text is known without reading it.
+pub fn has_painted(mut me: cast.Memory, id: str, got: cast.Finished, mut out: cast.Reply) needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let text = me.vars.remove("painting") ?? return
+    if id == RICH {
+        if got.is_ok() {
+            out.place = .Some(cast.Placing { content: .Rich { html: got.output.trim().clone(), text }, at: id.clone() })
+        } else {
+            out.toast = "Could not read this as Markdown"
+        }
+        return
+    }
+    let png = if got.is_ok() { std.sys.Fs.read(painted()) ?? [] } else { [] }
+    std.sys.Fs.remove(painted()) ?? ()
+    let path = picture_path(png)
+    if !png.is_empty() { add_picture(mut me, png) }
+    if !me.items.any({ item => item.id == path }) {
+        out.toast = if got.ending == .Exit(3) { "This is too long for a picture" } else { "Could not draw this" }
+        return
+    }
+    know_text(mut me, path, text)
+    out.place = .Some(cast.Placing { content: .Picture(path), at: id.clone() })
+}

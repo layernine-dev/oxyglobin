@@ -1,0 +1,59 @@
+namespace clipboard
+
+priv const TABLE: str = "| In | Price |\n|---|---:|\n| ü | 99 € |"
+
+test "only Markdown has a look of its own" {
+    assert is_markdown(TABLE) && is_markdown("- a\n- b") && is_markdown("so **bold**") && is_markdown("[a](https://a.example)") && is_markdown("a `b`")
+    assert !is_markdown("hello\nthere") && !is_markdown("https://a.example/b_c_d") && !is_markdown("2 * 3 < 7") && !is_markdown("a\n---\nb")
+}
+
+@tag("mac")
+test "Markdown is drawn, pasted where the cursor was, and found in the history" {
+    provide { std.sys.Clock.Live, std.sys.MemFs, std.sys.Env.Empty, cast.Mac, Clipboard } {
+        let me = cast.Memory { pins: .Some([]), folder: "/files" }
+        let rows = cast.Reply {}
+        cast.Plugin.act(mut me, TABLE, CHANGED, mut rows)
+        assert rows.items[0].title == "Picture" && rows.items[1].title == "Rich Text"
+        let id = rows.items[0].id.clone()
+        let shown = cast.Preview {}
+        cast.Plugin.preview(mut me, id, mut shown)
+        assert shown.text == TABLE
+        let begun = cast.Reply {}
+        cast.Plugin.run(mut me, id, mut begun)
+        assert begun.jobs.len() == 1 && !begun.mark.is_empty() && begun.jobs[0].variables[0].value.contains("99 €")
+        let twice = cast.Reply {}
+        cast.Plugin.run(mut me, id, mut twice)
+        assert twice.jobs.is_empty() && !twice.toast.is_empty()
+
+        let png: Vec<u8> = [137, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 1, 44, 0, 0, 0, 2]
+        std.sys.Fs.write(begun.jobs[0].arguments[1], png) ?? ()
+        let done = cast.Reply {}
+        cast.Plugin.finished(mut me, begun.jobs[0].id, cast.Finished { ending: .Exit(0) }, mut done)
+        assert done.place is .Some(p) && p.at == begun.mark && p.content is .Picture(path) && path == me.items[0].id
+        let found = cast.Reply {}
+        cast.Plugin.search(mut me, "cb 99 €", mut found)
+        assert found.items.len() == 1
+
+        let rich = cast.Reply {}
+        cast.Plugin.run(mut me, rows.items[1].id.clone(), mut rich)
+        assert rich.jobs[0].arguments == ["html"]
+        let placed = cast.Reply {}
+        cast.Plugin.finished(mut me, rich.jobs[0].id, cast.Finished { ending: .Exit(0), output: "<p>a</p>\n" }, mut placed)
+        assert placed.place is .Some(r) && r.content is .Rich { html, text } && html == "<p>a</p>" && text == TABLE
+
+        let again = cast.Reply {}
+        cast.Plugin.run(mut me, id, mut again)
+        let failed = cast.Reply {}
+        cast.Plugin.finished(mut me, again.jobs[0].id, cast.Finished { ending: .Exit(3) }, mut failed)
+        assert failed.place.is_none() && failed.toast == "This is too long for a picture"
+    }
+}
+
+test "a key does not get into a picture" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let me = cast.Memory {}
+        let out = cast.Reply {}
+        paste_look(mut me, PICTURE, "| a |\n|---|\n| gh${"p_"}a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8 |", mut out)
+        assert out.jobs.is_empty() && !out.toast.is_empty() && !me.vars.contains("painting")
+    }
+}

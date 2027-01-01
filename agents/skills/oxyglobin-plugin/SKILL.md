@@ -218,7 +218,7 @@ The layer's `needs` lists the services it uses. `std.sys.Host` provides all of `
 
 **Putting something where the cursor is**
 - `out.place = .Some(cast.Placing { content: .Text(text) })` types a short text and pastes a long one. `.Picture(path)` and
-  `.File(path)` paste those. After that the clipboard has again what it had before, and no clipboard history keeps what was placed.
+  `.File(path)` paste those. `.Rich { html, text }` is for tables, lists and bold text, with `text` for apps that take only that. After that the clipboard has again what it had before, and no clipboard history keeps what was placed.
 - `erase` deletes that many characters before the cursor first, `back` moves the cursor back after it, and `is_private` is for passwords.
   `way: .Paste` is for apps that lose typed keys, such as the window of another computer. `cast.front_app()` says which app it is.
 - If it comes later than what the user did, such as after a job, set `out.mark = "a"` right away and `at: "a"` in the `Placing`. If the
@@ -680,6 +680,14 @@ Tests must not change the user's Mac: no `cast.shell`, `cast.open` or `cast.copy
   with `cast.write_private`.
 - **Never lose data.** If a file exists but cannot be read, say so and do not save over it. Save with `std.sys.Fs.write_atomic`.
 - **Say what failed.** A short toast, such as "Could not save the task".
+
+### Markdown, and a picture of a table or a text
+
+`kit/PagePicture.swift` makes a PNG of HTML: `try await PagePicture.png(of: "<table>…</table>")`. Compile
+`"$here/../../../kit/PagePicture.swift"` with your helper, where `here="$(dirname "$0")"`. It has a style of its own, runs no scripts and
+loads nothing from the web. `kit/MarkdownPage.swift` makes that HTML from Markdown: `try MarkdownPage.html(of: text)`. For a `Placing` with
+`.Rich { html, text }`, add `isInline: true`. Run the helper as a `cast.Job` with an `out.mark`, and put in what it made with a `Placing` from
+`finished`. `markdown.blood` and `clip.swift` of `clipboard` do all of this.
 
 ### Linked rectangles in a Swift helper
 
