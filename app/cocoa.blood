@@ -201,6 +201,7 @@ pub extern service Cocoa {
     @objc_class("NSImageSymbolConfiguration") fn ns_symbol_configuration() -> cast.Id;
     @objc("configurationWithPointSize:weight:") fn symbol_size(cls: cast.Id, size: f64, weight: f64) -> cast.Id;
     @objc("configurationWithHierarchicalColor:") fn symbol_color(cls: cast.Id, color: cast.Id) -> cast.Id;
+    @objc("configurationWithPaletteColors:") fn symbol_colors(cls: cast.Id, colors: cast.Id) -> cast.Id;
     @objc("configurationByApplyingConfiguration:") fn combined(configuration: cast.Id, other: cast.Id) -> cast.Id;
     @objc("initWithCGImage:size:") fn init_image(image: cast.Id, bitmap: cast.Id, move size: Size) -> cast.Id;
     fn image_source(url: cast.Id, options: u64) -> Option<cast.Id> = "CGImageSourceCreateWithURL";

@@ -154,10 +154,13 @@ priv fn small_picture(icon: str) -> Option<cast.Id> needs { Cocoa, cast.Mac } {
 }
 
 /// A symbol in the color that the plugin wants.
-priv fn colored(picture: Option<cast.Id>, item: cast.BarItem) -> Option<cast.Id> needs { Cocoa } {
+priv fn colored(picture: Option<cast.Id>, item: cast.BarItem) -> Option<cast.Id> needs { Cocoa, cast.Mac } {
     let image = picture ?? return .None
     if item.color.is_empty() || !is_symbol(item.icon) { return .Some(image) }
-    let made = Cocoa.configured(image, Cocoa.symbol_color(Cocoa.ns_symbol_configuration(), color_of(item.color))) ?? return .Some(image)
+    // The same for each layer that a symbol can have. With only one color, the others would be paler.
+    let layers = cast.Mac.array(cast.Mac.ns_array())
+    for _ in 0..3 { cast.Mac.add_object(layers, color_of(item.color)) }
+    let made = Cocoa.configured(image, Cocoa.symbol_colors(Cocoa.ns_symbol_configuration(), layers)) ?? return .Some(image)
     Cocoa.set_template(made, false) // Or the menu bar gives it its own color.
     .Some(made)
 }

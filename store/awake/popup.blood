@@ -5,7 +5,6 @@ pub const HEIGHT: f64 = 218.0
 
 priv const EDGE: f64 = 16.0
 priv const GAP: f64 = 8.0
-priv const RED: str = "#E5484D"
 priv const GRAY: str = "#8E8E93"
 /// What a button is filled with, and the same below the mouse. Both let the glass through.
 priv const QUIET: str = "#8E8E9333"

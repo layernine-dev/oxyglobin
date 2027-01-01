@@ -66,7 +66,7 @@ layer Awake: cast.Plugin needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
 
     /// Only while it is on: the panel starts it.
     fn bar(mut me: cast.Memory, mut out: Vec<cast.BarItem>) {
-        if me.kept<Vigil>(VIGIL).is_some() { out.push(cast.BarItem { id: BAR.clone(), icon: ICON.clone(), color: BAR_RED.clone() }) }
+        if me.kept<Vigil>(VIGIL).is_some() { out.push(cast.BarItem { id: BAR.clone(), icon: ICON.clone(), color: RED.clone() }) }
     }
 
     /// The menu of a right click.
@@ -111,7 +111,7 @@ priv const BAR: str = "bar"
 priv const PAGE: str = "page"
 priv const ICON: str = "cup.and.saucer.fill"
 /// As the goblin, which can be read on any menu bar.
-priv const BAR_RED: str = "#F32236"
+priv const RED: str = "#F32236"
 // In `me`
 priv const VIGIL: str = "vigil"
 priv const MOUSE: str = "mouse"
