@@ -368,9 +368,10 @@ pub fn App.refresh(mut a: App) -> bool needs { Everything } {
         names.push(build.name.clone())
     }
     if is_more {
+        // A timer that is due at once would come before the keys that wait.
         a.has_news = true
-        a.next_refresh = 0
-        a.wake(0.0)
+        a.next_refresh = std.sys.Clock.now() + LOAD_GAP
+        a.wake(LOAD_GAP.to_f64() / 1_000_000_000.0)
     }
     for file in std.sys.Fs.list(a.built_in) ?? [] {
         if !file.name.ends_with(".dylib") { continue }
@@ -388,6 +389,9 @@ pub fn App.refresh(mut a: App) -> bool needs { Everything } {
     if changed { a.connect() }
     changed
 }
+
+/// Between two plugins that are loaded one after the other, for what the user does meanwhile. Nanoseconds.
+priv const LOAD_GAP: u64 = 50_000_000
 
 /// Whether an installed build is what we made. What was changed is taken away, and `Store.missing` gets it again.
 priv fn App.may_stay(mut a: App, b: Build) -> bool needs { Everything } {
