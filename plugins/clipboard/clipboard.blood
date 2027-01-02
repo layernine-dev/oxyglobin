@@ -178,7 +178,7 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
     fn actions(mut me: cast.Memory, id: str, mut out: Vec<cast.Action>) {
         if [OPEN, PLAIN, PICTURE, RICH, NEXT, CHANGE, CLEAR, CLEAR_ALL].any({ own => own == id }) || source_of(id) != id { return }
         out.push(cast.Action { id: LATER.clone(), title: "Paste Later, One per Press", icon: "text.insert", for_all: true })
-        if !is_picture(id) && files_of(id).is_none() { out.push(cast.Action { id: CHANGED.clone(), title: "Paste As…", icon: "textformat.alt" }) }
+        if !is_picture(id) && files_of(id).is_none() { out.push(cast.Action { id: CHANGED.clone(), title: "Paste As…", icon: "textformat.alt", keys: "shift+cmd+v" }) }
         if me.items.any({ item => item.id == id }) && !me.is_pinned(id) {
             out.push(cast.Action { id: FORGET.clone(), title: "Delete from History", icon: "trash", for_all: true })
         }

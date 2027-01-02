@@ -359,3 +359,14 @@ test "without readable settings no plugin of the user is allowed" {
         }
     }
 }
+
+test "keys of an action need Command" {
+    let one = cast.Action { id: "a", title: "A" }
+    assert keys_of(one).is_none()
+    one.keys = "shift+cmd+v"
+    assert keys_of(one) is .Some(keys) && keys.modifiers == CMD | SHIFT
+    for wrong in ["v", "alt+v", "cmd+nothing"] {
+        one.keys = wrong.clone()
+        assert keys_of(one).is_none()
+    }
+}

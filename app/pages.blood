@@ -553,7 +553,12 @@ priv fn App.action_rows(mut a: App, target: Row, query: str) -> Vec<Row> needs {
         all.push(action("run", if collected.is_empty() { "Run" } else { "Run ${collected.len()} Collected" }, "return"))
         for p in mut a.plugins {
             if p.name != target.plugin { continue }
-            for one in p.actions(target.item.id) { if one.for_all || collected.is_empty() { all.push(action("$OWN${one.id}", one.title, one.icon)) } }
+            for one in p.actions(target.item.id) {
+                if !one.for_all && !collected.is_empty() { continue }
+                let row = action("$OWN${one.id}", one.title, one.icon)
+                if keys_of(one) is .Some(keys) { row.caps = keys.caps() }
+                all.push(move row)
+            }
         }
         if !target.plugin.is_empty() { for row in a.setting_rows(target.plugin) { all.push(row.clone()) } }
     }
@@ -758,14 +763,50 @@ pub fn App.act(mut a: App, target: Row, id: str) needs { Everything } {
             }
             if !id.starts_with(OWN) { return }
             a.go_back() // As with "run".
-            if !a.list.collected.is_empty() {
-                a.run_collected(id[OWN.len()..])
-                return
-            }
-            let act = cast.Act { id: target.item.id.clone(), action: id[OWN.len()..].clone() }
-            a.obey(target.plugin, a.ask(target.plugin, cast.ACT, cast.packed(act)))
+            a.act_on(target, id[OWN.len()..])
         }
     }
+}
+
+/// Has the plugin do its own `action` with `target`, or with all that is collected.
+priv fn App.act_on(mut a: App, target: Row, action: str) needs { Everything } {
+    if !a.list.collected.is_empty() {
+        a.run_collected(action)
+        return
+    }
+    let act = cast.Act { id: target.item.id.clone(), action: action.clone() }
+    a.obey(target.plugin, a.ask(target.plugin, cast.ACT, cast.packed(act)))
+}
+
+/// The keys of an action. `.None` if it has none, or some that would get in the way of typing.
+pub fn keys_of(one: cast.Action) -> Option<Keys> {
+    if one.keys.is_empty() { return .None }
+    let keys = parse_hotkey(one.keys) ?? return .None
+    if keys.modifiers & CMD == 0 { .None } else { .Some(keys) }
+}
+
+/// Does what an action of the selected row has these keys for, or of the row whose actions are open. False if there is none.
+priv fn App.press_action(mut a: App, keys: Keys) -> bool needs { Everything } {
+    let is_open = a.page is .Actions(_)
+    if is_open && a.came_from({ page => page is .Settings || page is .Part(_) }) { return false }
+    let target = match a.page.clone() {
+        .Actions(row) => row.clone()
+        .Search | .Answer => {
+            if a.list.selected >= a.list.rows.len() { return false }
+            a.list.rows[a.list.selected].clone()
+        }
+        _ => return false
+    }
+    let is_for_many = !a.list.collected.is_empty() || !a.collected_before().is_empty()
+    for p in mut a.plugins {
+        if p.name != target.plugin { continue }
+        let found = p.actions(target.item.id)
+        let at = found.find_index({ one => (one.for_all || !is_for_many) && keys_of(one) == .Some(keys) }) ?? return false
+        if is_open { a.go_back() }
+        a.act_on(target, found[at].id)
+        return true
+    }
+    false
 }
 
 /// What the ids of a plugin's own actions start with on the actions page.
@@ -925,7 +966,8 @@ pub fn App.key_down(mut a: App, event: cast.Id) -> bool needs { Everything } {
     if a.marked is .Some(at) { if keys.modifiers == 0 && a.key_in_menu(keys, at) { return true } }
     a.number_at = 0
     if keys.modifiers == SHIFT && (keys.key == ENTER || keys.key == KEYPAD_ENTER) { return a.collect_selected() }
-    if keys.modifiers != CMD { return false }
+    if keys.modifiers & CMD == 0 { return false }
+    if keys.modifiers != CMD { return a.press_action(keys) }
     let digit = digit_of(keys.key)
     if digit != 0 {
         a.pick_at(digit - 1)
@@ -937,7 +979,7 @@ pub fn App.key_down(mut a: App, event: cast.Id) -> bool needs { Everything } {
         "p" => a.pin_selected()
         "d" => return a.toggle_menu()
         "," => a.show_settings()
-        _ => return false
+        _ => return a.press_action(keys)
     }
     true
 }

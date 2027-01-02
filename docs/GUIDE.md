@@ -28,6 +28,7 @@ It has no Dock icon. The goblin in the menu bar opens the panel, and plugins can
 | `⌘D` | Open the menu next to the search field, such as the kind of emoji |
 | `⌘1` to `⌘9` | Run that row. Hold `⌘` to see the numbers |
 | `⌘K` | What you can do with the row: its own actions, such as Show in Finder, and its shortcut, alias and pin |
+| `⇧⌘V` | In the clipboard history: other ways to paste the text, such as Markdown as a picture |
 | `⌘P` | Pin the row to the top, or unpin it |
 | `⇧↩` | Collect the row, in lists such as Clipboard History. Then `Enter` runs all that are collected, and `Esc` lets go of them |
 | `⌘,` | Settings |
@@ -158,7 +159,7 @@ Of files it keeps only where they are, so one that you delete or move cannot be 
 To type and paste into other apps, Oxyglobin needs a permission. The first emoji, snippet or clipboard item you pick asks for it: turn on
 Oxyglobin in System Settings > Privacy & Security > Accessibility. Without it, what you pick is only copied.
 
-"Paste As…" in the `⌘K` menu of a text lists other ways to write it: readable JSON, capitals, `snake_case`, sorted lines, Base64 and more.
+"Paste As…" (`⇧⌘V`, or in the `⌘K` menu) of a text lists other ways to write it: readable JSON, capitals, `snake_case`, sorted lines, Base64 and more.
 For a color that is Hex, RGB and HSL. "Change Copied Text" does the same with what you copied last.
 
 For Markdown, such as a table from an AI agent, the first two are "Picture" and "Rich Text". The picture is for chats that have no tables,

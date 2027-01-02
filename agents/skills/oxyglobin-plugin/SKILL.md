@@ -487,6 +487,9 @@ fn act(mut me: cast.Memory, id: str, action: str, mut out: cast.Reply) {
 }
 ```
 
+For one that is needed often, add `keys: "shift+cmd+c"`. They work while the row is selected, and the menu shows them. They need `cmd`. Leave
+what the panel and its search field use alone: `cmd` with `k`, `p`, `d`, `,`, a digit, `a`, `c`, `v`, `x` or `z`.
+
 **A page of your own.** `run` opens a canvas, `draw` fills it from the back to the front, and `input` changes what is on it:
 
 ```blood

@@ -391,6 +391,8 @@ pub struct Action {
     icon: str = "bolt"
     /// Can also be done with all rows that the user has collected. Then `Plugin.run_all` gets it, not `Plugin.act`.
     for_all: bool = false
+    /// Does it at once while the row is selected, such as `"shift+cmd+v"`. Needs `cmd`, as other keys type or move.
+    keys: str = ""
 }
 
 /// What `search`, `run`, `run_all`, `act`, `tick`, `fetched`, `input`, `held`, `heard`, `typed`, `finished` and `answered` answer.
@@ -497,7 +499,7 @@ pub struct Theme {
 }
 
 /// Changes when plugins must be compiled again.
-pub const ABI: u32 = 22
+pub const ABI: u32 = 23
 
 /// The calls that go through `serve`.
 pub const VERSION: u32 = 0

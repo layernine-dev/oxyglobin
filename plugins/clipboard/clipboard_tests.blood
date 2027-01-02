@@ -50,7 +50,7 @@ test "an item is deleted with its picture, but not a pinned one" {
         me.pins = .Some(["hello"])
         let none: Vec<cast.Action> = []
         cast.Plugin.actions(mut me, "hello", mut none)
-        assert none.len() == 2 && none[0].id == LATER && none[1].id == CHANGED
+        assert none.len() == 2 && none[0].id == LATER && none[1].id == CHANGED && none[1].keys == "shift+cmd+v"
     }
 }
 
