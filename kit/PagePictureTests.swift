@@ -16,6 +16,19 @@ import AppKit
             }
             precondition(ink == 0, "“\(line)” stays on its line")
         }
+        for isDark in [false, true] {
+            let page = NSBitmapImageRep(data: try await PagePicture.png(of: "<p>Hello</p>", isDark: isDark))!
+            var (least, most) = (1.0, 0.0)
+            for y in 0..<page.pixelsHigh {
+                for x in 0..<page.pixelsWide {
+                    let light = page.colorAt(x: x, y: y)!.brightnessComponent
+                    let isEdge = x == 0 || y == 0 || x == page.pixelsWide - 1 || y == page.pixelsHigh - 1
+                    if isEdge { precondition(isDark ? light < 0.2 : light > 0.9, "its color reaches every edge") }
+                    (least, most) = (min(least, light), max(most, light))
+                }
+            }
+            precondition(least < 0.3 && most > 0.8, "the text can be read")
+        }
         let text = try await picture("<p>\(String(repeating: "word ", count: 300))</p>")
         precondition(text.size.width <= PagePicture.widest && text.size.height > 100, "long text has lines")
         let wide = try await picture(table(20))

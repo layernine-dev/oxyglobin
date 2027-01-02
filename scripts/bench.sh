@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Measures how fast and how large Oxyglobin is, and fails if a number is over its limit in scripts/bench.json.
 #   scripts/bench.sh                 what a key costs, the clipboard history, and the size of the programs. Opens no app
-#   scripts/bench.sh --running PID   a running Oxyglobin that is left alone for a minute: memory, processor and the size of the app
+#   scripts/bench.sh --running PID   a running Oxyglobin that is left alone for a minute: memory, processor and the size of the app. Opens its
+#                                    panel a few times before that, because what was never used takes half of the memory
 #   ... --update                     makes the new numbers the baseline. Refuses if a limit would go up by that
 #   ... --update --raise             also then. Only if the user has decided that the feature is worth it
 # Times only count on the kind of Mac that the baseline is from. On others they are shown, and only sizes can fail.
@@ -16,7 +17,7 @@ while (($#)); do
         --running) pid="${2:?needs the number of a process}"; shift ;;
         --update) update=1 ;;
         --raise) raise=1 ;;
-        *) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2 ;;
+        *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2 ;;
     esac
     shift
 done
@@ -27,6 +28,12 @@ trap 'rm -r "$work"' EXIT
 running() {
     local program from to
     program="$(ps -p "$pid" -o comm=)" || { echo "There is no process $pid" >&2; return 1; }
+    # The same each time, so that it does not matter what was done before. The panel closes when another app comes to the front.
+    local scheme=oxyglobin link
+    [[ "$program" != *Dev ]] || scheme=oxyglobin-dev
+    for link in open "search?q=a" list/clipboard "search?q=cb%20e" "search?q=12*7" open; do open "$scheme://$link"; sleep 1; done
+    open -a Finder
+    sleep 10
     spent() { ps -p "$pid" -o time= | awk -F: '{ all = 0; for (i = 1; i <= NF; i++) all = all * 60 + $i; print all }'; }
     from="$(spent)"
     sleep 60

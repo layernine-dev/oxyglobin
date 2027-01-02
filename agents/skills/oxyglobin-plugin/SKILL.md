@@ -684,7 +684,7 @@ Tests must not change the user's Mac: no `cast.shell`, `cast.open` or `cast.copy
 
 ### Markdown, and a picture of a table or a text
 
-`kit/PagePicture.swift` makes a PNG of HTML: `try await PagePicture.png(of: "<table>…</table>")`. Compile
+`kit/PagePicture.swift` makes a PNG of HTML: `try await PagePicture.png(of: "<table>…</table>")`, or with `isDark: true`. Compile
 `"$here/../../../kit/PagePicture.swift"` with your helper, where `here="$(dirname "$0")"`. It has a style of its own, runs no scripts and
 loads nothing from the web. `kit/MarkdownPage.swift` makes that HTML from Markdown: `try MarkdownPage.html(of: text)`. For a `Placing` with
 `.Rich { html, text }`, add `isInline: true`. Run the helper as a `cast.Job` with an `out.mark`, and put in what it made with a `Placing` from

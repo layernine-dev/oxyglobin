@@ -14,37 +14,41 @@ enum PagePicture {
     /// Pixels for each point.
     private static let scale = 2.0
 
-    private static let style = """
-        * { box-sizing: border-box }
-        body { margin: 0; padding: 18px; width: fit-content; max-width: \(Int(widest))px; background: #fff; color: #1d1d1f;
-            font: 15px/1.45 -apple-system, sans-serif; overflow-wrap: break-word; -webkit-print-color-adjust: exact }
+    private struct Colors { let back, text, line, fill, quiet, link: String }
+    private static let light = Colors(back: "#ffffff", text: "#1d1d1f", line: "#d2d2d7", fill: "#f2f2f5", quiet: "#6e6e73", link: "#0066cc")
+    private static let dark = Colors(back: "#1c1c1e", text: "#f5f5f7", line: "#48484a", fill: "#2c2c2e", quiet: "#a1a1a6", link: "#6cb4ff")
+
+    private static func style(_ c: Colors) -> String { """
+        * { box-sizing: border-box } html { background: \(c.back); -webkit-print-color-adjust: exact }
+        body { margin: 0; padding: 18px; width: fit-content; max-width: \(Int(widest))px; color: \(c.text);
+            font: 15px/1.45 -apple-system, sans-serif; overflow-wrap: break-word }
         body > :first-child { margin-top: 0 } body > :last-child { margin-bottom: 0 }
         h1 { font-size: 22px } h2 { font-size: 19px } h3, h4, h5, h6 { font-size: 16px }
         h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 18px 0 8px }
         p, ul, ol, pre, blockquote, table { margin: 10px 0 } ul, ol { padding-left: 24px }
         table { border-collapse: collapse; font-variant-numeric: tabular-nums }
-        th, td { border: 1px solid #d2d2d7; padding: 7px 12px; text-align: left; vertical-align: top }
-        th { background: #f2f2f5; font-weight: 600 }
-        code, pre { font: 13px/1.45 ui-monospace, monospace; background: #f2f2f5; border-radius: 5px }
+        th, td { border: 1px solid \(c.line); padding: 7px 12px; text-align: left; vertical-align: top }
+        th { background: \(c.fill); font-weight: 600 }
+        code, pre { font: 13px/1.45 ui-monospace, monospace; background: \(c.fill); border-radius: 5px }
         code { padding: 1px 4px } pre { padding: 10px 12px; white-space: pre-wrap } pre code { padding: 0 }
-        blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid #d2d2d7; color: #6e6e73 }
-        a { color: #0066cc } hr { border: 0; border-top: 1px solid #d2d2d7 }
-        """
+        blockquote { margin-left: 0; padding-left: 12px; border-left: 3px solid \(c.line); color: \(c.quiet) }
+        a { color: \(c.link) } hr { border: 0; border-top: 1px solid \(c.line) }
+        """ }
 
     /// A PNG file that is as small as the page allows. `html` is what goes into the body.
-    static func png(of html: String) async throws -> Data {
+    static func png(of html: String, isDark: Bool = false) async throws -> Data {
         _ = NSApplication.shared
         let settings = WKWebViewConfiguration()
         settings.websiteDataStore = .nonPersistent()
         settings.defaultWebpagePreferences.allowsContentJavaScript = false
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: widest, height: 100), configuration: settings)
-        view.appearance = NSAppearance(named: .aqua)
+        view.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
         let waiter = Waiter()
         view.navigationDelegate = waiter
         try await waiter.load("""
             <!doctype html><meta charset="utf-8">
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-            <style>\(style)</style><body>\(html)</body>
+            <style>\(style(isDark ? dark : light))</style><body>\(html)</body>
             """, in: view)
         // Not `offsetWidth`, which can round down, and then the last word gets a line that has no room.
         let size = try await view.evaluateJavaScript("""
@@ -68,8 +72,6 @@ enum PagePicture {
                 data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
                 space: colors, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         else { throw Failed() }
-        canvas.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        canvas.fill(CGRect(x: 0, y: 0, width: canvas.width, height: canvas.height))
         canvas.scaleBy(x: scale, y: scale)
         canvas.drawPDFPage(page)
         guard let image = canvas.makeImage() else { throw Failed() }

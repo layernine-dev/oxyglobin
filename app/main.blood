@@ -30,6 +30,7 @@ pub extern service Callbacks {
     @c_symbol("oxyglobin_moved") fn moved() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
     @c_symbol("oxyglobin_draw_tile") fn draw_tile() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
     @c_symbol("oxyglobin_draw_popup") fn draw_popup() -> std.ffi.CFn<fn(cast.Id, u64, f64, f64, f64, f64) -> ()>;
+    @c_symbol("oxyglobin_look_changed") fn look_changed() -> std.ffi.CFn<fn(cast.Id, u64) -> ()>;
     @c_symbol("oxyglobin_bar_clicked") fn bar_clicked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
     @c_symbol("oxyglobin_menu_picked") fn menu_picked() -> std.ffi.CFn<fn(cast.Id, u64, cast.Id) -> ()>;
     @c_symbol("oxyglobin_files_changed") fn files_changed() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64, u64) -> ()>;
@@ -157,6 +158,7 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     let frame = Cocoa.new_class(box, c"OxyglobinFrame", 0)
     let _ = Cocoa.add_method(frame, Cocoa.sel(c"drawRect:"), Callbacks.draw_frame().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     let _ = Cocoa.add_method(frame, Cocoa.sel(c"hitTest:"), Callbacks.nothing().raw(), c"@@:{CGPoint=dd}")
+    let _ = Cocoa.add_method(frame, Cocoa.sel(c"viewDidChangeEffectiveAppearance"), Callbacks.look_changed().raw(), c"v@:")
     Cocoa.register_class(frame)
 
     let list = Cocoa.new_class(box, c"OxyglobinList", 0)
@@ -173,6 +175,7 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
     let popup = Cocoa.new_class(list, c"OxyglobinPopup", 0)
     let _ = Cocoa.add_method(popup, Cocoa.sel(c"drawRect:"), Callbacks.draw_popup().raw(), c"v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
     let _ = Cocoa.add_method(popup, Cocoa.sel(c"acceptsFirstResponder"), yes, c"B@:")
+    let _ = Cocoa.add_method(popup, Cocoa.sel(c"viewDidChangeEffectiveAppearance"), Callbacks.look_changed().raw(), c"v@:")
     Cocoa.register_class(popup)
 
     let menu = Cocoa.new_class(box, c"OxyglobinMenu", 0)
@@ -198,7 +201,8 @@ priv fn register_classes() -> Classes needs { Cocoa, Callbacks } {
 priv fn send(event: Event) -> bool needs { Everything, std.Unsafe } {
     let state: u64 = 0
     let app = Cocoa.shared_application(Cocoa.ns_application())
-    let _ = Cocoa.get_ivar(Cocoa.delegate(app), c"state", mut state)
+    // There is none yet while the first views are made, which macOS tells their look.
+    let _ = Cocoa.get_ivar(Cocoa.delegate(app) ?? return false, c"state", mut state)
     let pool = Cocoa.pool_push()
     let taken = std.hot.try_box_take<App>(state)
     let used = false
@@ -398,6 +402,11 @@ pub fn on_moved(this: cast.Id, command: u64, event: cast.Id) {
 @c_fn("oxyglobin_draw_tile")
 pub fn on_draw_tile(this: cast.Id, command: u64, x: f64, y: f64, width: f64, height: f64) {
     provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.DrawTile(this)) } }
+}
+
+@c_fn("oxyglobin_look_changed")
+pub fn on_look_changed(this: cast.Id, command: u64) {
+    provide { std.Unsafe } { provide { std.sys.Host, Cocoa, cast.Mac, Dl, Call } { let _ = send(.LookChanged) } }
 }
 
 @c_fn("oxyglobin_draw_popup")

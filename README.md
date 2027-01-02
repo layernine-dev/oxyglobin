@@ -63,7 +63,7 @@ It stays fast and small. These limits are met or beaten after every change, on a
 |---|---|
 | Finding everything for a key you typed, with all plugins | 56 µs |
 | Searching a full clipboard history: 1000 items, 4 MB of text | 0.49 ms |
-| Memory at rest | 58 MB |
+| Memory at rest, after a few searches | 58 MB |
 | Processor at rest | 0.4 % |
 | Size of the app | 10 MB |
 

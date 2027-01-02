@@ -48,6 +48,8 @@ priv const LINE_FADE: f64 = 72.0
 /// The most pixels that pictures are kept with, for a row and for the preview.
 priv const SMALL: i32 = 160
 priv const LARGE: i32 = 900
+/// Of the large ones, which take 3 MB each, at most this many are kept for going back to them.
+priv const MOST_LARGE: u64 = 4
 /// How solid the color of the selected row is. Lower shows more of the panel through it.
 priv const SOLIDITY: f64 = 0.22
 
@@ -93,6 +95,13 @@ pub fn Panel.set_theme(mut p: Panel, move theme: cast.Theme) needs { Cocoa, cast
     Cocoa.add_subview(root, p.frame)
     // New glass takes the search field out of the window for a moment, and with that the keyboard away from it.
     if has_keys { p.focus() } else { p.color_editor() }
+}
+
+/// Takes the colors of light or dark mode, whichever macOS is in now.
+pub fn Panel.color(p: Panel) needs { Cocoa, cast.Mac } {
+    if p.glass is .Some(glass) { tint_glass(glass) }
+    p.color_editor()
+    for view in [p.list, p.frame, p.menu] { Cocoa.redraw(view, true) }
 }
 
 /// The cursor and the selected text, which are in the system accent color by default.
@@ -220,10 +229,21 @@ pub fn Panel.load_pictures(mut p: Panel, l: List, preview: cast.Preview) -> bool
         if count == 2 { return false }
         count += 1
         let size = if key.starts_with("$LARGE ") { LARGE } else { SMALL }
+        if size == LARGE { p.make_room() }
         let path = key[key.find("/") ?? 0..].clone()
         p.pictures.insert(key.clone(), load_picture(path, size))
     }
     true
+}
+
+/// Forgets the large pictures if there are many. Only for previews, which show one at a time.
+priv fn Panel.make_room(mut p: Panel) needs { cast.Mac } {
+    let large = [key.clone() for key in p.pictures.keys() if key.starts_with("$LARGE ")]
+    if large.len() < MOST_LARGE { return }
+    for key in large {
+        let old = p.pictures.remove(key) ?? .None
+        if old is .Some(picture) { cast.Mac.release(picture) }
+    }
 }
 
 /// Loads a picture for `large_picture`, if it is not there yet.

@@ -54,11 +54,14 @@ pub fn paste_look(mut me: cast.Memory, id: str, text: str, mut out: cast.Reply) 
     out.jobs.push(cast.Job {
         id: way.clone(),
         path: "${me.folder}/clip",
-        arguments: if is_picture { ["paint", painted()] } else { ["html"] },
+        arguments: if is_picture { ["paint", painted(), look_of(me.setting("look"))] } else { ["html"] },
         variables: [cast.Variable { name: "markdown", value: text.clone() }],
         seconds: 30.0,
     })
 }
+
+/// What the user chose for pictures. Dark, if nobody knows.
+priv fn look_of(setting: str) -> str { if setting == "light" || setting == "system" { setting.clone() } else { "dark" } }
 
 pub fn is_paint(id: str) -> bool { id == PICTURE || id == RICH }
 

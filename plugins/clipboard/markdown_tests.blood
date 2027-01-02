@@ -21,6 +21,7 @@ test "Markdown is drawn, pasted where the cursor was, and found in the history" 
         let begun = cast.Reply {}
         cast.Plugin.run(mut me, id, mut begun)
         assert begun.jobs.len() == 1 && !begun.mark.is_empty() && begun.jobs[0].variables[0].value.contains("99 €")
+        assert begun.jobs[0].arguments[2] == "dark"
         let twice = cast.Reply {}
         cast.Plugin.run(mut me, id, mut twice)
         assert twice.jobs.is_empty() && !twice.toast.is_empty()

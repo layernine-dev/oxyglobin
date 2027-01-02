@@ -169,6 +169,8 @@ pub enum Event {
     /// The view of an item.
     DrawTile(cast.Id)
     DrawPopup
+    /// macOS went from light to dark, or back.
+    LookChanged
     /// Something in the folders of the plugins.
     FilesChanged
     /// The `NSURL` of a link.
@@ -237,10 +239,20 @@ pub fn App.handle(mut a: App, event: Event) -> bool needs { Everything } {
         .MenuPicked(row) => a.pick_in_bar_menu(row)
         .DrawTile(view) => a.draw_tile(view)
         .DrawPopup => a.draw_popup()
+        .LookChanged => a.change_look()
         .FilesChanged => a.has_news = true // The next tick is soon.
         .Linked(url) => a.open_link(cast.text_of(cast.Mac.url_text(url)))
     }
     true
+}
+
+/// Gives open windows the colors of the new mode. Those that open later get them then.
+priv fn App.change_look(mut a: App) needs { Cocoa, cast.Mac } {
+    a.panel.color()
+    if a.popup is .Some(p) && p.is_open {
+        tint_glass(p.glass)
+        Cocoa.redraw(p.view, true)
+    }
 }
 
 /// The text in the search field has changed.

@@ -47,6 +47,16 @@ layer Clipboard: cast.Plugin needs { cast.Mac, std.sys.Fs, std.sys.Env, std.sys.
                     ],
                 }
                 cast.Setting {
+                    id: "look",
+                    title: "Pictures of Markdown",
+                    icon: "photo",
+                    choices: [
+                        cast.DropdownItem { id: "dark", title: "Dark", icon: "moon" }
+                        cast.DropdownItem { id: "light", title: "Light", icon: "sun.max" }
+                        cast.DropdownItem { id: "system", title: "Like macOS", icon: "circle.lefthalf.filled" }
+                    ],
+                }
+                cast.Setting {
                     id: "links",
                     title: "Clean Copied Links",
                     icon: "link",

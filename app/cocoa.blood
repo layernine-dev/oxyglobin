@@ -46,7 +46,7 @@ pub extern service Cocoa {
     @objc_class("NSApplication") fn ns_application() -> cast.Id;
     @objc("sharedApplication") fn shared_application(cls: cast.Id) -> cast.Id;
     @objc("setDelegate:") fn set_delegate(object: cast.Id, delegate: cast.Id);
-    @objc("delegate") fn delegate(app: cast.Id) -> cast.Id;
+    @objc("delegate") fn delegate(app: cast.Id) -> Option<cast.Id>;
     @objc("setActivationPolicy:") fn set_activation_policy(app: cast.Id, policy: i64) -> bool;
     @objc("setMainMenu:") fn set_main_menu(app: cast.Id, menu: cast.Id);
     @objc("run") fn run(app: cast.Id);
