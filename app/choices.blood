@@ -206,6 +206,24 @@ pub struct Shortcut {
     is_chosen: bool
     /// What macOS calls it. 0 if it is not registered.
     handle: u64 = 0
+    /// What a press of it comes with. It stays the same for as long as it is registered, and no other ever gets it.
+    id: u32 = 0
+}
+
+/// Hands on to `now` what is registered in `before` for the same keys, because a press that waits is lost with it. Returns the handles that
+/// nobody needs any more.
+pub fn keep_registered(mut now: Vec<Shortcut>, before: Vec<Shortcut>) -> Vec<u64> {
+    let rest: Vec<u64> = []
+    for old in before {
+        if old.handle == 0 { continue }
+        if now.find_index({ s => s.keys == old.keys }) is .Some(at) {
+            now[at].handle = old.handle
+            now[at].id = old.id
+        } else {
+            rest.push(old.handle)
+        }
+    }
+    rest
 }
 
 /// The row that stands for opening the panel.

@@ -483,7 +483,7 @@ pub fn Fetched.text(f: Fetched) -> Option<str> needs { std.sys.Fs } {
 pub enum Then { Hide, Stay, Search, Toggle, Reload, Update, Quit }
 
 /// How the panel looks. The first plugin that has one wins.
-@derive(bind.Pack)
+@derive(bind.Pack, Eq)
 pub struct Theme {
     placeholder: str = "Search…"
     /// Of the selected row and the cursor: `"#RRGGBB"`, or empty for the system accent color.

@@ -27,6 +27,8 @@ pub struct App {
     /// The file with the choices has a mistake in it, so it must not be replaced.
     is_choices_broken: bool = false
     shortcuts: Vec<Shortcut> = []
+    /// The `id` of the one that was registered last.
+    last_shortcut: u32 = 0
     page: Page = .Search
     /// The pages that Esc goes back to, the last one first.
     back: Vec<Place> = []
@@ -342,9 +344,21 @@ pub fn App.refresh(mut a: App) -> bool needs { Everything } {
         }
     }
     let names: Vec<str> = [s.name.clone() for s in sources]
+    let has_loaded = false
+    let is_more = false
     for build in installed(a.installed) {
-        if names.contains(build.name) || a.choices.is_off(build.name) || a.unusable.contains(build.library) || !a.may_stay(build) { continue }
-        if !a.has(build.name, build.stamp) {
+        if names.contains(build.name) || a.choices.is_off(build.name) || a.unusable.contains(build.library) { continue }
+        let is_new = !a.has(build.name, build.stamp)
+        // macOS looks through a new file before it loads it, and nobody gets an answer in that time. So after an update, which brings all of
+        // them at once, each has its own tick.
+        if is_new && has_loaded && a.is_launched {
+            is_more = true
+            names.push(build.name.clone())
+            continue
+        }
+        if !a.may_stay(build) { continue }
+        if is_new {
+            has_loaded = true
             if !a.add(build) {
                 a.unusable.push(build.library.clone())
                 continue
@@ -352,6 +366,11 @@ pub fn App.refresh(mut a: App) -> bool needs { Everything } {
             changed = true
         }
         names.push(build.name.clone())
+    }
+    if is_more {
+        a.has_news = true
+        a.next_refresh = 0
+        a.wake(0.0)
     }
     for file in std.sys.Fs.list(a.built_in) ?? [] {
         if !file.name.ends_with(".dylib") { continue }
@@ -421,12 +440,18 @@ priv fn App.connect(mut a: App) needs { Everything } {
 }
 
 pub fn App.connect_shortcuts(mut a: App) needs { Cocoa } {
-    a.disconnect_shortcuts()
+    let before = std.mem.take(mut a.shortcuts)
     a.shortcuts = a.choices.shortcuts(a.defaults())
     // One of a plugin that is not loaded would do nothing.
     let names: Vec<str> = [p.name.clone() for p in a.plugins]
     a.shortcuts.retain { s => s.row.plugin == CORE || names.any({ n => n == s.row.plugin }) }
-    for i in 0..a.shortcuts.len() { a.shortcuts[i].handle = register(a.shortcuts[i].keys, i) ?? 0 }
+    for handle in keep_registered(mut a.shortcuts, before) { let _ = Cocoa.unregister_hotkey(handle) }
+    for i in 0..a.shortcuts.len() {
+        if a.shortcuts[i].handle != 0 { continue }
+        a.last_shortcut += 1
+        a.shortcuts[i].id = a.last_shortcut
+        a.shortcuts[i].handle = register(a.shortcuts[i].keys, a.last_shortcut) ?? 0
+    }
 }
 
 pub fn App.disconnect_shortcuts(mut a: App) needs { Cocoa } {
@@ -436,11 +461,11 @@ pub fn App.disconnect_shortcuts(mut a: App) needs { Cocoa } {
     }
 }
 
-/// `.None` if another app has these keys.
-pub fn register(keys: Keys, at: u64) -> Option<u64> needs { Cocoa } {
+/// `.None` if another app has these keys. A press of them comes with `id`.
+pub fn register(keys: Keys, id: u32) -> Option<u64> needs { Cocoa } {
     let handle: u64 = 0
-    let id = HotkeyId { signature: 0x46434153, id: at.to_u32() }
-    if Cocoa.register_hotkey(keys.key, keys.modifiers, move id, Cocoa.event_target(), 0, mut handle) == 0 { .Some(handle) } else { .None }
+    let what = HotkeyId { signature: 0x46434153, id }
+    if Cocoa.register_hotkey(keys.key, keys.modifiers, move what, Cocoa.event_target(), 0, mut handle) == 0 { .Some(handle) } else { .None }
 }
 
 /// The shortcuts that plugins ask for, with the row that each one stands for.
@@ -921,8 +946,7 @@ pub fn App.remember_picks(mut a: App, rows: Vec<Row>, typed: str) needs { Everyt
 }
 
 priv fn App.press_hotkey(mut a: App, id: u32) needs { Everything } {
-    let at = id.to_u64()
-    if at >= a.shortcuts.len() { return }
+    let at = a.shortcuts.find_index({ s => s.id == id && s.handle != 0 }) ?? return
     let row = a.shortcuts[at].row.clone()
     a.settle(a.shortcuts[at].keys.key)
     a.run(row.plugin, row.item.id)

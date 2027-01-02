@@ -23,6 +23,8 @@ pub struct Panel {
     moving: Map<str, Moving> = Map.new()
     /// Where the panel has room.
     room: Option<Room> = .None
+    /// What `theme` was made from.
+    given: Option<cast.Theme> = .None
 }
 
 /// The line under the rows. `note` is at the left, and `hints` are at the right.
@@ -79,6 +81,8 @@ pub fn Panel.new(classes: Classes, delegate: cast.Id) -> Panel needs { Cocoa, ca
 
 pub fn Panel.set_theme(mut p: Panel, move theme: cast.Theme) needs { Cocoa, cast.Mac } {
     let has_keys = Cocoa.editor(p.field).is_some()
+    if p.given is .Some(before) && before == theme { return } // Nothing is made again, and the keyboard stays where it is.
+    p.given = .Some(theme.clone())
     p.theme = theme
     p.theme.rows = std.num.clamp(p.theme.rows, 1, 30)
     p.theme.row_height = std.num.max(p.theme.row_height, 20.0)

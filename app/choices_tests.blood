@@ -141,3 +141,14 @@ test "settings from before a new field still load" {
     let old = std.json.decode<Choices>("{\"items\": [], \"dropdowns\": [], \"settings\": []}")?
     assert old.off.is_empty()
 }
+
+test "shortcuts that stay the same stay registered, whatever is before them" {
+    let all = Choices {}.shortcuts([Default { row: choice_row("one"), keys: "alt+a" }, Default { row: choice_row("two"), keys: "alt+b" }])
+    for i in 0..all.len() {
+        all[i].handle = 10 + i
+        all[i].id = (20 + i).to_u32()
+    }
+    let now = Choices {}.shortcuts([Default { row: choice_row("three"), keys: "alt+c" }, Default { row: choice_row("two"), keys: "alt+b" }])
+    assert keep_registered(mut now, all) == [11]
+    assert now[0].handle == 10 && now[1].handle == 0 && now[2].handle == 12 && now[2].id == 22
+}
