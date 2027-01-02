@@ -2,5 +2,5 @@
 set -e
 here="$(dirname "$0")"
 kit="$here/../../../kit"
-xcrun swiftc -Osize -target arm64-apple-macos15.0 -Xlinker -dead_strip -Xlinker -x -parse-as-library \
+xcrun swiftc -Osize -target arm64-apple-macos26.0 -Xlinker -dead_strip -Xlinker -x -parse-as-library \
     "$kit/PagePicture.swift" "$kit/MarkdownPage.swift" "$here"/*.swift -o "$1/clip"

@@ -77,7 +77,7 @@ if [[ -n "$pid" ]]; then
     settle
 else
     BLOOD="$(scripts/blood.sh)"
-    export BLOOD_TOOLCHAIN=local MACOSX_DEPLOYMENT_TARGET=15.0 # As in build.sh.
+    export BLOOD_TOOLCHAIN=local MACOSX_DEPLOYMENT_TARGET=26.0 # As in build.sh.
     "$BLOOD" pkg lock >&2
     mkdir -p build/plugins
     "$BLOOD" build oxyglobin.main -o build/Oxyglobin >&2

@@ -3,7 +3,7 @@
 <p align="center">A fast macOS launcher, paste history and text expander where everything is a plugin, written in
 <a href="https://github.com/anomalyco/blood">Blood</a>.</p>
 
-It needs an Apple silicon Mac with macOS 15 or newer. Press `⌥Space` to open it: it finds apps, calculates, searches the web and
+It needs an Apple silicon Mac with macOS 26 or newer. Press `⌥Space` to open it: it finds apps, calculates, searches the web and
 keeps what you copied. To add something else, describe it to your AI agent:
 
 ```sh
@@ -65,7 +65,7 @@ It stays fast and small. These limits are met or beaten after every change, on a
 | Searching a full clipboard history: 1000 items, 4 MB of text | 0.49 ms |
 | Memory at rest | 58 MB |
 | Processor at rest | 0.4 % |
-| Size of the app | 13 MB |
+| Size of the app | 10 MB |
 
 Oxyglobin is built on [Bloodline](https://github.com/saeedvaziry/bloodline) by Saeed Vaziry, which made the panel, the plugin loader and
 most of the kit. What runs the recipes is from [Bloodcast](https://github.com/ChloeVPin/Bloodcast) by chloevpin. All have the

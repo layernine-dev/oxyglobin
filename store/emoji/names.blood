@@ -105,7 +105,7 @@ pub const NAMES: str = r#"=Smileys
 😪|Sleepy face|crying good night sad sleep sleeping tired
 🤤|Drooling face|
 😴|Sleeping face|bed bedtime good goodnight nap night sleep tired whatever yawn zzz
-🫩|Face with bags under eyes|bored exhausted fatigued late sleepy tired weary|🫩
+🫩|Face with bags under eyes|bored exhausted fatigued late sleepy tired weary
 😷|Face with medical mask|cold dentist dermatologist doctor dr germs medicine sick
 🤒|Face with thermometer|ill sick
 🤕|Face with head-bandage|hurt injury ouch
@@ -609,7 +609,7 @@ pub const NAMES: str = r#"=Smileys
 🧑‍🧒|Family: adult, child|
 🧑‍🧒‍🧒|Family: adult, child, child|
 👣|Footprints|barefoot clothing footprint omw print walk
-🫆|Fingerprint|clue crime detective forensics identity mystery print safety trace|🫩
+🫆|Fingerprint|clue crime detective forensics identity mystery print safety trace
 =Animals
 🐵|Monkey face|animal banana
 🐒|Monkey|animal banana
@@ -771,7 +771,7 @@ pub const NAMES: str = r#"=Smileys
 🪹|Empty nest|branch home nesting
 🪺|Nest with eggs|bird branch egg nesting
 🍄|Mushroom|fungus toadstool
-🪾|Leafless tree|bare barren branches dead drought trunk winter wood|🫩
+🪾|Leafless tree|bare barren branches dead drought trunk winter wood
 =Food
 🍇|Grapes|dionysus fruit grape
 🍈|Melon|cantaloupe fruit
@@ -812,7 +812,7 @@ pub const NAMES: str = r#"=Smileys
 🫚|Ginger root|beer health herb natural spice
 🫛|Pea pod|beans beanstalk edamame legume soybean vegetable veggie
 🍄‍🟫|Brown mushroom|food fungi fungus nature pizza portobello shiitake shroom spore sprout toppings truffle vegetable vegetarian veggie
-🫜|Root vegetable|beet food garden radish salad turnip vegetarian|🫩
+🫜|Root vegetable|beet food garden radish salad turnip vegetarian
 🍞|Bread|carbs food grain loaf restaurant toast wheat
 🥐|Croissant|bread breakfast crescent food french roll
 🥖|Baguette bread|food french
@@ -1291,7 +1291,7 @@ pub const NAMES: str = r#"=Smileys
 🪘|Long drum|beat conga instrument rhythm
 🪇|Maracas|cha dance instrument music party percussion rattle shake shaker
 🪈|Flute|band fife flautist instrument marching music orchestra piccolo pipe recorder woodwind
-🪉|Harp|cupid instrument love music orchestra|🫩
+🪉|Harp|cupid instrument love music orchestra
 📱|Mobile phone|cell communication telephone
 📲|Mobile phone with arrow|build call cell communication receive telephone
 ☎️|Telephone|phone
@@ -1433,7 +1433,7 @@ pub const NAMES: str = r#"=Smileys
 🧰|Toolbox|box chest mechanic red tool
 🧲|Magnet|attraction horseshoe magnetic negative positive shape u
 🪜|Ladder|climb rung step
-🪏|Shovel|bury dig garden hole plant scoop snow spade|🫩
+🪏|Shovel|bury dig garden hole plant scoop snow spade
 ⚗️|Alembic|chemistry tool
 🧪|Test tube|chemist chemistry experiment lab science
 🧫|Petri dish|bacteria biologist biology culture lab
@@ -1620,7 +1620,7 @@ pub const NAMES: str = r#"=Smileys
 ©️|Copyright|c
 ®️|Registered|r
 ™️|Trade mark|tm trademark
-🫟|Splatter|drip holi ink liquid mess paint spill stain|🫩
+🫟|Splatter|drip holi ink liquid mess paint spill stain
 #️⃣|Keycap: #|
 *️⃣|Keycap: *|
 0️⃣|Keycap: 0|zero
@@ -1767,7 +1767,7 @@ pub const NAMES: str = r#"=Smileys
 🇨🇳|Flag: China|
 🇨🇴|Flag: Colombia|
 🇨🇵|Flag: Clipperton Island|
-🇨🇶|Flag: Sark||🫩
+🇨🇶|Flag: Sark|
 🇨🇷|Flag: Costa Rica|
 🇨🇺|Flag: Cuba|
 🇨🇻|Flag: Cape Verde|

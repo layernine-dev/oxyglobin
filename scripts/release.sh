@@ -111,7 +111,7 @@ cask "oxyglobin" do
 
   auto_updates true
   depends_on arch: :arm64
-  depends_on macos: :sequoia
+  depends_on macos: :tahoe
 
   app "Oxyglobin.app"
 

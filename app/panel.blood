@@ -13,7 +13,7 @@ pub struct Panel {
     /// What shows the canvas of an overlay.
     overlay_class: cast.Id
     theme: cast.Theme
-    /// What the panel is made of. `.None` before macOS 26.
+    /// What the panel is made of. `.None` until it has a theme.
     glass: Option<cast.Id> = .None
     /// Pictures that were drawn before, by size and path. `.None` for files that are no pictures.
     pictures: Map<str, Option<cast.Id>> = Map.new()
@@ -82,8 +82,9 @@ pub fn Panel.set_theme(mut p: Panel, move theme: cast.Theme) needs { Cocoa, cast
     p.theme.row_height = std.num.max(p.theme.row_height, 20.0)
     Cocoa.set_font(p.field, Cocoa.system_font(Cocoa.ns_font(), p.theme.input_size, 0.0))
     Cocoa.set_placeholder(p.field, cast.ns(p.theme.placeholder))
-    p.glass = set_glass(p.window, p.box, p.theme.radius)
-    if p.glass is .Some(glass) { tint_glass(glass) }
+    let glass = set_glass(p.window, p.box, p.theme.radius)
+    tint_glass(glass)
+    p.glass = .Some(glass)
     let root = Cocoa.content(p.window)
     let area = Cocoa.bounds(root)
     let around = MARGIN - EDGE

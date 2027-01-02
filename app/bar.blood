@@ -18,7 +18,7 @@ pub struct Tile {
 pub struct Popup {
     window: cast.Id
     view: cast.Id
-    glass: Option<cast.Id>
+    glass: cast.Id
     is_open: bool = false
     plugin: str = ""
     id: str = ""
@@ -297,7 +297,7 @@ pub fn App.open_popup(mut a: App, plugin: str, id: str, under: str, wanted_width
         let now = std.sys.Clock.now()
         a.popup = .Some(Popup { window: made.window, view: made.view, glass: made.glass, is_open: true, plugin: plugin.clone(), id: id.clone(), under: under.clone(), opened_at: now })
         if a.panel.is_visible() { a.hide() }
-        if made.glass is .Some(glass) { tint_glass(glass) }
+        tint_glass(made.glass)
         Cocoa.lay_out(made.window) // So that the view has its size when the plugin adds to it.
         Cocoa.show(made.window, .None)
         let _ = Cocoa.focus(made.window, made.view)

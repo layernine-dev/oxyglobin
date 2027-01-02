@@ -80,6 +80,7 @@ pub extern service Cocoa {
     @objc_class("NSPanel") fn ns_panel() -> cast.Id;
     @objc_class("NSView") fn ns_view() -> cast.Id;
     @objc_class("NSVisualEffectView") fn ns_effect_view() -> cast.Id;
+    @objc_class("NSGlassEffectView") fn ns_glass_view() -> cast.Id;
     @objc_class("NSTextField") fn ns_text_field() -> cast.Id;
     @objc("initWithContentRect:styleMask:backing:defer:") fn init_panel(panel: cast.Id, move rect: Rect, style: u64, backing: u64, lazy: bool) -> cast.Id;
     @objc("setLevel:") fn set_level(panel: cast.Id, level: i64);
@@ -461,19 +462,14 @@ pub fn floating_panel(cls: cast.Id) -> cast.Id needs { Cocoa, cast.Mac } {
 /// Space around the glass for its shadow, which would be cut off at the edge of the window.
 pub const MARGIN: f64 = 40.0
 
-/// Puts `content` on Liquid Glass, or on a blur before macOS 26, `MARGIN` inside `panel`.
+/// Puts `content` on Liquid Glass, `MARGIN` inside `panel`.
 /// Returns the glass, for `tint_glass`.
-pub fn set_glass(panel: cast.Id, content: cast.Id, radius: f64) -> Option<cast.Id> needs { Cocoa, cast.Mac } {
-    let glass_class = Cocoa.find_class(c"NSGlassEffectView")
-    let .Some(cls) = glass_class else {
-        set_blur(panel, content, radius, 6) // Popover.
-        return .None
-    }
-    let glass = make(cls)
+pub fn set_glass(panel: cast.Id, content: cast.Id, radius: f64) -> cast.Id needs { Cocoa, cast.Mac } {
+    let glass = make(Cocoa.ns_glass_view())
     Cocoa.set_corner_radius(glass, radius)
     Cocoa.set_content(glass, content)
     set_backdrop(panel, glass)
-    .Some(glass)
+    glass
 }
 
 /// Gives the glass enough of the window color to read text over any wallpaper. A color with alpha

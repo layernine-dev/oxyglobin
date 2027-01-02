@@ -2,7 +2,7 @@
 
 ## Install
 
-Needs an Apple silicon Mac with macOS 15 or newer.
+Needs an Apple silicon Mac with macOS 26 or newer.
 
 ```sh
 brew install --cask layernine-dev/tap/oxyglobin
@@ -94,8 +94,8 @@ Mac, and get their updates with the app. What a plugin saved stays when you remo
 "Hide in Screenshots and Screen Sharing" in Settings asks macOS to leave out the panel, its messages, and what plugins show at the bottom of the
 screen or below the menu bar. It is off at first. You still see all of it yourself.
 
-Do not rely on it for secrets. It is a request, and macOS does not promise that apps follow it: people report that newer ways of recording, on
-macOS 15.4 and later, still show such windows. On macOS 27.3 it worked in our test with screenshots and with the way of recording that Apple gives
+Do not rely on it for secrets. It is a request, and macOS does not promise that apps follow it: people report that newer ways of recording
+still show such windows. On macOS 27.3 it worked in our test with screenshots and with the way of recording that Apple gives
 to apps, but not every app was tried. So try it once with the app that you share with. It never covers the items in the menu bar, windows
 that a plugin makes itself, text that is already in another app, or a camera.
 

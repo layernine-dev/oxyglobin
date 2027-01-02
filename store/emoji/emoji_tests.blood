@@ -48,7 +48,7 @@ test "an emoji that the Mac cannot draw is left out" {
     provide { cast.Mac, Fonts, Emoji } {
         let me = cast.Memory { dropdown: "all" } // Without `start`, nothing new is known to work.
         let out = cast.Reply {}
-        cast.Plugin.search(mut me, "em face with bags", mut out)
+        cast.Plugin.search(mut me, "em distorted face", mut out)
         assert out.items.is_empty()
     }
 }

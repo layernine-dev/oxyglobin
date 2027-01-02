@@ -9,8 +9,8 @@ import urllib.request
 
 LIST = "https://unicode.org/Public/emoji/latest/emoji-test.txt"
 CLDR = "https://raw.githubusercontent.com/unicode-org/cldr-json/main/"
-# macOS 15, the oldest that the app runs on, has everything up to this version, or shows it as two emoji.
-OLD = 15.1
+# macOS 26, the oldest that the app runs on, has everything up to this version, or shows it as two emoji.
+OLD = 16.0
 
 
 def get(url):
